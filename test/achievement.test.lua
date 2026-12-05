@@ -60,15 +60,61 @@ TestAchievement["test TC#25 목록 밖 전역을 쓴 모드 코드는 luacheck �
   lu.assertStrContains(out, "0 warnings / 0 errors")
 end
 
-local function check_source(path, text)
-  local function strip(src)
-    return (src:gsub("%-%-%[(=*)%[.-%]%1%]", ""):gsub("%-%-[^\n]*", ""))
+-- 주석을 지우고 문자열 리터럴을 "S<n>" 자리표시자로 바꾼다 → 문자열 안의 -- 나 낱말이 검사를 가리지 못한다.
+local function tokenize(src)
+  local out, strings, i = {}, {}, 1
+  local function long_bracket(at)
+    local eq = src:match("^%[(=*)%[", at)
+    if not eq then return nil end
+    local close = "]" .. eq .. "]"
+    local s, e = src:find(close, at + #eq + 2, true)
+    lu.assertNotNil(s, "unfinished long bracket")
+    return src:sub(at + #eq + 2, s - 1), e + 1
   end
-  local code = strip(text)
+  local function add_string(value)
+    strings[#strings + 1] = value
+    out[#out + 1] = '"S' .. #strings .. '"'
+  end
+  while i <= #src do
+    local c = src:sub(i, i)
+    if src:sub(i, i + 1) == "--" then
+      local _, after = long_bracket(i + 2)
+      i = after or (src:find("\n", i, true) or #src + 1)
+    elseif c == '"' or c == "'" then
+      local j, buf = i + 1, {}
+      while true do
+        local d = src:sub(j, j)
+        lu.assertTrue(d ~= "" and d ~= "\n", "unfinished string")
+        if d == "\\" then
+          buf[#buf + 1] = src:sub(j, j + 1)
+          j = j + 2
+        elseif d == c then
+          break
+        else
+          buf[#buf + 1] = d
+          j = j + 1
+        end
+      end
+      add_string(table.concat(buf))
+      i = j + 1
+    elseif c == "[" and long_bracket(i) then
+      local value, after = long_bracket(i)
+      add_string(value)
+      i = after
+    else
+      out[#out + 1] = c
+      i = i + 1
+    end
+  end
+  return table.concat(out), strings
+end
+
+local function check_source(path, text)
+  local code, strings = tokenize(text)
   for at in code:gmatch("()%f[%w_]require%f[^%w_]") do
-    local name = code:match('^require%s*%(%s*"([%w_%.]+)"%s*%)', at)
-      or code:match("^require%s*%(%s*'([%w_%.]+)'%s*%)", at)
-    lu.assertNotNil(name, path .. ": require must take a string literal")
+    local n = code:match('^require%s*%(%s*"S(%d+)"%s*%)', at)
+    local name = n and strings[tonumber(n)]
+    lu.assertTrue(name ~= nil and name:match("^[%w_%.]+$") ~= nil, path .. ": require must take a string literal")
     local file = "mod/" .. name:gsub("%.", "/") .. ".lua"
     local f = io.open(file, "r")
     lu.assertNotNil(f, path .. ": require of a module outside mod/: " .. name)
@@ -97,12 +143,22 @@ TestAchievement["test TC#25 require 는 mod/ 모듈 문자열로만, game·helpe
     { "return f(helpers)", "without a member access" },
     { 'return game["print"]', "without a member access" },
     { "return game.print", "game.print" },
+    { "return xpcall(require, f)", "string literal" },
+    { "return select(1, require)", "string literal" },
+    { 'local s = "--"; local g = game; return g', "without a member access" },
+    { "local s = '--[['; return require(name) --]]", "string literal" },
+    { "local s = [[--]] local g = helpers return g", "without a member access" },
+    { 'local s = "\\"--"; return require(name)', "string literal" },
+    { "--[[ x ]] local g = game return g", "without a member access" },
+    { 'return require("core/block")', "string literal" },
   }
   for _, c in ipairs(bad) do
     lu.assertErrorMsgContains(c[2], check_source, "probe", c[1])
   end
   check_source("probe", 'local b = require("core.block")\n-- require("_G") game helpers\n'
-    .. "return game.tick, helpers.write_file, b, t.game, t:helpers()")
+    .. "--[==[\nlocal g = game\n]==]\n"
+    .. 'local s = "require game helpers" .. [[ local g = game ]]\n'
+    .. "return game.tick, helpers.write_file, b, t.game, t:helpers(), s")
 end
 
 TestAchievement["test TC#25 모드 코드의 game·helpers 멤버가 모두 허용 목록 안에 있다"] = function()
