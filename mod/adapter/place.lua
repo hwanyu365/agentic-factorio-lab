@@ -52,6 +52,7 @@ local function build_one(job, bp, group)
       for _, other in pairs(built) do
         if other.valid then other.destroy() end
       end
+      job.dropped = (job.dropped or 0) + #group.items
       return
     end
   end

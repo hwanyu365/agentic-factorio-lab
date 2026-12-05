@@ -236,6 +236,10 @@ script.on_event(defines.events.on_tick, function()
   if next(storage.cursor_pending) then give_pending() end
   local job, done = place.step(game.tick)
   if not job then return end
+  if done and job.dropped then
+    local player = game.get_player(job.player_index)
+    if player and player.valid then notify(player, "plan_msg", { code = "blueprint_dropped", count = job.dropped }) end
+  end
   if done and #storage.jobs == 0 then
     each_player_progress("")
   elseif game.tick % 30 == 0 then

@@ -30,6 +30,7 @@ local PARAMS = {
   support_gap = { "edge" },
   overlap = { "count" },
   blocks_queued = { "count" },
+  blueprint_dropped = { "count" },
   blocks_cleared = { "count" },
   no_recipe = {},
   no_resource_selected = {},
