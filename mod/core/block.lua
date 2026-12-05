@@ -1,0 +1,394 @@
+local grid = require("core.grid")
+local calc = require("core.calc")
+local rails = require("core.rails")
+local station = require("core.station")
+
+local M = {}
+
+M.SUPPORTED_PLANETS = { nauvis = true, vulcanus = true, fulgora = true }
+
+local function frame(input)
+  local c = grid.CONST
+  local L = input.pitch - c.B
+  local f = { L = L, C = c.C, D = c.D, S = c.S, T = input.cars * input.car_gap }
+  f.fulgora = input.planet == "fulgora"
+  f.P = input.belt.speed * 480 * 60
+  return f
+end
+
+local Layout = {}
+Layout.__index = Layout
+
+local function new_layout(input, f)
+  return setmetatable({ input = input, f = f, entities = {}, used = {}, tracks = {} }, Layout)
+end
+
+function Layout:free(x, y, w, h)
+  for i = x, x + w - 1 do
+    for j = y, y + h - 1 do
+      if self.used[i .. "," .. j] then return false end
+    end
+  end
+  return true
+end
+
+function Layout:add(name, x, y, w, h, direction, extra)
+  local e = { name = name, x = x, y = y, w = w, h = h, direction = direction or "north" }
+  for k, v in pairs(extra or {}) do e[k] = v end
+  for i = x, x + w - 1 do
+    for j = y, y + h - 1 do self.used[i .. "," .. j] = true end
+  end
+  self.entities[#self.entities + 1] = e
+  return e
+end
+
+function Layout:belt(x, y, direction)
+  return self:add(self.input.belt.name, x, y, 1, 1, direction)
+end
+
+function Layout:pole(x, y)
+  if self:free(x, y, 1, 1) then
+    self.poles[#self.poles + 1] = self:add(self.input.pole.name, x, y, 1, 1)
+  end
+end
+
+function Layout:pole_step()
+  local p = self.input.pole
+  return math.max(1, math.min(math.floor(2 * p.supply), math.floor(p.wire)))
+end
+
+function Layout:connect_column(x, y_from, y_to)
+  local step = math.floor(self.input.pole.wire)
+  local dir = y_to > y_from and 1 or -1
+  local y = y_from
+  while math.abs(y_to - y) > step do
+    local next_y
+    for d = step, 1, -1 do
+      if self:free(x, y + dir * d, 1, 1) then next_y = y + dir * d break end
+    end
+    y = assert(next_y, "no free tile for a connecting pole")
+    self:pole(x, y)
+  end
+  self:pole(x, y_to)
+end
+
+function Layout:pole_row(y, x_from, x_to)
+  local step = self:pole_step()
+  local x = x_from
+  self:pole(x, y)
+  while x < x_to do
+    x = math.min(x + step, x_to)
+    self:pole(x, y)
+  end
+end
+
+-- 기관차는 정거장 쪽 끝에 두고 화차만 인서터를 받는다.
+local function wagon_spans(f, x0, loco_first)
+  local spans = {}
+  local cars = f.T / 7
+  for k = 1, cars do
+    local is_loco = (loco_first and k == 1) or (not loco_first and k == cars)
+    if not is_loco then
+      local start = x0 + (k - 1) * 7
+      spans[#spans + 1] = { start, start + 5 }
+    end
+  end
+  return spans
+end
+
+function Layout:station(role, item)
+  local f, input = self.f, self.input
+  local xs = f.C + f.S
+  local north = role == "unload"
+  local track_y = north and 0 or f.L - 2
+  local ins_y = north and 2 or f.L - 3
+  local belt_y = north and 3 or f.L - 4
+  local pole_y = north and 4 or f.L - 5
+  for x = xs, xs + f.T - 1, 2 do
+    self:add(input.rail, x, track_y, 2, 2, "east")
+  end
+  local outer_y = north and (rails.TRACK_OFFSETS[2] - grid.CONST.B) or (f.L + rails.TRACK_OFFSETS[1])
+  local line_y = track_y + 1
+  self.tracks[#self.tracks + 1] = { a = { x = xs, y = line_y }, b = { x = xs + f.T, y = line_y } }
+  self.tracks[#self.tracks + 1] = { branch = true, inner = { x = xs, y = line_y }, outer = { x = f.C, y = outer_y } }
+  self.tracks[#self.tracks + 1] = {
+    branch = true, inner = { x = xs + f.T, y = line_y }, outer = { x = f.L - f.C, y = outer_y },
+  }
+  local tags = { station = station.name(role, item), limit = station.LIMIT }
+  local spans = wagon_spans(f, xs, not north)
+  if north then
+    self:add(input.stop, xs + f.T, ins_y, 2, 2, "east", { tags = tags })
+  else
+    self:add(input.stop, xs - 2, belt_y, 2, 2, "west", { tags = tags })
+  end
+  local first, last = spans[1][1], spans[#spans][2]
+  for _, s in ipairs(spans) do
+    for x = s[1], s[2] do
+      self:add(input.inserter, x, ins_y, 1, 1, north and "south" or "north")
+    end
+  end
+  if north then
+    for x = f.C + 1, last do self:belt(x, belt_y, "west") end
+  else
+    for x = first, f.L - f.C - 2 do self:belt(x, belt_y, "west") end
+  end
+  return pole_y, first, last
+end
+
+function Layout:rods(rod_rows)
+  local input, f = self.input, self.f
+  local range2 = input.rod.range ^ 2
+  local rods = {}
+  local function center(e) return e.x + e.w / 2, e.y + e.h / 2 end
+  local function covered(e)
+    local ex, ey = center(e)
+    for _, r in ipairs(rods) do
+      local rx, ry = center(r)
+      if (ex - rx) ^ 2 + (ey - ry) ^ 2 <= range2 then return true end
+    end
+    return false
+  end
+  local targets = {}
+  for _, e in ipairs(self.entities) do targets[#targets + 1] = e end
+  for _, e in ipairs(targets) do
+    if not covered(e) then
+      local ex, ey = center(e)
+      local best, best_d
+      for _, y in ipairs(rod_rows) do
+        for x = f.C, f.L - f.C - 1 do
+          if self:free(x, y, 1, 1) then
+            local d = (x + 0.5 - ex) ^ 2 + (y + 0.5 - ey) ^ 2
+            if d <= range2 and (not best or d < best_d) then best, best_d = { x, y }, d end
+          end
+        end
+      end
+      if best then rods[#rods + 1] = self:add(input.rod.name, best[1], best[2], 1, 1) end
+    end
+  end
+end
+
+local function check_blocked(input, blocks)
+  if not input.blocked_tiles then return nil end
+  local hit, list = {}, {}
+  for _, b in ipairs(blocks) do
+    for _, e in ipairs(b.entities) do
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = x .. "," .. y
+          if input.blocked_tiles[k] and not hit[k] then
+            hit[k] = true
+            list[#list + 1] = k
+          end
+        end
+      end
+    end
+  end
+  if #list == 0 then return nil end
+  table.sort(list)
+  return { code = "blocked_tiles", tiles = list }
+end
+
+local function production_shape(input, f)
+  local recipe = input.recipe
+  for _, list in ipairs({ recipe.ingredients, recipe.results }) do
+    for _, i in ipairs(list) do
+      if i.type == "fluid" then return nil, { code = "does_not_fit", reason = "fluid" } end
+    end
+  end
+  if #recipe.ingredients > 2 then
+    return nil, { code = "does_not_fit", reason = "too_many_ingredients" }
+  end
+  local w = input.machine.w
+  local extra = f.fulgora and 1 or 0
+  local s = { w = w, unit = 2 * w + 7 + extra, top = f.C + extra, W = f.L - 2 * f.C - 2 }
+  s.pairs = math.floor((f.L - 2 * f.C - extra) / s.unit)
+  s.per_row = math.floor(s.W / w)
+  if s.pairs < 1 or s.per_row < 1 then
+    return nil, { code = "does_not_fit", reason = "machine_too_big" }
+  end
+  return s
+end
+
+local function production_limits(input, f, s, per_machine)
+  local recipe = input.recipe
+  local prod = calc.productivity(input.machine, input.research_prod)
+  local per_output = recipe.results[1].amount * (1 + prod)
+  local lane = #recipe.ingredients == 1 and f.P or f.P / 2
+  local limit_in = math.huge
+  for _, ing in ipairs(recipe.ingredients) do
+    limit_in = math.min(limit_in, lane * per_output / ing.amount)
+  end
+  return {
+    machine = s.pairs * 2 * s.per_row * per_machine,
+    output = f.P,
+    input = limit_in,
+  }
+end
+
+local function build_production(input, f, s, machines)
+  local lay = new_layout(input, f)
+  lay.poles = {}
+  local recipe = input.recipe
+  local north_pole_y = lay:station("unload", recipe.ingredients[1].name)
+  local south_pole_y = lay:station("load", recipe.results[1].name)
+  local w = s.w
+  local trunk_in, trunk_out = f.C, f.L - f.C - 1
+  local used_pairs = math.ceil(machines / (2 * s.per_row))
+  local placed = 0
+  local first_pole_y, last_pole_y
+  for k = 0, used_pairs - 1 do
+    local y0 = s.top + k * s.unit
+    local rows = {
+      { machine_y = y0 + 2, out_y = y0 + 1, in_y = y0 + 2 + w, drop = "north", pick = "north" },
+      { machine_y = y0 + 5 + w, out_y = y0 + 5 + 2 * w, in_y = y0 + 4 + w, drop = "south", pick = "south" },
+    }
+    for x = f.C + 1, trunk_out - 1 do
+      lay:belt(x, y0, "east")
+      lay:belt(x, y0 + 3 + w, "east")
+      lay:belt(x, y0 + 6 + 2 * w, "east")
+    end
+    for _, r in ipairs(rows) do
+      local row_start = placed
+      for i = 0, s.per_row - 1 do
+        if placed < machines then
+          local x0 = f.C + 1 + i * w
+          local mid = x0 + math.floor(w / 2)
+          lay:add(input.machine.name, x0, r.machine_y, w, w, "north", { recipe = recipe.name })
+          lay:add(input.inserter, mid, r.out_y, 1, 1, r.drop)
+          lay:add(input.inserter, mid, r.in_y, 1, 1, r.pick)
+          lay:pole(x0, r.out_y)
+          lay:pole(x0, r.in_y)
+          placed = placed + 1
+        end
+      end
+      if placed > row_start then
+        first_pole_y = first_pole_y or r.out_y
+        last_pole_y = math.max(last_pole_y or 0, r.out_y, r.in_y)
+      end
+    end
+  end
+  local last_material = s.top + (used_pairs - 1) * s.unit + 3 + w
+  for y = 3, last_material do lay:belt(trunk_in, y, "south") end
+  for y = s.top, f.L - 4 do lay:belt(trunk_out, y, "south") end
+  local px = f.C + 1
+  lay:pole_row(north_pole_y, px, f.C + f.S + f.T)
+  lay:connect_column(px, north_pole_y, first_pole_y)
+  lay:connect_column(px, last_pole_y, south_pole_y)
+  lay:pole_row(south_pole_y, px, f.L - f.C - 2)
+  if f.fulgora then
+    local rows = { 5, f.L - 6 }
+    for k = 0, s.pairs do rows[#rows + 1] = f.C + k * s.unit end
+    lay:rods(rows)
+  end
+  return { entities = lay.entities, tracks = lay.tracks }
+end
+
+local function production(input, f)
+  local s, err = production_shape(input, f)
+  if not s then return nil, err end
+  local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
+  local limits = production_limits(input, f, s, per_machine)
+  local capacity = math.min(limits.machine, limits.output, limits.input)
+  local count = math.ceil(input.target / capacity)
+  local full = math.ceil(capacity / per_machine)
+  local blocks = {}
+  for i = 1, count do
+    local machines = full
+    if i == count then machines = math.ceil((input.target - (count - 1) * capacity) / per_machine) end
+    blocks[i] = build_production(input, f, s, machines)
+  end
+  return { capacity = capacity, limits = limits, per_machine = per_machine, blocks = blocks }
+end
+
+local function drill_reaches(drill, x0, y0, tiles)
+  local cx, cy = x0 + drill.w / 2, y0 + drill.w / 2
+  for tx = math.floor(cx - drill.radius), math.floor(cx + drill.radius) do
+    for ty = math.floor(cy - drill.radius), math.floor(cy + drill.radius) do
+      if tiles[tx .. "," .. ty] then return true end
+    end
+  end
+  return false
+end
+
+local function mining(input, f)
+  local drill = input.drill
+  local w = drill.w
+  local extra = f.fulgora and 1 or 0
+  local unit = 2 * w + 2 + extra
+  local top = f.C + 1 + extra
+  local pairs_n = math.floor((f.L - 2 * f.C - 1 - extra) / unit)
+  local per_row = math.floor((f.L - 2 * f.C - 1) / w)
+  local tiles = {}
+  for _, t in ipairs(input.resource.tiles) do tiles[t.x .. "," .. t.y] = true end
+  local slots = {}
+  for k = 0, pairs_n - 1 do
+    local y0 = top + k * unit
+    for _, r in ipairs({ { y = y0, dir = "south" }, { y = y0 + w + 1, dir = "north" } }) do
+      for i = 0, per_row - 1 do
+        local x0 = f.C + i * w
+        if drill_reaches(drill, x0, r.y, tiles) then
+          slots[#slots + 1] = { x = x0, y = r.y, dir = r.dir, pair = k }
+        end
+      end
+    end
+  end
+  local per_machine = drill.speed * (1 + (input.mining_prod or 0)) / input.resource.mining_time * 60
+  local limits = { machine = #slots * per_machine, output = f.P }
+  local capacity = math.min(limits.machine, limits.output)
+  local needed = math.min(#slots, math.ceil(math.min(input.target, capacity) / per_machine))
+
+  local lay = new_layout(input, f)
+  lay.poles = {}
+  local south_pole_y = lay:station("load", input.resource.name)
+  local trunk_out = f.L - f.C - 1
+  local last_pair = -1
+  for i = 1, needed do
+    local s = slots[i]
+    lay:add(drill.name, s.x, s.y, w, w, s.dir)
+    last_pair = math.max(last_pair, s.pair)
+  end
+  for k = 0, last_pair do
+    local y0 = top + k * unit
+    for x = f.C + 1, trunk_out - 1 do lay:belt(x, y0 + w, "east") end
+    lay:pole(f.C, y0 + w)
+    for i = 0, per_row - 1 do
+      lay:pole(f.C + i * w, y0 - 1)
+      lay:pole(f.C + i * w, y0 + 2 * w + 1)
+    end
+  end
+  for y = top + w, f.L - 4 do lay:belt(trunk_out, y, "south") end
+  local last_pole_y = top + last_pair * unit + 2 * w + 1
+  lay:connect_column(f.C, last_pole_y, south_pole_y)
+  lay:pole_row(south_pole_y, f.C, f.L - f.C - 2)
+  if f.fulgora then
+    local rows = { f.L - 6 }
+    for k = 0, pairs_n do rows[#rows + 1] = f.C + k * unit end
+    lay:rods(rows)
+  end
+  return {
+    capacity = capacity,
+    limits = limits,
+    per_machine = per_machine,
+    blocks_needed = math.ceil(input.target / capacity),
+    blocks = { { entities = lay.entities, tracks = lay.tracks } },
+  }
+end
+
+function M.generate(input)
+  if not M.SUPPORTED_PLANETS[input.planet or ""] then
+    return nil, { code = "unsupported_planet", planet = input.planet }
+  end
+  local f = frame(input)
+  local plan, err
+  if input.kind == "mining" then
+    plan, err = mining(input, f)
+  else
+    plan, err = production(input, f)
+  end
+  if not plan then return nil, err end
+  local blocked = check_blocked(input, plan.blocks)
+  if blocked then return nil, blocked end
+  return plan
+end
+
+return M

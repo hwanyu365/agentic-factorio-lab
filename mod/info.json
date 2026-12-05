@@ -1,0 +1,9 @@
+{
+  "name": "agentic-factorio-lab",
+  "version": "0.1.0",
+  "title": "Agentic Factorio Lab",
+  "author": "hwanyu365",
+  "factorio_version": "2.1",
+  "description": "Train city block planner for megabases.",
+  "dependencies": ["base", "space-age"]
+}
