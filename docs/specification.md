@@ -3,35 +3,70 @@
 | 항목 | 값 |
 | --- | --- |
 | 문서명 | agentic-factorio-lab specification |
-| 작성자 | |
-| 작성일 / 최종 수정일 | |
+| 작성자 | hwanyu365 + Claude Code |
+| 작성일 / 최종 수정일 | 2026-12-05 / 2026-12-05 |
 
 - **프로젝트:** Factorio Space Age 메가시티 설계 도우미 — AI agent와 함께 설계하고, AI agent로 개발 (Spec-Driven + TDD agentic workflow)
 - **목적 (Why):**
-  -
-
-## 비즈니스 규칙
-
-- `BR#n` [요구사항]
+  - 목표는 Factorio Space Age 에서 메가시티를 지으며 업적 88개(기본 59 + Space Age 29)를 모두 따는 것이다.
+  - 메가시티 작업량의 대부분은 반복되는 블록 설계·배치·철도 연결이다 → 이 반복을 모드가 맡으면 플레이어는 무엇을 얼마나 만들지만 정하면 된다.
+  - 시간·제작 제한 업적(There is no spoon, Lazy bastard 등)은 메가시티와 양립하지 않는다 → 챌린지 회차와 메가시티 회차로 나누고, 이 모드는 메가시티 회차를 돕는다.
+  - 모드를 켠 세이브의 업적은 Steam 이 아니라 게임 내(모드) 업적 목록에 기록된다 → 저장소 소유자가 받아들인 전제다.
 
 ## 유스케이스
 
 | UC | 목표 | 우선순위 | 근거 | 스펙 |
 | --- | --- | --- | --- | --- |
-| UC1 | | P1 | 단독으로 최소 제품이 되는 이유 | `spec_{function}.md` |
+| UC1 | 격자를 정하고 블록 테두리 철도를 깐다 | P1 | 시티블록 확장의 뼈대다. 이것만으로도 손 설계 블록을 끼워 넣을 수 있다 | `spec_build.md` |
+| UC2 | 레시피·목표량으로 채굴·생산 블록 청사진을 만들어 배치한다 | P1 | 설계 부담을 없애는 핵심 가치다 | `spec_build.md` |
+| UC3 | 건설 로봇 전에 유령과 재료 목록으로 손 배치한다 | P2 | 초반에도 UC2 를 쓰게 한다 | `spec_build.md` |
+| UC4 | 기술 해금 뒤 기존 블록 업그레이드를 제안받는다 | P2 | 블록을 다시 설계하지 않게 한다 | `spec_build.md` |
+| UC5 | 다른 행성(불카누스·풀고라)에서 행성 제약이 반영된 블록을 받는다. 글레바·아킬로는 #5 | P2 | 행성 4곳의 Space Age 업적 진행에 필요하다 | `spec_build.md` |
+| UC6 | Claude 가 공장 상태로 만든 작업 지시서를 허용 동작으로만 실행한다 | P3 | UC1~UC5 의 동작을 외부 판단으로 묶는다. UC1~UC5 없이는 실행할 동작이 없다 | `spec_directive.md` |
 
 ## 작업 기준 색인
 
 | 작업 | 스펙 위치 |
 | --- | --- |
-| | `spec_{function}.md` §6 |
+| 격자 크기·원점을 바꾼다 | `spec_build.md` §3 FR#1, §6.1 |
+| 철도·교차로·신호 생성을 고친다 | `spec_build.md` §3 FR#3, §6.2 |
+| 생산량 계산·진척 판정을 고친다 | `spec_build.md` §3 FR#4·FR#5, §6.3 |
+| 블록 내부 생성 틀을 바꾼다 | `spec_build.md` §4.2, §6.4 |
+| 정거장 이름·열차 일정을 바꾼다 | `spec_build.md` §3 FR#7, §6.5 |
+| 행성별 규칙을 바꾼다 | `spec_build.md` §3 FR#12·FR#13, §6.4 행성별 예약, §6.6 |
+| 상태 내보내기·지시서 형식을 바꾼다 | `spec_directive.md` §4 |
+| 지시서 허용 동작·승인 규칙을 바꾼다 | `spec_directive.md` §3 FR#19·FR#20, §6.1 |
 
 ## 공통 제약
 
 여러 기능에 걸친 제약과 기능 사이 모순은 여기에 모은다.
 
-- `NFR#n` [요구사항]
+- `NFR#1` 세이브 독립 — 모드는 배치되는 건물·타일과 인벤토리에 남는 아이템을 정의하지 않는다. 배치물은 모두 기본 게임과 Space Age 의 것이다 [요구사항]
+  - 근거: 모드를 끄고 세이브를 불러와도 공장이 그대로 남아야 한다.
+  - 예외: 블록 선택용 `selection-tool` 은 `only-in-cursor`·`spawnable` 플래그를 가진 커서 전용으로만 정의한다 → 단축키로만 생기고 인벤토리·공장에 남지 않는다.
+  - 모드 상태(`storage`)는 모드를 끄면 사라져도 되는 계획 정보만 담는다.
+- `NFR#2` 업적 비차단 — 모드는 콘솔 명령·치트 모드처럼 업적을 막는 경로를 쓰지 않는다 [요구사항]
+  - 근거: 콘솔 명령과 치트는 그 세이브의 업적을 영구히 막는다. 되돌릴 수 없다.
+  - 검사는 허용 목록이다.
+    - 모드 코드(`mod/`)가 읽는 전역은 Lua 5.2 표준과 아래 목록뿐이다: `data`, `defines`, `game`, `helpers`, `localised_print`, `log`, `mods`, `prototypes`, `rendering`, `script`, `serpent`, `settings`, `storage`, `table_size`
+      - `commands`(콘솔 명령 등록), `rcon`, `remote` 는 목록에 없다 → `.luacheckrc` 의 `mod/` 전역 목록이 이 목록과 같아야 하고, 목록 밖 전역은 luacheck 가 막는다.
+      - `_G` 도 막는다(`not_globals`) → `_G.commands` 처럼 `_G` 를 거쳐 목록을 우회하지 못한다.
+    - 그중 `game.`·`helpers.` 멤버는 아래 목록 안에 있어야 한다.
+    - `game`: `get_player`, `get_surface`, `players`, `surfaces`, `forces`, `tick`
+    - `helpers`: `write_file`, `recv_udp`, `json_to_table`, `table_to_json`, `create_profiler`
+    - 목록을 늘릴 때는 그 멤버가 업적을 막지 않는지 API 문서로 확인하고 이 목록을 고친다.
+  - 막지 못하는 범위: `game[name]` 같은 동적 접근, `debug`·`load` 를 거친 전역 접근, 다른 객체의 멤버(`LuaControl.cheat_mode` 등)는 이 검사가 보지 못한다 → 리뷰에서 본다.
+  - 모드가 요구하는 게임 실행 옵션도 이 제약을 따른다 → `spec_directive.md` NFR#8.
+- `NFR#3` 대상 버전 — Factorio 2.1.25 + Space Age(`space-age`, `quality`, `elevated-rails`) 를 대상으로 한다 [요구사항]
+  - 근거: 저장소 소유자의 설치본이 2.1.25(build 88022, win64, steam, space-age)다. API 확인은 그 설치본에 들어 있는 `doc-html/runtime-api.json`·`prototype-api.json`(application_version 2.1.25)으로 한다.
+  - `mod/info.json` 의 `factorio_version` 은 `2.1`, 의존성은 `space-age` 다.
 
 ## 제외 범위
 
--
+- 업적 지킴이·진행판 (R1·R2) → 별도 스펙
+- 우주 플랫폼 설계 → 행성이 아니라 격자 개념이 맞지 않는다
+- 열차·차량 자체의 생산·투입 → 플레이어가 직접 배치한다
+- 멀티플레이 → 1인 플레이만 검증한다
+- 전력 블록 → 행성마다 발전 방식과 낮·밤 비율이 달라 별도 스펙으로 다룬다. R3 에서는 플레이어가 짓는다
+- 모듈·비컨 → 모듈 넣기 경로가 건물 업그레이드(`order_upgrade`)와 달라 별도 스펙으로 다룬다
+- 유체 재료·결과를 가진 레시피의 블록(정유·화학 등) → 유체 열차·배관 틀이 필요해 별도 스펙으로 다룬다

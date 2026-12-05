@@ -1,0 +1,67 @@
+local F = {}
+
+function F.gear()
+  return {
+    name = "iron-gear-wheel",
+    energy = 0.5,
+    ingredients = { { type = "item", name = "iron-plate", amount = 2 } },
+    results = { { type = "item", name = "iron-gear-wheel", amount = 1 } },
+  }
+end
+
+function F.am2()
+  return { name = "assembling-machine-2", w = 3, speed = 0.75, base_productivity = 0 }
+end
+
+function F.production(overrides)
+  local input = {
+    pitch = 100,
+    cars = 5,
+    car_gap = 7,
+    kind = "production",
+    planet = "nauvis",
+    recipe = F.gear(),
+    target = 60,
+    research_prod = 0,
+    enabled = setmetatable({}, { __index = function() return true end }),
+    unlocked_by = {},
+    machine = F.am2(),
+    belt = { name = "transport-belt", speed = 0.03125 },
+    inserter = "inserter",
+    pole = { name = "small-electric-pole", supply = 2.5, wire = 7.5 },
+    rail = "straight-rail",
+    stop = "train-stop",
+    rod = { name = "lightning-rod", range = 15 },
+  }
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
+function F.mining(overrides)
+  local tiles = {}
+  for x = 14, 75 do
+    for y = 14, 40 do tiles[#tiles + 1] = { x = x, y = y } end
+  end
+  local input = F.production({
+    kind = "mining",
+    recipe = nil,
+    machine = nil,
+    target = 120,
+    drill = { name = "electric-mining-drill", w = 3, speed = 0.5, radius = 2.49 },
+    resource = { name = "iron-ore", mining_time = 1, tiles = tiles },
+    mining_prod = 0,
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
+function F.consumers()
+  return {
+    ["assembling-machine-2"] = true,
+    ["assembling-machine-3"] = true,
+    ["inserter"] = true,
+    ["electric-mining-drill"] = true,
+  }
+end
+
+return F

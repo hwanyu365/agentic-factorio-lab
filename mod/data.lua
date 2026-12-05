@@ -1,0 +1,24 @@
+local TOOL = "afl-block-selector"
+
+data:extend({
+  {
+    type = "selection-tool",
+    name = TOOL,
+    icon = "__base__/graphics/icons/blueprint.png",
+    icon_size = 64,
+    flags = { "only-in-cursor", "spawnable", "not-stackable" },
+    stack_size = 1,
+    select = { border_color = { 0, 1, 0 }, cursor_box_type = "copy", mode = { "any-tile" } },
+    alt_select = { border_color = { 1, 0.5, 0 }, cursor_box_type = "copy", mode = { "any-tile" } },
+  },
+  {
+    type = "shortcut",
+    name = TOOL,
+    action = "spawn-item",
+    item_to_spawn = TOOL,
+    icon = "__base__/graphics/icons/blueprint.png",
+    icon_size = 64,
+    small_icon = "__base__/graphics/icons/blueprint.png",
+    small_icon_size = 64,
+  },
+})

@@ -1,0 +1,50 @@
+local lu = require("luaunit")
+local block = require("core.block")
+local F = dofile("test/fixtures.lua")
+
+TestData = {}
+
+local function load_prototypes()
+  local defined = {}
+  local env = setmetatable({
+    data = { extend = function(_, list) for _, p in ipairs(list) do defined[#defined + 1] = p end end },
+  }, { __index = _G })
+  local chunk = assert(loadfile("mod/data.lua", "t", env))
+  chunk()
+  return defined
+end
+
+local allowed_types = { ["selection-tool"] = true, shortcut = true, ["custom-input"] = true }
+
+TestData["test TC#24 데이터 단계가 정의하는 아이템은 커서 전용 선택 도구뿐이고 건물·타일은 없다"] = function()
+  local defined = load_prototypes()
+  lu.assertTrue(#defined > 0)
+  local tools = 0
+  for _, p in ipairs(defined) do
+    lu.assertTrue(allowed_types[p.type], "unexpected prototype type " .. tostring(p.type))
+    if p.type == "selection-tool" then
+      tools = tools + 1
+      local flags = {}
+      for _, f in ipairs(p.flags or {}) do flags[f] = true end
+      lu.assertTrue(flags["only-in-cursor"], p.name)
+      lu.assertTrue(flags["spawnable"], p.name)
+    end
+  end
+  lu.assertEquals(tools, 1)
+end
+
+TestData["test TC#24 생성 결과에는 입력으로 받은 기본 게임 건물 이름만 나온다"] = function()
+  local cases = { F.production({ target = 2000, planet = "fulgora" }), F.mining({ target = 100000 }) }
+  for _, input in ipairs(cases) do
+    local names = {
+      [input.belt.name] = true, [input.inserter] = true, [input.pole.name] = true,
+      [input.rail] = true, [input.stop] = true, [input.rod.name] = true,
+    }
+    if input.machine then names[input.machine.name] = true end
+    if input.drill then names[input.drill.name] = true end
+    local plan = assert(block.generate(input))
+    for _, b in ipairs(plan.blocks) do
+      for _, e in ipairs(b.entities) do lu.assertTrue(names[e.name], e.name) end
+    end
+  end
+end
