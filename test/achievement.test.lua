@@ -31,13 +31,16 @@ TestAchievement["test TC#25 .luacheckrc 의 mod/ 전역 목록이 표준·게임
   lu.assertEquals(mod.std, "none")
 end
 
-local PROBE = ".luacheck-probe.lua"
+-- 작업 트리 밖에 둔다 → 테스트가 중간에 끊겨 남아도 luacheck . 와 검증 기록 비교에 끼지 않는다.
+-- Windows 의 os.tmpname() 은 드라이브 루트 경로를 주므로 임시 디렉터리 환경변수를 쓴다.
+local PROBE = (os.getenv("TMPDIR") or os.getenv("TEMP") or "/tmp")
+  .. "/luacheck-probe-" .. tostring({}):gsub("%W", "") .. ".lua"
 
 local function luacheck_as_mod(code)
   local f = assert(io.open(PROBE, "w"))
   f:write(code, "\n")
   f:close()
-  local p = io.popen("luacheck --codes --no-color --filename mod/probe.lua - < " .. PROBE .. " 2>&1")
+  local p = io.popen('luacheck --codes --no-color --filename mod/probe.lua - < "' .. PROBE .. '" 2>&1')
   local out = p:read("*a")
   p:close()
   os.remove(PROBE)
