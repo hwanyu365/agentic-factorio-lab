@@ -48,14 +48,17 @@
 - `NFR#2` 업적 비차단 — 모드는 콘솔 명령·치트 모드처럼 업적을 막는 경로를 쓰지 않는다 [요구사항]
   - 근거: 콘솔 명령과 치트는 그 세이브의 업적을 영구히 막는다. 되돌릴 수 없다.
   - 검사는 허용 목록이다.
-    - 모드 코드(`mod/`)가 읽는 전역은 Lua 5.2 표준과 아래 목록뿐이다: `data`, `defines`, `game`, `helpers`, `localised_print`, `log`, `mods`, `prototypes`, `rendering`, `script`, `serpent`, `settings`, `storage`, `table_size`
-      - `commands`(콘솔 명령 등록), `rcon`, `remote` 는 목록에 없다 → `.luacheckrc` 의 `mod/` 전역 목록이 이 목록과 같아야 하고, 목록 밖 전역은 luacheck 가 막는다.
-      - `_G` 도 막는다(`not_globals`) → `_G.commands` 처럼 `_G` 를 거쳐 목록을 우회하지 못한다.
-    - 그중 `game.`·`helpers.` 멤버는 아래 목록 안에 있어야 한다.
-    - `game`: `get_player`, `get_surface`, `players`, `surfaces`, `forces`, `tick`
-    - `helpers`: `write_file`, `recv_udp`, `json_to_table`, `table_to_json`, `create_profiler`
-    - 목록을 늘릴 때는 그 멤버가 업적을 막지 않는지 API 문서로 확인하고 이 목록을 고친다.
-  - 막지 못하는 범위: `game[name]` 같은 동적 접근, `debug`·`load` 를 거친 전역 접근, 다른 객체의 멤버(`LuaControl.cheat_mode` 등)는 이 검사가 보지 못한다 → 리뷰에서 본다.
+    - 모드 코드(`mod/`)가 읽는 전역은 아래 두 목록뿐이다. 목록 밖 전역은 luacheck 가 막는다 → `.luacheckrc` 의 `mod/` 설정이 이 목록과 같아야 한다.
+      - Lua 표준: `assert`, `error`, `getmetatable`, `ipairs`, `math`, `next`, `pairs`, `pcall`, `require`, `select`, `setmetatable`, `string`, `table`, `tonumber`, `tostring`, `type`, `xpcall`
+      - 게임: `data`, `defines`, `game`, `helpers`, `localised_print`, `log`, `mods`, `prototypes`, `rendering`, `script`, `serpent`, `settings`, `storage`, `table_size`
+      - `commands`(콘솔 명령 등록), `rcon`, `remote` 는 목록에 없다.
+      - 전역 테이블에 닿는 표준 전역(`_G`, `_ENV`, `package`, `debug`, `load`, `loadstring`, `dofile`, `loadfile`, `rawget`, `rawset`)도 목록에 없다 → `_ENV.commands`, `package.loaded._G.remote` 처럼 목록을 우회하지 못한다.
+    - `require` 는 `mod/` 안 모듈 파일을 가리키는 문자열 리터럴로만 부른다 (`require("core.block")` → `mod/core/block.lua`) → `require("_G")` 나 `require` 를 값으로 넘기는 우회를 막는다.
+    - `game`·`helpers` 는 멤버 접근(`game.x`, `game:x`)으로만 쓰고, 그 멤버는 아래 목록 안에 있어야 한다 → 별칭(`local g = game`)·인자 전달·`game[name]` 으로 목록을 우회하지 못한다.
+      - `game`: `get_player`, `get_surface`, `players`, `surfaces`, `forces`, `tick`
+      - `helpers`: `write_file`, `recv_udp`, `json_to_table`, `table_to_json`, `create_profiler`
+    - 목록을 늘릴 때는 그 전역·멤버가 업적을 막지 않는지 API 문서로 확인하고 이 목록을 고친다.
+  - 막지 못하는 범위: 다른 객체의 멤버(`LuaControl.cheat_mode`, `game.players[1]` 이 돌려준 객체의 멤버 등)와 이벤트 핸들러가 받은 객체는 이 검사가 보지 못한다 → 리뷰에서 본다.
   - 모드가 요구하는 게임 실행 옵션도 이 제약을 따른다 → `spec_directive.md` NFR#8.
 - `NFR#3` 대상 버전 — Factorio 2.1.25 + Space Age(`space-age`, `quality`, `elevated-rails`) 를 대상으로 한다 [요구사항]
   - 근거: 저장소 소유자의 설치본이 2.1.25(build 88022, win64, steam, space-age)다. API 확인은 그 설치본에 들어 있는 `doc-html/runtime-api.json`·`prototype-api.json`(application_version 2.1.25)으로 한다.
