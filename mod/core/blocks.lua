@@ -1,0 +1,150 @@
+local grid = require("core.grid")
+
+local M = {}
+
+local function premultiplied(c, a)
+  return { r = c.r * a, g = c.g * a, b = c.b * a, a = a }
+end
+
+local BASE = {
+  planned = { r = 1, g = 0.85, b = 0 },
+  building = { r = 0.2, g = 0.5, b = 1 },
+  done = { r = 0.2, g = 0.85, b = 0.3 },
+}
+
+M.COLORS = {}
+for state, c in pairs(BASE) do
+  M.COLORS[state] = { ["game"] = { r = c.r, g = c.g, b = c.b, a = 1 }, chart = premultiplied(c, 0.4) }
+end
+
+function M.get(map, bx, by)
+  return map[bx] and map[bx][by]
+end
+
+function M.put(map, bx, by, entry)
+  map[bx] = map[bx] or {}
+  map[bx][by] = entry
+end
+
+local function sorted_free(map, list)
+  local out = {}
+  for _, b in ipairs(list) do
+    if not M.get(map, b.bx, b.by) then out[#out + 1] = { bx = b.bx, by = b.by } end
+  end
+  table.sort(out, function(a, b)
+    if a.by ~= b.by then return a.by < b.by end
+    return a.bx < b.bx
+  end)
+  return out
+end
+
+function M.pick_production(map, list, needed)
+  local free = sorted_free(map, list)
+  if #free < needed then return nil, { code = "not_enough_blocks", needed = needed, candidates = #free } end
+  local out = {}
+  for i = 1, needed do out[i] = free[i] end
+  return out
+end
+
+local BLOCK_ERRORS = { no_resource = true, blocked_tiles = true }
+
+function M.pick_mining(map, list, target, generate)
+  local out, total, skipped = {}, 0, 0
+  for _, b in ipairs(sorted_free(map, list)) do
+    local plan, err = generate(b, target - total)
+    if not plan and not BLOCK_ERRORS[err.code == "does_not_fit" and err.reason or err.code] then return nil, err end
+    if plan then
+      out[#out + 1] = { bx = b.bx, by = b.by, plan = plan }
+      total = total + plan.capacity
+      if total >= target then return out end
+    else
+      skipped = skipped + 1
+    end
+  end
+  return nil, { code = "not_enough_capacity", target = target, total = total, skipped = skipped }
+end
+
+local function level_of(base)
+  local machine = base.kind == "mining" and base.drill or base.machine
+  return { machine = machine.name, belt = base.belt.name, inserter = base.inserter, pole = base.pole.name }
+end
+
+function M.new_entry(base, request, force, origin, entities)
+  return {
+    kind = base.kind, request = request, state = "planned", force = force, origin = origin,
+    entities = entities, total = #entities, built = 0, level = level_of(base),
+  }
+end
+
+function M.reserve(map, targets, entry_of)
+  for i, b in ipairs(targets) do M.put(map, b.bx, b.by, entry_of(b, i)) end
+end
+
+function M.clear(map, list, busy)
+  local hit = {}
+  for _, b in ipairs(list) do
+    if M.get(map, b.bx, b.by) then
+      if busy(b) then return nil, { code = "job_running" } end
+      hit[#hit + 1] = { bx = b.bx, by = b.by }
+    end
+  end
+  for _, b in ipairs(hit) do map[b.bx][b.by] = nil end
+  return hit
+end
+
+local function cell(x, y) return (x + 1048576) * 2097152 + (y + 1048576) end
+
+-- 중심 좌표의 두 배는 정수다 → 칸 색인 키로 쓴다.
+local function index_of(entities)
+  local index = {}
+  for _, e in ipairs(entities) do index[cell(2 * e.x + e.w, 2 * e.y + e.h)] = e.name end
+  return index
+end
+
+function M.refresh(map, cfg, ev, is_built)
+  if ev.type == "entity-ghost" then return nil end
+  local bx, by = grid.block_of(cfg, ev.position.x, ev.position.y)
+  local entry = M.get(map, bx, by)
+  if not entry or ev.force ~= entry.force then return nil end
+  entry.index = entry.index or index_of(entry.entities)
+  local o = entry.origin
+  local planned = entry.index[cell(2 * (ev.position.x - o.x), 2 * (ev.position.y - o.y))]
+  if not planned then return nil end
+  if planned == ev.name then
+    local raw = entry.built + (ev.removed and -1 or 1)
+    local built = math.max(0, math.min(entry.total, raw))
+    entry.built = built
+    local trigger = raw ~= built or built == entry.total - 1 or grid.state_of(entry.total, built) ~= entry.state
+    if not trigger then return nil end
+  end
+  local function counted(name, pos)
+    if ev.removed and name == ev.name and pos.x == ev.position.x and pos.y == ev.position.y then return false end
+    return is_built(name, pos)
+  end
+  local state
+  state, entry.built = grid.block_state(entry.entities, o, counted)
+  if state == entry.state then return nil end
+  entry.state = state
+  return { bx = bx, by = by, state = state }
+end
+
+function M.marks(map, cfg)
+  local out = {}
+  local L = cfg.pitch - grid.CONST.B
+  for bx, column in pairs(map) do
+    for by, entry in pairs(column) do
+      local colors = M.COLORS[entry.state]
+      if colors then
+        local o = grid.interior_origin(cfg, bx, by)
+        local rb = { x = o.x + L, y = o.y + L }
+        out[#out + 1] = { bx = bx, by = by, state = entry.state, mode = "game", filled = false,
+          color = colors.game, left_top = o, right_bottom = rb }
+        out[#out + 1] = { bx = bx, by = by, state = entry.state, mode = "chart", filled = true,
+          color = colors.chart, left_top = o, right_bottom = rb }
+      end
+    end
+  end
+  return out
+end
+
+return M

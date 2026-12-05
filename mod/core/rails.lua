@@ -53,17 +53,34 @@ end
 
 local function tile_key(x, y) return x .. "," .. y end
 
-local function blocked_in(input, area)
-  local tiles = {}
+-- 칸 하나는 가로 띠 하나와 세로 띠 하나에만 속할 수 있다 → 한 번 순회로 변별로 나눈다.
+local function blocked_by_edge(input)
+  local out = {}
+  local p, B, o = input.pitch, grid.CONST.B, input.origin
+  local function put(edge, key)
+    out[edge] = out[edge] or {}
+    out[edge][#out[edge] + 1] = key
+  end
   for key in pairs(input.blocked) do
     local x, y = key:match("^(-?%d+),(-?%d+)$")
-    x, y = tonumber(x), tonumber(y)
-    if x >= area.x and x < area.x + area.w and y >= area.y and y < area.y + area.h then
-      tiles[#tiles + 1] = key
+    local dx, dy = tonumber(x) - o.x, tonumber(y) - o.y
+    local i, j = math.floor(dx / p), math.floor(dy / p)
+    if dy - j * p < B then put("h:" .. i .. "," .. j, key) end
+    if dx - i * p < B then put("v:" .. i .. "," .. j, key) end
+  end
+  for _, list in pairs(out) do table.sort(list) end
+  return out
+end
+
+function M.bands(input)
+  local out = {}
+  for _, key in ipairs(edges_for(input.blocks)) do
+    if not input.existing[key] then
+      local b = band(input, key)
+      out[#out + 1] = { edge = key, x = b.x, y = b.y, w = b.w, h = b.h }
     end
   end
-  table.sort(tiles)
-  return tiles
+  return out
 end
 
 local function support_plan(input, area)
@@ -108,19 +125,23 @@ local function crossing(input, area, tiles)
 end
 
 local function signal_position(area, track, node_at_start)
-  local off = M.TRACK_OFFSETS[track]
+  local off, B = M.TRACK_OFFSETS[track], grid.CONST.B
   if area.dir == "h" then
-    return { x = node_at_start and area.x + 1 or area.x + area.w - 1, y = area.y + off }
+    return { x = node_at_start and area.x + B or area.x + area.w - 1, y = area.y + off }
   end
-  return { x = area.x + off, y = node_at_start and area.y + 1 or area.y + area.h - 1 }
+  return { x = area.x + off, y = node_at_start and area.y + B or area.y + area.h - 1 }
 end
 
 function M.generate(input)
+  for _, name in ipairs({ input.rail, input.chain_signal, input.signal }) do
+    if not input.enabled[name] then return nil, { code = "locked", tech = input.unlocked_by[name] } end
+  end
   local plan = { segments = {}, signals = {}, supports = {}, ramps = {}, skipped = {} }
+  local by_edge = blocked_by_edge(input)
   for _, key in ipairs(edges_for(input.blocks)) do
     if not input.existing[key] then
       local area = band(input, key)
-      local tiles = blocked_in(input, area)
+      local tiles = by_edge[key] or {}
       local elevated, reason
       if #tiles > 0 then
         elevated, reason = crossing(input, area, tiles)

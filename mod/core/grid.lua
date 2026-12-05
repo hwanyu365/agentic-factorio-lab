@@ -20,9 +20,15 @@ function M.validate(cfg)
   return true
 end
 
-function M.set(store, surface_index, cfg)
+function M.set(store, surface_index, cfg, blocks, busy)
   local ok, err = M.validate(cfg)
   if not ok then return nil, err end
+  if busy then return nil, { code = "job_running" } end
+  if store[surface_index] and blocks then
+    for _, column in pairs(blocks) do
+      if next(column) then return nil, { code = "blocks_exist" } end
+    end
+  end
   store[surface_index] = {
     origin = { x = cfg.origin.x, y = cfg.origin.y },
     pitch = cfg.pitch,
@@ -36,15 +42,55 @@ function M.block_of(cfg, x, y)
   return math.floor((x - cfg.origin.x) / cfg.pitch), math.floor((y - cfg.origin.y) / cfg.pitch)
 end
 
-function M.block_state(planned, is_built)
-  if #planned == 0 then return "empty" end
-  local built = 0
-  for _, p in ipairs(planned) do
-    if is_built(p.name, p.position) then built = built + 1 end
+M.SHOWN = 16
+
+local EPSILON = 1 / 256
+
+function M.origin_from_area(area)
+  return { x = math.floor(area.left_top.x / 2) * 2, y = math.floor(area.left_top.y / 2) * 2 }
+end
+
+function M.interior_origin(cfg, bx, by)
+  local B = M.CONST.B
+  return { x = cfg.origin.x + bx * cfg.pitch + B, y = cfg.origin.y + by * cfg.pitch + B }
+end
+
+function M.blocks_in_area(cfg, area)
+  local x1, y1 = M.block_of(cfg, area.left_top.x, area.left_top.y)
+  local x2, y2 = M.block_of(cfg, area.right_bottom.x - EPSILON, area.right_bottom.y - EPSILON)
+  local out = {}
+  for by = y1, y2 do
+    for bx = x1, x2 do out[#out + 1] = { bx = bx, by = by } end
   end
+  return out
+end
+
+function M.lines(cfg)
+  local o, p, n = cfg.origin, cfg.pitch, M.SHOWN
+  local lo, hi = -n * p, (n + 1) * p
+  local out = {}
+  for k = -n, n + 1 do
+    out[#out + 1] = { from = { x = o.x + k * p, y = o.y + lo }, to = { x = o.x + k * p, y = o.y + hi } }
+  end
+  for k = -n, n + 1 do
+    out[#out + 1] = { from = { x = o.x + lo, y = o.y + k * p }, to = { x = o.x + hi, y = o.y + k * p } }
+  end
+  return out
+end
+
+function M.state_of(total, built)
+  if total == 0 then return "empty" end
   if built == 0 then return "planned" end
-  if built < #planned then return "building" end
+  if built < total then return "building" end
   return "done"
+end
+
+function M.block_state(entities, origin, is_built)
+  local built = 0
+  for _, e in ipairs(entities) do
+    if is_built(e.name, { x = origin.x + e.x + e.w / 2, y = origin.y + e.y + e.h / 2 }) then built = built + 1 end
+  end
+  return M.state_of(#entities, built), built
 end
 
 return M

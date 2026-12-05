@@ -1,0 +1,60 @@
+local M = {}
+
+local PARAMS = {
+  ["choose-purpose"] = {},
+  ["no-grid"] = {},
+  ["no-blocks"] = {},
+  ["cursor-not-empty"] = {},
+  blocks_exist = {},
+  invalid_origin = {},
+  no_origin = {},
+  invalid_pitch = { "min" },
+  job_running = {},
+  not_enough_blocks = { "needed", "candidates" },
+  not_enough_capacity = { "target", "total", "skipped" },
+  no_cursor_for_mining = {},
+  locked = { "tech" },
+  unsupported_planet = { "planet" },
+  blocked_tiles = { "tiles" },
+  ["does_not_fit-fluid"] = {},
+  ["does_not_fit-too_many_ingredients"] = {},
+  ["does_not_fit-machine_too_big"] = {},
+  ["does_not_fit-no_resource"] = {},
+  origin_set = { "x", "y" },
+  grid_saved = {},
+  rails_placed = { "count" },
+  rails_skipped = { "count" },
+  blocked = { "edge" },
+  elevated_locked = { "edge" },
+  foundations_locked = { "edge" },
+  support_gap = { "edge" },
+  overlap = { "count" },
+  blocks_queued = { "count" },
+  blocks_cleared = { "count" },
+  no_recipe = {},
+  no_resource_selected = {},
+  bad_target = {},
+  no_machine = {},
+  calculated = { "machines", "per_machine", "capacity", "blocks" },
+  mining_calculated = { "per_machine" },
+}
+
+M.KEYS = {}
+for key in pairs(PARAMS) do M.KEYS[key] = true end
+
+local function value(v)
+  if type(v) == "table" then return #v end
+  if v == nil then return "-" end
+  return v
+end
+
+function M.localise(n)
+  if type(n) == "string" then n = { code = n } end
+  local key = n.code
+  if key == "does_not_fit" then key = key .. "-" .. tostring(n.reason) end
+  local out = { "afl-notice." .. key }
+  for _, field in ipairs(PARAMS[key] or {}) do out[#out + 1] = value(n[field]) end
+  return out
+end
+
+return M

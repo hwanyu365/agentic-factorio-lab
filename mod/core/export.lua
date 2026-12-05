@@ -5,20 +5,63 @@ local function center(e) return { x = e.x + e.w / 2, y = e.y + e.h / 2 } end
 function M.blueprint_entities(entities)
   local out = {}
   for i, e in ipairs(entities) do
-    out[i] = { entity_number = i, name = e.name, position = center(e), direction = e.direction, tags = e.tags }
+    out[i] = {
+      entity_number = i, name = e.name, position = center(e), direction = e.direction, tags = e.tags, recipe = e.recipe,
+    }
   end
   return out
 end
 
+function M.ghost(e, origin)
+  return {
+    name = e.name, position = { x = e.x + e.w / 2 + origin.x, y = e.y + e.h / 2 + origin.y },
+    direction = e.direction, tags = e.tags, recipe = e.recipe,
+  }
+end
+
 function M.ghosts(entities, origin)
   local out = {}
-  for i, e in ipairs(entities) do
-    local c = center(e)
-    out[i] = {
-      name = e.name, position = { x = c.x + origin.x, y = c.y + origin.y }, direction = e.direction, tags = e.tags,
-    }
+  for i, e in ipairs(entities) do out[i] = M.ghost(e, origin) end
+  return out
+end
+
+-- 게임은 청사진 건물 영역의 중심을 축마다 내림(2칸 격자면 2칸 단위)한 점을 position 에 맞춘다.
+-- 두 격자가 섞인 청사진은 맞추는 점이 이 규칙과 달라 격자별로 나눈다.
+local function anchor(items, step)
+  local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
+  for _, it in ipairs(items) do
+    local hw, hh = (it.w or 1) / 2, (it.h or 1) / 2
+    x1, y1 = math.min(x1, it.position.x - hw), math.min(y1, it.position.y - hh)
+    x2, y2 = math.max(x2, it.position.x + hw), math.max(y2, it.position.y + hh)
+  end
+  return { x = math.floor((x1 + x2) / 2 / step) * step, y = math.floor((y1 + y2) / 2 / step) * step }
+end
+
+function M.blueprints(batch, grid2)
+  local by_step = { [1] = {}, [2] = {} }
+  for _, it in ipairs(batch) do
+    local list = by_step[grid2(it.name) and 2 or 1]
+    list[#list + 1] = it
+  end
+  local out = {}
+  for step = 1, 2 do
+    local items = by_step[step]
+    if #items > 0 then out[#out + 1] = { items = items, anchor = anchor(items, step) } end
   end
   return out
+end
+
+function M.cursor_result(plan, kind)
+  if kind == "mining" then return nil, { code = "no_cursor_for_mining" } end
+  if #plan.blocks == 1 then
+    return { type = "blueprint", entities = M.blueprint_entities(plan.blocks[1].entities) }
+  end
+  local pages, made = {}, {}
+  for i, b in ipairs(plan.blocks) do
+    made[b.entities] = made[b.entities] or M.blueprint_entities(b.entities)
+    pages[i] = { entities = made[b.entities] }
+  end
+  return { type = "blueprint-book", pages = pages }
 end
 
 return M

@@ -9,7 +9,10 @@ local GLOBALS = {
   "rendering", "script", "serpent", "settings", "storage", "table_size",
 }
 local MEMBERS = {
-  game = { get_player = true, get_surface = true, players = true, surfaces = true, forces = true, tick = true },
+  game = {
+    get_player = true, get_surface = true, players = true, surfaces = true, forces = true, tick = true,
+    create_inventory = true,
+  },
   helpers = { write_file = true, recv_udp = true, json_to_table = true, table_to_json = true, create_profiler = true },
 }
 

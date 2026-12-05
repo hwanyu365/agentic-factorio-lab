@@ -1,0 +1,237 @@
+local grid = require("core.grid")
+local unlock = require("core.unlock")
+
+local M = {}
+
+M.CARS = 5
+M.RAIL = "straight-rail"
+M.STOP = "train-stop"
+M.CHAIN_SIGNAL = "rail-chain-signal"
+M.SIGNAL = "rail-signal"
+
+function M.car_gap()
+  local wagon = prototypes.entity["cargo-wagon"]
+  return math.floor(wagon.joint_distance + wagon.connection_distance + 0.5)
+end
+
+function M.planet(surface)
+  return surface.planet and surface.planet.name
+end
+
+-- 건물 해금은 그 건물을 놓는 아이템을 만드는 레시피가 하나라도 켜져 있는지로 본다 (§6.3).
+-- 세력의 레시피 전체를 훑지 않고 후보 건물의 아이템만 조회한다 → 선택·버튼 틱 비용 (NFR#4).
+local function recipes_making(item)
+  local by_name = { { filter = "name", name = item } }
+  return prototypes.get_recipe_filtered({ { filter = "has-product-item", elem_filters = by_name } })
+end
+
+local function placeable_items(force)
+  local cache = {}
+  return function(item)
+    if cache[item] == nil then
+      cache[item] = false
+      for name in pairs(recipes_making(item)) do
+        if force.recipes[name].enabled then
+          cache[item] = true
+          break
+        end
+      end
+    end
+    return cache[item]
+  end
+end
+
+local function unlocked(proto, items)
+  for _, it in pairs(proto.items_to_place_this or {}) do
+    if items(it.name) then return true end
+  end
+  return false
+end
+
+local function unlocking_tech(recipe)
+  for name, t in pairs(prototypes.technology) do
+    for _, e in pairs(t.effects or {}) do
+      if e.type == "unlock-recipe" and e.recipe == recipe then return name end
+    end
+  end
+end
+
+local function building_tech(proto)
+  for _, it in pairs(proto.items_to_place_this or {}) do
+    for name in pairs(recipes_making(it.name)) do
+      local tech = unlocking_tech(name)
+      if tech then return tech end
+    end
+  end
+end
+
+local function add_buildings(input, names, items)
+  for _, name in ipairs(names) do
+    local proto = prototypes.entity[name]
+    local ok = proto ~= nil and unlocked(proto, items)
+    input.enabled[name] = ok
+    if not ok and proto then input.unlocked_by[name] = building_tech(proto) end
+  end
+end
+
+function M.rail_input(force)
+  local input = { rail = M.RAIL, chain_signal = M.CHAIN_SIGNAL, signal = M.SIGNAL, enabled = {}, unlocked_by = {} }
+  add_buildings(input, { M.RAIL, M.CHAIN_SIGNAL, M.SIGNAL }, placeable_items(force))
+  return input
+end
+
+local function electric(p) return p.electric_energy_source_prototype ~= nil end
+local function square(p) return p.tile_width == p.tile_height end
+
+local function best(filters, items, ok, score)
+  local names = {}
+  for name in pairs(prototypes.get_entity_filtered(filters)) do names[#names + 1] = name end
+  table.sort(names)
+  local chosen, chosen_score
+  for _, name in ipairs(names) do
+    local p = prototypes.entity[name]
+    if unlocked(p, items) and ok(p) then
+      local s = score(p)
+      if not chosen or s > chosen_score then chosen, chosen_score = p, s end
+    end
+  end
+  return chosen
+end
+
+local function amount(p)
+  local a = p.amount or ((p.amount_min + p.amount_max) / 2)
+  return a * (p.probability or 1)
+end
+
+local function recipe_table(proto)
+  local ingredients, results = {}, {}
+  for _, i in pairs(proto.ingredients) do
+    ingredients[#ingredients + 1] = { type = i.type, name = i.name, amount = i.amount }
+  end
+  for _, p in pairs(proto.products) do
+    results[#results + 1] = { type = p.type, name = p.name, amount = amount(p) }
+  end
+  return { name = proto.name, energy = proto.energy, ingredients = ingredients, results = results }
+end
+
+local function machine(proto, items)
+  local filters = {}
+  for _, cat in pairs(proto.categories) do
+    filters[#filters + 1] = { filter = "crafting-category", crafting_category = cat }
+  end
+  local p = best(filters, items, function(e) return square(e) and electric(e) end,
+    function(e) return e.get_crafting_speed() end)
+  if not p then return nil end
+  local er = p.effect_receiver
+  local prod = er and er.base_effect and er.base_effect.productivity or 0
+  return { name = p.name, w = p.tile_width, speed = p.get_crafting_speed(), base_productivity = prod }
+end
+
+local function near(v) return v ~= nil and math.abs(v[1]) <= 1.5 and math.abs(v[2]) <= 1.5 end
+
+local function common(surface, cfg, items)
+  local belt = best({ { filter = "type", type = "transport-belt" } }, items,
+    function() return true end, function(e) return e.belt_speed end)
+  local inserter = best({ { filter = "type", type = "inserter" } }, items,
+    function(e) return electric(e) and near(e.inserter_pickup_position) and near(e.inserter_drop_position) end,
+    function(e) return e.get_inserter_rotation_speed() end)
+  local poles = {}
+  for name, p in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "electric-pole" } })) do
+    local size = (p.tile_width == 1 and p.tile_height == 1) and 1 or 2
+    poles[#poles + 1] = {
+      name = name, size = size, supply = p.get_supply_area_distance(), wire = p.get_max_wire_distance(),
+    }
+  end
+  table.sort(poles, function(a, b) return a.name < b.name end)
+  local enabled = {}
+  for _, p in ipairs(poles) do enabled[p.name] = unlocked(prototypes.entity[p.name], items) end
+  local pole = unlock.best_pole(poles, enabled)
+  if not (belt and inserter and pole) then return nil end
+  local rod = prototypes.entity["lightning-rod"]
+  local out = {
+    pitch = cfg.pitch,
+    cars = cfg.cars,
+    car_gap = cfg.car_gap,
+    planet = M.planet(surface),
+    belt = { name = belt.name, speed = belt.belt_speed },
+    inserter = inserter.name,
+    pole = { name = pole.name, supply = pole.supply, wire = pole.wire },
+    rail = M.RAIL,
+    stop = M.STOP,
+    rod = rod and { name = rod.name, range = rod.get_attraction_range_elongation() },
+    enabled = {},
+    unlocked_by = {},
+  }
+  add_buildings(out, { M.RAIL, M.STOP, rod and rod.name }, items)
+  return out
+end
+
+function M.water_tiles(surface, area, origin)
+  local out = {}
+  for _, t in pairs(surface.find_tiles_filtered({ area = area, collision_mask = "water_tile" })) do
+    out[(t.position.x - origin.x) .. "," .. (t.position.y - origin.y)] = "water"
+  end
+  return out
+end
+
+function M.interior_area(cfg, bx, by)
+  local o = grid.interior_origin(cfg, bx, by)
+  local L = cfg.pitch - grid.CONST.B
+  return { left_top = { x = o.x, y = o.y }, right_bottom = { x = o.x + L, y = o.y + L } }, o
+end
+
+function M.production(force, surface, cfg, request)
+  local proto = prototypes.recipe[request.recipe]
+  if not proto then return nil, { code = "no_recipe" } end
+  local items = placeable_items(force)
+  local input = common(surface, cfg, items)
+  local m = machine(proto, items)
+  if not (input and m) then return nil, { code = "no_machine" } end
+  local r = force.recipes[proto.name]
+  input.kind = "production"
+  input.recipe = recipe_table(proto)
+  input.target = request.target
+  input.machine = m
+  input.research_prod = r.productivity_bonus
+  input.enabled[proto.name] = r.enabled
+  if not r.enabled then input.unlocked_by[proto.name] = unlocking_tech(proto.name) end
+  return input
+end
+
+function M.mining(force, surface, cfg, request)
+  local res = prototypes.entity[request.resource]
+  if not res then return nil, { code = "no_resource_selected" } end
+  local items = placeable_items(force)
+  local input = common(surface, cfg, items)
+  local category = res.resource_category
+  local drill = best({ { filter = "type", type = "mining-drill" } }, items,
+    function(e) return square(e) and electric(e) and e.resource_categories[category] end,
+    function(e) return e.mining_speed end)
+  if not (input and drill) then return nil, { code = "no_machine" } end
+  input.kind = "mining"
+  input.target = request.target
+  input.drill = {
+    name = drill.name, w = drill.tile_width, speed = drill.mining_speed, radius = drill.mining_drill_radius,
+  }
+  input.resource = { name = res.name, mining_time = res.mineable_properties.mining_time, tiles = {} }
+  input.mining_prod = force.mining_drill_productivity_bonus
+  return input
+end
+
+-- 채굴 입력은 블록마다 그 블록 안 자원 칸으로 채운다 (D#26).
+function M.for_block(base, surface, cfg, bx, by)
+  local area, o = M.interior_area(cfg, bx, by)
+  local input = {}
+  for k, v in pairs(base) do input[k] = v end
+  input.blocked_tiles = M.water_tiles(surface, area, o)
+  if base.kind == "mining" then
+    local tiles = {}
+    for _, e in pairs(surface.find_entities_filtered({ area = area, type = "resource", name = base.resource.name })) do
+      tiles[#tiles + 1] = { x = math.floor(e.position.x - o.x), y = math.floor(e.position.y - o.y) }
+    end
+    input.resource = { name = base.resource.name, mining_time = base.resource.mining_time, tiles = tiles }
+  end
+  return input
+end
+
+return M

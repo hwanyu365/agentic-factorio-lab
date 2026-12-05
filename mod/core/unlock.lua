@@ -1,3 +1,5 @@
+local grid = require("core.grid")
+
 local M = {}
 
 function M.best(tier, enabled, fits)
@@ -45,18 +47,32 @@ function M.marks(rec)
   return rec.marks or {}
 end
 
-function M.approve(rec, candidates)
+-- 계획 목록은 같은 계획으로 놓은 블록들이 함께 쓴다 → 바꾸기 전에 이 블록 몫을 복사한다.
+local function own_copy(list)
+  local out = {}
+  for i, p in ipairs(list) do
+    local c = {}
+    for k, v in pairs(p) do c[k] = v end
+    out[i] = c
+  end
+  return out
+end
+
+function M.approve(rec, candidates, is_built)
   local marks = {}
+  rec.entities = own_copy(rec.entities)
+  rec.index = nil
   for _, c in ipairs(candidates) do
-    for _, p in ipairs(rec.planned) do
-      if p.role == c.role and p.name == c.from then
-        marks[#marks + 1] = { position = { x = p.position.x, y = p.position.y }, from = c.from, to = c.to }
+    for _, p in ipairs(rec.entities) do
+      if p.name == c.from then
+        marks[#marks + 1] = { position = { x = p.x + p.w / 2, y = p.y + p.h / 2 }, from = c.from, to = c.to }
         p.name = c.to
       end
     end
     rec.level[c.role] = c.to
   end
   rec.marks = marks
+  rec.state, rec.built = grid.block_state(rec.entities, rec.origin, is_built)
   return marks
 end
 

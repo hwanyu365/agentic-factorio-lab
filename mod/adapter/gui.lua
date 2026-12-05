@@ -1,0 +1,153 @@
+local M = {}
+
+M.WINDOW = "afl-window"
+
+local function refs(player_index)
+  storage.players[player_index] = storage.players[player_index] or {}
+  local p = storage.players[player_index]
+  p.refs = p.refs or {}
+  return p.refs, p
+end
+
+local function grid_tab(pane, r)
+  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-grid" } })
+  local flow = pane.add({ type = "flow", direction = "vertical" })
+  pane.add_tab(tab, flow)
+  r.surface = flow.add({ type = "label" })
+  r.origin = flow.add({ type = "label" })
+  local row = flow.add({ type = "flow", direction = "horizontal" })
+  row.add({ type = "label", caption = { "afl-gui.pitch" } })
+  r.pitch = row.add({ type = "textfield", name = "afl-pitch", text = "100", numeric = true })
+  r.pitch.style.width = 60
+  local buttons = flow.add({ type = "flow", direction = "horizontal" })
+  buttons.add({ type = "button", name = "afl-pick-origin", caption = { "afl-gui.pick-origin" } })
+  buttons.add({ type = "button", name = "afl-save-grid", caption = { "afl-gui.save-grid" } })
+  buttons.add({ type = "button", name = "afl-pick-rails", caption = { "afl-gui.pick-rails" } })
+  r.grid_msg = flow.add({ type = "label" })
+  r.grid_msg.style.single_line = false
+end
+
+-- 재활용 범주는 recycler 모드가 있을 때만 있다 → 없는 범주로 거르면 오류다.
+local function recipe_filters()
+  local out = { { filter = "hidden", invert = true }, { filter = "is-parameter", invert = true, mode = "and" } }
+  if prototypes.recipe_category["recycling"] then
+    out[3] = { filter = "category", category = "recycling", invert = true, mode = "and" }
+  end
+  return out
+end
+
+local function plan_tab(pane, r)
+  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-plan" } })
+  local flow = pane.add({ type = "flow", direction = "vertical" })
+  pane.add_tab(tab, flow)
+  local row = flow.add({ type = "flow", direction = "horizontal" })
+  r.kind = row.add({
+    type = "drop-down", name = "afl-kind", selected_index = 1,
+    items = { { "afl-gui.kind-production" }, { "afl-gui.kind-mining" } },
+  })
+  r.recipe = row.add({
+    type = "choose-elem-button", name = "afl-recipe", elem_type = "recipe", elem_filters = recipe_filters(),
+  })
+  r.resource = row.add({
+    type = "choose-elem-button", name = "afl-resource", elem_type = "entity",
+    elem_filters = { { filter = "type", type = "resource" } },
+  })
+  row = flow.add({ type = "flow", direction = "horizontal" })
+  row.add({ type = "label", caption = { "afl-gui.target" } })
+  r.target = row.add({ type = "textfield", name = "afl-target", text = "60", numeric = true, allow_decimal = true })
+  r.target.style.width = 80
+  r.delivery = row.add({
+    type = "drop-down", name = "afl-delivery", selected_index = 1,
+    items = { { "afl-gui.delivery-ghost" }, { "afl-gui.delivery-cursor" } },
+  })
+  local buttons = flow.add({ type = "flow", direction = "horizontal" })
+  buttons.add({ type = "button", name = "afl-calc", caption = { "afl-gui.calc" } })
+  r.place = buttons.add({ type = "button", name = "afl-place", caption = { "afl-gui.place-ghost" } })
+  buttons.add({ type = "button", name = "afl-pick-clear", caption = { "afl-gui.pick-clear" } })
+  r.plan_msg = flow.add({ type = "label" })
+  r.plan_msg.style.single_line = false
+end
+
+local function restore(r, last)
+  if not last then return end
+  r.kind.selected_index = last.kind == "mining" and 2 or 1
+  if last.recipe and prototypes.recipe[last.recipe] then r.recipe.elem_value = last.recipe end
+  if last.resource and prototypes.entity[last.resource] then r.resource.elem_value = last.resource end
+  if last.target then r.target.text = tostring(last.target) end
+  r.delivery.selected_index = last.cursor and 2 or 1
+end
+
+function M.toggle(player)
+  local screen = player.gui.screen
+  if screen[M.WINDOW] then
+    local _, p = refs(player.index)
+    p.last_input = M.request(player)
+    screen[M.WINDOW].destroy()
+    return
+  end
+  local r, p = refs(player.index)
+  local frame = screen.add({ type = "frame", name = M.WINDOW, caption = { "afl-gui.title" }, direction = "vertical" })
+  frame.auto_center = true
+  local pane = frame.add({ type = "tabbed-pane" })
+  grid_tab(pane, r)
+  plan_tab(pane, r)
+  pane.selected_tab_index = 1
+  restore(r, p.last_input)
+  r.progress = frame.add({ type = "label" })
+  M.refresh(player)
+end
+
+local function alive(e) return e and e.valid end
+
+function M.refresh(player)
+  local r, p = refs(player.index)
+  if not alive(r.surface) then return end
+  local surface = player.surface
+  r.surface.caption = { "afl-gui.surface", surface.name }
+  local cfg = storage.grids[surface.index]
+  local origin = p.origin_pending or (cfg and cfg.origin)
+  if origin then
+    r.origin.caption = { "afl-gui.origin", origin.x, origin.y }
+  else
+    r.origin.caption = { "afl-gui.origin-unset" }
+  end
+  if cfg and not p.origin_pending then r.pitch.text = tostring(cfg.pitch) end
+  M.update_place(player)
+end
+
+function M.update_place(player)
+  local r = refs(player.index)
+  if not alive(r.place) then return end
+  local cursor = r.delivery.selected_index == 2
+  r.place.caption = cursor and { "afl-gui.place-cursor" } or { "afl-gui.place-ghost" }
+end
+
+function M.message(player, where, text)
+  local r = refs(player.index)
+  local label = r[where]
+  if alive(label) then label.caption = text end
+end
+
+function M.progress(player, text)
+  local r = refs(player.index)
+  if alive(r.progress) then r.progress.caption = text end
+end
+
+function M.pitch(player)
+  local r = refs(player.index)
+  return alive(r.pitch) and tonumber(r.pitch.text) or nil
+end
+
+function M.request(player)
+  local r = refs(player.index)
+  if not alive(r.kind) then return nil end
+  return {
+    kind = r.kind.selected_index == 2 and "mining" or "production",
+    recipe = r.recipe.elem_value,
+    resource = r.resource.elem_value,
+    target = tonumber(r.target.text),
+    cursor = r.delivery.selected_index == 2,
+  }
+end
+
+return M

@@ -1,6 +1,5 @@
 local lu = require("luaunit")
 local unlock = require("core.unlock")
-local grid = require("core.grid")
 
 TestUnlock = {}
 
@@ -29,10 +28,11 @@ local function block_record()
     level = { machine = "assembling-machine-2" },
     machines = 4,
     rates = { ["assembling-machine-2"] = 90, ["assembling-machine-3"] = 150 },
-    planned = {
-      { role = "machine", name = "assembling-machine-2", position = { x = 1.5, y = 1.5 } },
-      { role = "machine", name = "assembling-machine-2", position = { x = 4.5, y = 1.5 } },
-      { role = "inserter", name = "inserter", position = { x = 1.5, y = 3.5 } },
+    state = "done", origin = { x = 100, y = 10 }, total = 3, built = 3,
+    entities = {
+      { name = "assembling-machine-2", x = 0, y = 0, w = 3, h = 3 },
+      { name = "assembling-machine-2", x = 3, y = 0, w = 3, h = 3 },
+      { name = "inserter", x = 1, y = 3, w = 1, h = 1 },
     },
   }
 end
@@ -51,25 +51,43 @@ TestUnlock["test TC#17 상위 건물 해금 시 후보와 바뀌는 생산량이
   lu.assertEquals(unlock.upgrade_candidates(rec, tiers, { ["assembling-machine-2"] = true }), {})
 end
 
-TestUnlock["test TC#17 승인하면 계획 이름이 바뀌어 상위 건물로 다 바뀐 블록이 완료가 된다"] = function()
+local function world(built)
+  return function(name, pos) return built[name .. "@" .. pos.x .. "," .. pos.y] == true end
+end
+
+TestUnlock["test TC#17 승인하면 블록 항목의 계획 이름과 해금 수준이 바뀌고 다시 세어 다 바뀐 블록이 완료가 된다"] = function()
   local rec = block_record()
   local enabled = { ["assembling-machine-2"] = true, ["assembling-machine-3"] = true }
-  local marks = unlock.approve(rec, unlock.upgrade_candidates(rec, tiers, enabled))
+  local built = {
+    ["assembling-machine-3@101.5,11.5"] = true,
+    ["assembling-machine-2@104.5,11.5"] = true,
+    ["inserter@101.5,13.5"] = true,
+  }
+  local marks = unlock.approve(rec, unlock.upgrade_candidates(rec, tiers, enabled), world(built))
   lu.assertEquals(#marks, 2)
   lu.assertEquals(marks[1], {
     position = { x = 1.5, y = 1.5 }, from = "assembling-machine-2", to = "assembling-machine-3",
   })
   lu.assertEquals(rec.level.machine, "assembling-machine-3")
-  local built = {
-    ["assembling-machine-3@1.5,1.5"] = true,
-    ["assembling-machine-2@4.5,1.5"] = true,
-    ["inserter@1.5,3.5"] = true,
-  }
-  local function is_built(name, pos) return built[name .. "@" .. pos.x .. "," .. pos.y] == true end
-  lu.assertEquals(grid.block_state(rec.planned, is_built), "building")
-  built["assembling-machine-2@4.5,1.5"] = nil
-  built["assembling-machine-3@4.5,1.5"] = true
-  lu.assertEquals(grid.block_state(rec.planned, is_built), "done")
+  lu.assertEquals(rec.state, "building")
+  lu.assertEquals(rec.built, 2)
+  local again = block_record()
+  built["assembling-machine-2@104.5,11.5"] = nil
+  built["assembling-machine-3@104.5,11.5"] = true
+  unlock.approve(again, unlock.upgrade_candidates(again, tiers, enabled), world(built))
+  lu.assertEquals(again.state, "done")
+  lu.assertEquals(again.built, 3)
+end
+
+TestUnlock["test TC#17 승인은 그 블록 몫의 계획 목록을 복사해 바꾸고 위치 색인을 지운다"] = function()
+  local rec, other = block_record(), block_record()
+  other.entities = rec.entities
+  rec.index = { stale = true }
+  local enabled = { ["assembling-machine-2"] = true, ["assembling-machine-3"] = true }
+  unlock.approve(rec, unlock.upgrade_candidates(rec, tiers, enabled), world({}))
+  lu.assertNil(rec.index)
+  lu.assertEquals(rec.entities[1].name, "assembling-machine-3")
+  lu.assertEquals(other.entities[1].name, "assembling-machine-2")
 end
 
 local poles = {

@@ -4,7 +4,7 @@
 | --- | --- |
 | 문서명 | agentic-factorio-lab specification |
 | 작성자 | hwanyu365 + Claude Code |
-| 작성일 / 최종 수정일 | 2026-12-05 / 2026-12-05 |
+| 작성일 / 최종 수정일 | 2026-12-05 / 2026-12-06 |
 
 - **프로젝트:** Factorio Space Age 메가시티 설계 도우미 — AI agent와 함께 설계하고, AI agent로 개발 (Spec-Driven + TDD agentic workflow)
 - **목적 (Why):**
@@ -29,6 +29,7 @@
 | 작업 | 스펙 위치 |
 | --- | --- |
 | 격자 크기·원점을 바꾼다 | `spec_build.md` §3 FR#1, §6.1 |
+| 메가시티 창·선택 도구 용도·블록 비우기를 바꾼다 | `spec_build.md` §3 FR#21·FR#22, §5, §6.7 |
 | 철도·교차로·신호 생성을 고친다 | `spec_build.md` §3 FR#3, §6.2 |
 | 생산량 계산·진척 판정을 고친다 | `spec_build.md` §3 FR#4·FR#5, §6.3 |
 | 블록 내부 생성 틀을 바꾼다 | `spec_build.md` §4.2, §6.4 |
@@ -43,7 +44,7 @@
 
 - `NFR#1` 세이브 독립 — 모드는 배치되는 건물·타일과 인벤토리에 남는 아이템을 정의하지 않는다. 배치물은 모두 기본 게임과 Space Age 의 것이다 [요구사항]
   - 근거: 모드를 끄고 세이브를 불러와도 공장이 그대로 남아야 한다.
-  - 예외: 블록 선택용 `selection-tool` 은 `only-in-cursor`·`spawnable` 플래그를 가진 커서 전용으로만 정의한다 → 단축키로만 생기고 인벤토리·공장에 남지 않는다.
+  - 예외: 블록 선택용 `selection-tool` 은 `only-in-cursor`·`spawnable` 플래그를 가진 커서 전용으로만 정의한다 → 단축 버튼이나 모드 창 버튼으로 커서에만 생기고 인벤토리·공장에 남지 않는다.
   - 모드 상태(`storage`)는 모드를 끄면 사라져도 되는 계획 정보만 담는다.
 - `NFR#2` 업적 비차단 — 모드는 콘솔 명령·치트 모드처럼 업적을 막는 경로를 쓰지 않는다 [요구사항]
   - 근거: 콘솔 명령과 치트는 그 세이브의 업적을 영구히 막는다. 되돌릴 수 없다.
@@ -55,7 +56,8 @@
       - 전역 테이블에 닿는 표준 전역(`_G`, `_ENV`, `package`, `debug`, `load`, `loadstring`, `dofile`, `loadfile`, `rawget`, `rawset`)도 목록에 없다 → `_ENV.commands`, `package.loaded._G.remote` 처럼 목록을 우회하지 못한다.
     - `require` 는 `mod/` 안 모듈 파일을 가리키는 문자열 리터럴로만 부른다 (`require("core.block")` → `mod/core/block.lua`) → `require("_G")` 나 `require` 를 값으로 넘기는 우회를 막는다.
     - `game`·`helpers` 는 멤버 접근(`game.x`, `game:x`)으로만 쓰고, 그 멤버는 아래 목록 안에 있어야 한다 → 별칭(`local g = game`)·인자 전달·`game[name]` 으로 목록을 우회하지 못한다.
-      - `game`: `get_player`, `get_surface`, `players`, `surfaces`, `forces`, `tick`
+      - `game`: `get_player`, `get_surface`, `players`, `surfaces`, `forces`, `tick`, `create_inventory`
+        - `create_inventory` 는 유령 배치에 쓸 청사진을 담는 스크립트 인벤토리를 만든다 (`spec_build.md` FR#8 (a)). 콘솔 명령·치트·에디터 경로가 아니고, 2.1.25 `runtime-api.json` 의 설명에 업적·치트 관련 서술이 없다.
       - `helpers`: `write_file`, `recv_udp`, `json_to_table`, `table_to_json`, `create_profiler`
     - 목록을 늘릴 때는 그 전역·멤버가 업적을 막지 않는지 API 문서로 확인하고 이 목록을 고친다.
   - 막지 못하는 범위: 다른 객체의 멤버(`LuaControl.cheat_mode`, `game.players[1]` 이 돌려준 객체의 멤버 등)와 이벤트 핸들러가 받은 객체는 이 검사가 보지 못한다 → 리뷰에서 본다.
