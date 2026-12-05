@@ -434,3 +434,32 @@ TestDirectiveValidate["test TC#48 schema 가 다르면 거부"] = function()
   d.schema = 1
   assert_rejected(d, "schema", "wrong-value")
 end
+
+TestDirectiveValidate["test TC#39 한 지시서 안에서 같은 표면·블록의 place_block 이 둘이면 두 번째에서 전체 거부"] = function()
+  local d = directive()
+  d.actions[2] = {
+    type = "place_block", surface = "nauvis", bx = 3, by = -1,
+    kind = "mining", resource = "iron-ore", per_minute = 60,
+  }
+  assert_rejected(d, "actions[2]", "block-exists")
+  d.actions[2].by = -0.0
+  d.actions[1].by = 0
+  assert_rejected(d, "actions[2]", "block-exists")
+  d.actions[2].surface = "vulcanus"
+  lu.assertTrue(validate.check(d, ctx()))
+end
+
+TestDirectiveValidate["test TC#47 position 의 x·y 가 유한하지 않거나 지도 한계 ±1000000 밖이면 거부"] = function()
+  for _, k in ipairs({ "x", "y" }) do
+    for _, v in ipairs({ 1 / 0, -1 / 0, 0 / 0, 1000000.5, -1000001 }) do
+      local d = directive()
+      d.actions[5].position[k] = v
+      assert_rejected(d, "actions[5].position." .. k, "out-of-range")
+    end
+    local d = directive()
+    d.actions[5].position[k] = -1000000
+    lu.assertTrue(validate.check(d, ctx()))
+    d.actions[5].position[k] = 1000000
+    lu.assertTrue(validate.check(d, ctx()))
+  end
+end

@@ -41,33 +41,33 @@ TestDirectiveExecute["test TC#34 검사만으로는 아무 동작도 실행되�
   lu.assertTrue(result.ok)
   lu.assertEquals(#calls, 0)
 
-  execute.run(result.directive, {}, handlers)
+  execute.run(result.directive, {}, handlers, ctx())
   lu.assertEquals(calls, { 1, 2, 3 })
 end
 
 TestDirectiveExecute["test TC#40 승인하지 않은 비가역 동작은 실행되지 않는다"] = function()
   local handlers, calls = spy_handlers()
-  local record = execute.run(directive(), {}, handlers)
+  local record = execute.run(directive(), {}, handlers, ctx())
   lu.assertEquals(calls, { 1, 2, 3 })
   lu.assertEquals(record.results[4], { index = 4, status = "skipped", reason = "not-approved" })
 end
 
 TestDirectiveExecute["test TC#40 승인한 비가역 동작은 실행된다"] = function()
   local handlers, calls = spy_handlers()
-  local record = execute.run(directive(), { [4] = true }, handlers)
+  local record = execute.run(directive(), { [4] = true }, handlers, ctx())
   lu.assertEquals(calls, { 1, 2, 3, 4 })
   lu.assertEquals(record.results[4], { index = 4, status = "ok" })
 end
 
 TestDirectiveExecute["test TC#40 승인 표시는 가역 동작의 실행 여부를 바꾸지 않는다"] = function()
   local handlers, calls = spy_handlers()
-  execute.run(directive(), { [1] = false, [2] = false }, handlers)
+  execute.run(directive(), { [1] = false, [2] = false }, handlers, ctx())
   lu.assertEquals(calls, { 1, 2, 3 })
 end
 
 TestDirectiveExecute["test TC#41 한 동작이 error 를 내도 나머지를 실행하고 동작별 결과를 기록한다"] = function()
   local handlers, calls = spy_handlers({ [2] = function() error("ghost overlap", 0) end })
-  local record = execute.run(directive(), { [4] = true }, handlers)
+  local record = execute.run(directive(), { [4] = true }, handlers, ctx())
   lu.assertEquals(calls, { 1, 2, 3, 4 })
   lu.assertEquals(record, {
     id = "d-1",
@@ -82,7 +82,7 @@ end
 
 TestDirectiveExecute["test TC#41 한 동작이 false 와 사유를 돌려주면 실패로 기록하고 계속한다"] = function()
   local handlers, calls = spy_handlers({ [1] = function() return false, "no space" end })
-  local record = execute.run(directive(), {}, handlers)
+  local record = execute.run(directive(), {}, handlers, ctx())
   lu.assertEquals(calls, { 1, 2, 3 })
   lu.assertEquals(record.results[1], { index = 1, status = "failed", reason = "no space" })
   lu.assertEquals(record.results[2], { index = 2, status = "ok" })
@@ -90,7 +90,7 @@ end
 
 TestDirectiveExecute["test TC#41 error 가 문자열이 아니어도 사유를 문자열로 기록한다"] = function()
   local handlers = spy_handlers({ [3] = function() error({ code = 1 }) end })
-  local record = execute.run(directive(), {}, handlers)
+  local record = execute.run(directive(), {}, handlers, ctx())
   lu.assertEquals(record.results[3].status, "failed")
   lu.assertEquals(type(record.results[3].reason), "string")
 end
@@ -101,7 +101,36 @@ TestDirectiveExecute["test TC#43 코드 모양 text 는 실행되지 않고 핸�
   d.actions[3].text = code
   local got
   local handlers = spy_handlers({ [3] = function(action) got = action.text return true end })
-  execute.run(d, {}, handlers)
+  execute.run(d, {}, handlers, ctx())
   lu.assertEquals(got, code)
   lu.assertNil(rawget(_G, "AFL_EXECUTED"))
+end
+
+TestDirectiveExecute["test TC#57 검사를 통과하지 못하는 지시서는 실행 직전 다시 거부되고 아무 동작도 실행하지 않는다"] = function()
+  local handlers, calls = spy_handlers()
+  local d = directive()
+  d.actions[2] = { type = "run_lua", text = "x" }
+  local record = execute.run(d, { [4] = true }, handlers, ctx())
+  lu.assertEquals(calls, {})
+  lu.assertEquals(record, {
+    id = "d-1",
+    rejected = { path = "actions[2].type", reason = "unknown-action", value = "run_lua" },
+    results = {},
+  })
+end
+
+TestDirectiveExecute["test TC#57 미리보기 뒤 대상 블록이 사라지면 실행 직전 거부된다"] = function()
+  local handlers, calls = spy_handlers()
+  local c = ctx()
+  c.surfaces.nauvis.blocks = {}
+  local record = execute.run(directive(), { [4] = true }, handlers, c)
+  lu.assertEquals(calls, {})
+  lu.assertEquals(record.rejected, { path = "actions[2]", reason = "no-block" })
+end
+
+TestDirectiveExecute["test TC#57 승인 표가 없으면 승인 없음으로 보고 비가역 동작만 건너뛴다"] = function()
+  local handlers, calls = spy_handlers()
+  local record = execute.run(directive(), nil, handlers, ctx())
+  lu.assertEquals(calls, { 1, 2, 3 })
+  lu.assertEquals(record.results[4], { index = 4, status = "skipped", reason = "not-approved" })
 end

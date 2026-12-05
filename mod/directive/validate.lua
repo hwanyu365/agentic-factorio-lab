@@ -137,6 +137,7 @@ local PARAMS = {
     if not ok then return nil, err end
     for _, k in ipairs(POSITION_KEYS) do
       if type(v[k]) ~= "number" then return fail(path .. "." .. k, "wrong-type") end
+      if not (v[k] >= -1000000 and v[k] <= 1000000) then return fail(path .. "." .. k, "out-of-range") end
     end
     return true
   end,
@@ -204,6 +205,12 @@ local function check_target(action, path, ctx)
   if target == "empty_block" then
     if not SUPPORTED_PLANETS[surface.planet] then return fail(path, "unsupported-planet") end
     if block_entry(surface, action.bx, action.by) then return fail(path, "block-exists") end
+    -- 같은 지시서의 앞 동작이 채울 블록도 이미 찬 블록으로 본다.
+    local claimed = ctx.claimed[action.surface] or {}
+    ctx.claimed[action.surface] = claimed
+    claimed[action.bx] = claimed[action.bx] or {}
+    if claimed[action.bx][action.by] then return fail(path, "block-exists") end
+    claimed[action.bx][action.by] = true
   end
   return true
 end
@@ -221,9 +228,10 @@ function M.check(d, ctx)
   if is_array(d.actions) and #d.actions > M.MAX_ACTIONS then return fail("actions", "too-many-actions") end
   local ok, err = check_top(d)
   if not ok then return nil, err end
+  local state = { surfaces = ctx.surfaces, claimed = {} }
   for _, step in ipairs({ check_type, check_params, check_target }) do
     for i, action in ipairs(d.actions) do
-      ok, err = step(action, "actions[" .. i .. "]", ctx)
+      ok, err = step(action, "actions[" .. i .. "]", state)
       if not ok then return nil, err end
     end
   end
