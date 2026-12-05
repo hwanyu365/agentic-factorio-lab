@@ -8,25 +8,33 @@ function M.best(tier, enabled, fits)
   return best
 end
 
+function M.best_pole(poles, enabled)
+  local best
+  for _, p in ipairs(poles) do
+    if p.size == 1 and enabled[p.name] and (not best or p.supply > best.supply) then best = p end
+  end
+  return best
+end
+
 local function rank(tier, name)
   for i, n in ipairs(tier) do if n == name then return i end end
 end
 
-function M.upgrade_candidates(rec, tiers, enabled)
+function M.upgrade_candidates(rec, tiers, enabled, fits)
   local out = {}
   local roles = {}
   for role in pairs(rec.level) do roles[#roles + 1] = role end
   table.sort(roles)
   for _, role in ipairs(roles) do
     local tier, current = tiers[role], rec.level[role]
-    local best = tier and M.best(tier, enabled)
+    local best = tier and M.best(tier, enabled, fits and function(name) return fits(role, name) end)
     if best and rank(tier, best) > rank(tier, current) then
       out[#out + 1] = {
         role = role,
         from = current,
         to = best,
-        rate_before = rec.machines * rec.rates[current],
-        rate_after = rec.machines * rec.rates[best],
+        rate_before = rec.rates[current] and rec.machines * rec.rates[current],
+        rate_after = rec.rates[best] and rec.machines * rec.rates[best],
       }
     end
   end

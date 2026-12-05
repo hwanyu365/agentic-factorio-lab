@@ -70,23 +70,23 @@ end
 TestDirectiveValidate["test TC#35 파서가 nil 을 돌려주면 JSON 깨짐으로 전체 거부"] = function()
   local d, err = validate.check_raw("{broken", function() return nil end)
   lu.assertNil(d)
-  lu.assertEquals(err, { path = "", reason = "JSON 깨짐" })
+  lu.assertEquals(err, { path = "", reason = "bad-json" })
 
   local result = validate.inspect("{broken", function() return nil end, ctx())
   lu.assertFalse(result.ok)
-  lu.assertEquals(result.error.reason, "JSON 깨짐")
+  lu.assertEquals(result.error.reason, "bad-json")
 end
 
 TestDirectiveValidate["test TC#35 파싱 결과가 객체가 아니면 전체 거부"] = function()
   local _, err = validate.check(5, ctx())
-  lu.assertEquals(err, { path = "", reason = "타입 불일치" })
+  lu.assertEquals(err, { path = "", reason = "wrong-type" })
 end
 
 TestDirectiveValidate["test TC#35 스키마 불일치는 첫 오류의 경로와 이유로 전체 거부"] = function()
   local d = directive()
   d.actions[3].surface = 7
   d.actions[5].text = ""
-  assert_rejected(d, "actions[3].surface", "타입 불일치")
+  assert_rejected(d, "actions[3].surface", "wrong-type")
 
   local result = validate.inspect("{}", function() return d end, ctx())
   lu.assertFalse(result.ok)
@@ -99,19 +99,19 @@ TestDirectiveValidate["test TC#38 허용 목록 밖 동작 종류가 하나라�
   d.actions[4].type = "teleport"
   local ok, err = validate.check(d, ctx())
   lu.assertNil(ok)
-  lu.assertEquals(err, { path = "actions[4].type", reason = "허용 목록 밖 동작", value = "teleport" })
+  lu.assertEquals(err, { path = "actions[4].type", reason = "unknown-action", value = "teleport" })
 end
 
 TestDirectiveValidate["test TC#38 동작 종류가 문자열이 아니면 거부"] = function()
   local d = directive()
   d.actions[2].type = 3
-  assert_rejected(d, "actions[2].type", "타입 불일치")
+  assert_rejected(d, "actions[2].type", "wrong-type")
 end
 
 TestDirectiveValidate["test TC#38 동작이 객체가 아니면 거부"] = function()
   local d = directive()
   d.actions[2] = "place_block"
-  assert_rejected(d, "actions[2]", "타입 불일치")
+  assert_rejected(d, "actions[2]", "wrong-type")
 end
 
 TestDirectiveValidate["test TC#38 종류 검사는 앞 동작의 매개변수 오류보다 먼저 판정된다"] = function()
@@ -125,39 +125,39 @@ end
 TestDirectiveValidate["test TC#39 없는 표면은 전체 거부"] = function()
   local d = directive()
   d.actions[6] = { type = "map_pin", surface = "aquilo", position = { x = 0, y = 0 }, text = "x" }
-  assert_rejected(d, "actions[6]", "표면 없음")
+  assert_rejected(d, "actions[6]", "no-surface")
 end
 
 TestDirectiveValidate["test TC#39 격자가 없는 표면은 전체 거부"] = function()
   local d = directive()
   d.actions[3].surface = "bare"
-  assert_rejected(d, "actions[3]", "격자 없음")
+  assert_rejected(d, "actions[3]", "no-grid")
 end
 
 TestDirectiveValidate["test TC#39 블록 항목이 없는 mark_upgrade 대상은 전체 거부"] = function()
   local d = directive()
   d.actions[4].bx = 9
-  assert_rejected(d, "actions[4]", "블록 항목 없음")
+  assert_rejected(d, "actions[4]", "no-block")
 end
 
 TestDirectiveValidate["test TC#39 블록 항목이 없는 mark_deconstruct 대상은 전체 거부"] = function()
   local d = directive()
   d.actions[8].by = 9
-  assert_rejected(d, "actions[8]", "블록 항목 없음")
+  assert_rejected(d, "actions[8]", "no-block")
 end
 
 TestDirectiveValidate["test TC#39 블록 항목이 이미 있는 place_block 대상은 전체 거부"] = function()
   local d = directive()
   d.actions[1].bx, d.actions[1].by = 1, 2
-  assert_rejected(d, "actions[1]", "블록 항목 있음")
+  assert_rejected(d, "actions[1]", "block-exists")
 end
 
 TestDirectiveValidate["test TC#39 지원 행성이 아닌 표면의 place_block 은 전체 거부"] = function()
   local d = directive()
   d.actions[2].surface = "gleba"
-  assert_rejected(d, "actions[2]", "지원 행성 아님")
+  assert_rejected(d, "actions[2]", "unsupported-planet")
   d.actions[2].surface = "platform"
-  assert_rejected(d, "actions[2]", "지원 행성 아님")
+  assert_rejected(d, "actions[2]", "unsupported-planet")
 end
 
 TestDirectiveValidate["test TC#39 지원 행성 세 곳의 place_block 은 통과"] = function()
@@ -179,7 +179,7 @@ TestDirectiveValidate["test TC#42 64KiB 를 넘으면 파서를 부르지 않고
   local parse = function() called = true return directive() end
   local d, err = validate.check_raw(bytes(65537), parse)
   lu.assertNil(d)
-  lu.assertEquals(err, { path = "", reason = "크기 초과" })
+  lu.assertEquals(err, { path = "", reason = "too-large" })
   lu.assertFalse(called)
 end
 
@@ -194,7 +194,7 @@ TestDirectiveValidate["test TC#42 원문이 문자열이 아니면 파서를 부
   local called = false
   local d, err = validate.check_raw(nil, function() called = true return {} end)
   lu.assertNil(d)
-  lu.assertEquals(err.reason, "타입 불일치")
+  lu.assertEquals(err.reason, "wrong-type")
   lu.assertFalse(called)
 end
 
@@ -205,7 +205,7 @@ TestDirectiveValidate["test TC#42 동작 500개 초과는 스키마 검사 전�
   local actions = {}
   for i = 1, 501 do actions[i] = { type = "todo", text = "t" } end
   d.actions = actions
-  assert_rejected(d, "actions", "동작 수 초과")
+  assert_rejected(d, "actions", "too-many-actions")
 end
 
 TestDirectiveValidate["test TC#42 동작 500개는 통과"] = function()
@@ -221,15 +221,15 @@ TestDirectiveValidate["test TC#42 배열이 아닌 actions 는 동작 수가 아
   local actions = {}
   for i = 1, 501 do actions["k" .. i] = { type = "todo", text = "t" } end
   d.actions = actions
-  assert_rejected(d, "actions", "타입 불일치")
+  assert_rejected(d, "actions", "wrong-type")
   d.actions = "todo"
-  assert_rejected(d, "actions", "타입 불일치")
+  assert_rejected(d, "actions", "wrong-type")
 end
 
 TestDirectiveValidate["test TC#42 빈 actions 는 범위 밖으로 거부"] = function()
   local d = directive()
   d.actions = {}
-  assert_rejected(d, "actions", "범위 밖")
+  assert_rejected(d, "actions", "out-of-range")
 end
 
 TestDirectiveValidate["test TC#43 코드 모양 text 는 실행되지 않고 그대로 남는다"] = function()
@@ -245,25 +245,25 @@ end
 TestDirectiveValidate["test TC#46 최상위의 표에 없는 키는 그 경로로 거부"] = function()
   local d = directive()
   d.run = "x"
-  assert_rejected(d, "run", "허용되지 않은 키")
+  assert_rejected(d, "run", "unknown-key")
 end
 
 TestDirectiveValidate["test TC#46 최상위 필수 키가 빠지면 그 경로로 거부"] = function()
   local d = directive()
   d.actions = nil
-  assert_rejected(d, "actions", "필수 키 없음")
+  assert_rejected(d, "actions", "missing-key")
   d = directive()
   d.schema = nil
-  assert_rejected(d, "schema", "필수 키 없음")
+  assert_rejected(d, "schema", "missing-key")
 end
 
 TestDirectiveValidate["test TC#46 동작의 표에 없는 키는 그 경로로 거부"] = function()
   local d = directive()
   d.actions[6].priority = 1
-  assert_rejected(d, "actions[6].priority", "허용되지 않은 키")
+  assert_rejected(d, "actions[6].priority", "unknown-key")
   d = directive()
   d.actions[4].kind = "production"
-  assert_rejected(d, "actions[4].kind", "허용되지 않은 키")
+  assert_rejected(d, "actions[4].kind", "unknown-key")
 end
 
 TestDirectiveValidate["test TC#46 동작의 필수 키가 빠지면 그 경로로 거부"] = function()
@@ -274,53 +274,53 @@ TestDirectiveValidate["test TC#46 동작의 필수 키가 빠지면 그 경로�
   for _, c in ipairs(cases) do
     local d = directive()
     d.actions[c[1]][c[2]] = nil
-    assert_rejected(d, "actions[" .. c[1] .. "]." .. c[2], "필수 키 없음")
+    assert_rejected(d, "actions[" .. c[1] .. "]." .. c[2], "missing-key")
   end
 end
 
 TestDirectiveValidate["test TC#46 동작 종류 키가 빠지면 그 경로로 거부"] = function()
   local d = directive()
   d.actions[2].type = nil
-  assert_rejected(d, "actions[2].type", "필수 키 없음")
+  assert_rejected(d, "actions[2].type", "missing-key")
 end
 
 TestDirectiveValidate["test TC#46 kind 에 맞는 recipe·resource 가 빠지면 그 경로로 거부"] = function()
   local d = directive()
   d.actions[1].recipe = nil
-  assert_rejected(d, "actions[1].recipe", "필수 키 없음")
+  assert_rejected(d, "actions[1].recipe", "missing-key")
   d = directive()
   d.actions[2].resource = nil
-  assert_rejected(d, "actions[2].resource", "필수 키 없음")
+  assert_rejected(d, "actions[2].resource", "missing-key")
 end
 
 TestDirectiveValidate["test TC#46 blocks 원소와 position 의 표에 없는 키·빠진 키는 그 경로로 거부"] = function()
   local d = directive()
   d.actions[3].blocks[2].bz = 1
-  assert_rejected(d, "actions[3].blocks[2].bz", "허용되지 않은 키")
+  assert_rejected(d, "actions[3].blocks[2].bz", "unknown-key")
   d = directive()
   d.actions[3].blocks[1].by = nil
-  assert_rejected(d, "actions[3].blocks[1].by", "필수 키 없음")
+  assert_rejected(d, "actions[3].blocks[1].by", "missing-key")
   d = directive()
   d.actions[5].position.z = 0
-  assert_rejected(d, "actions[5].position.z", "허용되지 않은 키")
+  assert_rejected(d, "actions[5].position.z", "unknown-key")
   d = directive()
   d.actions[5].position.y = nil
-  assert_rejected(d, "actions[5].position.y", "필수 키 없음")
+  assert_rejected(d, "actions[5].position.y", "missing-key")
 end
 
 TestDirectiveValidate["test TC#47 bx·by 가 소수이거나 범위 밖이면 거부"] = function()
   local d = directive()
   d.actions[1].bx = 1.5
-  assert_rejected(d, "actions[1].bx", "정수가 아님")
+  assert_rejected(d, "actions[1].bx", "not-integer")
   d = directive()
   d.actions[4].by = 10001
-  assert_rejected(d, "actions[4].by", "범위 밖")
+  assert_rejected(d, "actions[4].by", "out-of-range")
   d = directive()
   d.actions[4].bx = -10001
-  assert_rejected(d, "actions[4].bx", "범위 밖")
+  assert_rejected(d, "actions[4].bx", "out-of-range")
   d = directive()
   d.actions[4].bx = "1"
-  assert_rejected(d, "actions[4].bx", "타입 불일치")
+  assert_rejected(d, "actions[4].bx", "wrong-type")
 end
 
 TestDirectiveValidate["test TC#47 bx·by 의 경계값 ±10000 은 통과"] = function()
@@ -332,13 +332,13 @@ end
 TestDirectiveValidate["test TC#47 per_minute 가 0 이하이거나 상한을 넘거나 숫자가 아니면 거부"] = function()
   local d = directive()
   d.actions[1].per_minute = 0
-  assert_rejected(d, "actions[1].per_minute", "범위 밖")
+  assert_rejected(d, "actions[1].per_minute", "out-of-range")
   d.actions[1].per_minute = 1000000.5
-  assert_rejected(d, "actions[1].per_minute", "범위 밖")
+  assert_rejected(d, "actions[1].per_minute", "out-of-range")
   d.actions[1].per_minute = 0 / 0
-  assert_rejected(d, "actions[1].per_minute", "범위 밖")
+  assert_rejected(d, "actions[1].per_minute", "out-of-range")
   d.actions[1].per_minute = "900"
-  assert_rejected(d, "actions[1].per_minute", "타입 불일치")
+  assert_rejected(d, "actions[1].per_minute", "wrong-type")
   d.actions[1].per_minute = 1000000
   lu.assertTrue(validate.check(d, ctx()))
 end
@@ -347,82 +347,82 @@ TestDirectiveValidate["test TC#47 text 201바이트(한글 67자)는 거부하�
   local d = directive()
   d.actions[6].text = string.rep("가", 67)
   lu.assertEquals(#d.actions[6].text, 201)
-  assert_rejected(d, "actions[6].text", "범위 밖")
+  assert_rejected(d, "actions[6].text", "out-of-range")
   d.actions[6].text = string.rep("가", 66) .. "ab"
   lu.assertTrue(validate.check(d, ctx()))
   d.actions[6].text = ""
-  assert_rejected(d, "actions[6].text", "범위 밖")
+  assert_rejected(d, "actions[6].text", "out-of-range")
 end
 
 TestDirectiveValidate["test TC#47 surface·recipe·resource 는 1~64바이트"] = function()
   local d = directive()
   d.actions[4].surface = bytes(65)
-  assert_rejected(d, "actions[4].surface", "범위 밖")
+  assert_rejected(d, "actions[4].surface", "out-of-range")
   d = directive()
   d.actions[1].recipe = ""
-  assert_rejected(d, "actions[1].recipe", "범위 밖")
+  assert_rejected(d, "actions[1].recipe", "out-of-range")
   d = directive()
   d.actions[2].resource = bytes(65)
-  assert_rejected(d, "actions[2].resource", "범위 밖")
+  assert_rejected(d, "actions[2].resource", "out-of-range")
 end
 
 TestDirectiveValidate["test TC#47 kind 가 허용 값이 아니면 거부"] = function()
   local d = directive()
   d.actions[1].kind = "smelting"
-  assert_rejected(d, "actions[1].kind", "범위 밖")
+  assert_rejected(d, "actions[1].kind", "out-of-range")
   d.actions[1].kind = 1
-  assert_rejected(d, "actions[1].kind", "타입 불일치")
+  assert_rejected(d, "actions[1].kind", "wrong-type")
 end
 
 TestDirectiveValidate["test TC#47 kind 와 맞지 않는 recipe·resource 는 거부"] = function()
   local d = directive()
   d.actions[1].resource = "iron-ore"
-  assert_rejected(d, "actions[1].resource", "kind 와 맞지 않음")
+  assert_rejected(d, "actions[1].resource", "kind-mismatch")
   d = directive()
   d.actions[2].recipe = "iron-plate"
-  assert_rejected(d, "actions[2].recipe", "kind 와 맞지 않음")
+  assert_rejected(d, "actions[2].recipe", "kind-mismatch")
 end
 
 TestDirectiveValidate["test TC#47 blocks 는 1~100개 배열이고 원소는 정수 bx·by 객체"] = function()
   local d = directive()
   d.actions[3].blocks = {}
-  assert_rejected(d, "actions[3].blocks", "범위 밖")
+  assert_rejected(d, "actions[3].blocks", "out-of-range")
   local many = {}
   for i = 1, 101 do many[i] = { bx = i, by = 0 } end
   d.actions[3].blocks = many
-  assert_rejected(d, "actions[3].blocks", "범위 밖")
+  assert_rejected(d, "actions[3].blocks", "out-of-range")
   many[101] = nil
   lu.assertTrue(validate.check(d, ctx()))
   d.actions[3].blocks = { bx = 1, by = 2 }
-  assert_rejected(d, "actions[3].blocks", "타입 불일치")
+  assert_rejected(d, "actions[3].blocks", "wrong-type")
   d.actions[3].blocks = { { bx = 1, by = 2 }, 3 }
-  assert_rejected(d, "actions[3].blocks[2]", "타입 불일치")
+  assert_rejected(d, "actions[3].blocks[2]", "wrong-type")
   d.actions[3].blocks = { { bx = 1, by = 0.5 } }
-  assert_rejected(d, "actions[3].blocks[1].by", "정수가 아님")
+  assert_rejected(d, "actions[3].blocks[1].by", "not-integer")
 end
 
 TestDirectiveValidate["test TC#47 position 은 숫자 x·y 객체"] = function()
   local d = directive()
   d.actions[5].position = { 1, 2 }
-  assert_rejected(d, "actions[5].position", "타입 불일치")
+  assert_rejected(d, "actions[5].position", "wrong-type")
   d.actions[5].position = { x = "1", y = 2 }
-  assert_rejected(d, "actions[5].position.x", "타입 불일치")
+  assert_rejected(d, "actions[5].position.x", "wrong-type")
 end
 
 TestDirectiveValidate["test TC#48 id 가 없으면 거부"] = function()
   local d = directive()
   d.id = nil
-  assert_rejected(d, "id", "필수 키 없음")
+  assert_rejected(d, "id", "missing-key")
 end
 
 TestDirectiveValidate["test TC#48 id 가 문자열이 아니거나 1~64바이트가 아니면 거부"] = function()
   local d = directive()
   d.id = 20261205
-  assert_rejected(d, "id", "타입 불일치")
+  assert_rejected(d, "id", "wrong-type")
   d.id = ""
-  assert_rejected(d, "id", "범위 밖")
+  assert_rejected(d, "id", "out-of-range")
   d.id = bytes(65)
-  assert_rejected(d, "id", "범위 밖")
+  assert_rejected(d, "id", "out-of-range")
   d.id = bytes(64)
   lu.assertTrue(validate.check(d, ctx()))
 end
@@ -430,7 +430,7 @@ end
 TestDirectiveValidate["test TC#48 schema 가 다르면 거부"] = function()
   local d = directive()
   d.schema = "afl.directive/2"
-  assert_rejected(d, "schema", "값이 다름")
+  assert_rejected(d, "schema", "wrong-value")
   d.schema = 1
-  assert_rejected(d, "schema", "값이 다름")
+  assert_rejected(d, "schema", "wrong-value")
 end

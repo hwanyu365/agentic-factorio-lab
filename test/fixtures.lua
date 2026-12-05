@@ -23,6 +23,8 @@ function F.production(overrides)
     recipe = F.gear(),
     target = 60,
     research_prod = 0,
+    enabled = setmetatable({}, { __index = function() return true end }),
+    unlocked_by = {},
     machine = F.am2(),
     belt = { name = "transport-belt", speed = 0.03125 },
     inserter = "inserter",

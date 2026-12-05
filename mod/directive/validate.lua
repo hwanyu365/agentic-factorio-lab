@@ -26,6 +26,14 @@ M.ACTIONS = {
 
 local KIND_KEY = { production = "recipe", mining = "resource" }
 
+-- 사유는 로캘 키다 → 어댑터가 afl-reason 섹션 문구로 바꿔 보여 준다.
+M.REASONS = {}
+for _, key in ipairs({
+  "unknown-key", "missing-key", "wrong-type", "out-of-range", "not-integer", "wrong-value", "unknown-action",
+  "kind-mismatch", "no-surface", "no-grid", "no-block", "unsupported-planet", "block-exists", "too-large",
+  "bad-json", "too-many-actions", "not-approved", "no-handler",
+}) do M.REASONS[key] = true end
+
 local function fail(path, reason, value)
   return nil, { path = path, reason = reason, value = value }
 end
@@ -66,24 +74,24 @@ end
 
 local function check_keys(t, path, required, allowed)
   for _, k in ipairs(sorted_keys(t)) do
-    if not allowed[k] then return fail(path .. "." .. tostring(k), "허용되지 않은 키") end
+    if not allowed[k] then return fail(path .. "." .. tostring(k), "unknown-key") end
   end
   for _, k in ipairs(required) do
-    if t[k] == nil then return fail(path .. "." .. k, "필수 키 없음") end
+    if t[k] == nil then return fail(path .. "." .. k, "missing-key") end
   end
   return true
 end
 
 local function check_string(v, path, max)
-  if type(v) ~= "string" then return fail(path, "타입 불일치") end
-  if #v < 1 or #v > max then return fail(path, "범위 밖") end
+  if type(v) ~= "string" then return fail(path, "wrong-type") end
+  if #v < 1 or #v > max then return fail(path, "out-of-range") end
   return true
 end
 
 local function check_int(v, path)
-  if type(v) ~= "number" then return fail(path, "타입 불일치") end
-  if v ~= math.floor(v) then return fail(path, "정수가 아님") end
-  if v < -10000 or v > 10000 then return fail(path, "범위 밖") end
+  if type(v) ~= "number" then return fail(path, "wrong-type") end
+  if v ~= math.floor(v) then return fail(path, "not-integer") end
+  if v < -10000 or v > 10000 then return fail(path, "out-of-range") end
   return true
 end
 
@@ -97,23 +105,23 @@ local PARAMS = {
   bx = check_int,
   by = check_int,
   kind = function(v, path)
-    if type(v) ~= "string" then return fail(path, "타입 불일치") end
-    if not KIND_KEY[v] then return fail(path, "범위 밖") end
+    if type(v) ~= "string" then return fail(path, "wrong-type") end
+    if not KIND_KEY[v] then return fail(path, "out-of-range") end
     return true
   end,
   recipe = function(v, path) return check_string(v, path, 64) end,
   resource = function(v, path) return check_string(v, path, 64) end,
   per_minute = function(v, path)
-    if type(v) ~= "number" then return fail(path, "타입 불일치") end
-    if not (v > 0 and v <= 1000000) then return fail(path, "범위 밖") end
+    if type(v) ~= "number" then return fail(path, "wrong-type") end
+    if not (v > 0 and v <= 1000000) then return fail(path, "out-of-range") end
     return true
   end,
   blocks = function(v, path)
-    if not is_array(v) then return fail(path, "타입 불일치") end
-    if #v < 1 or #v > 100 then return fail(path, "범위 밖") end
+    if not is_array(v) then return fail(path, "wrong-type") end
+    if #v < 1 or #v > 100 then return fail(path, "out-of-range") end
     for i, b in ipairs(v) do
       local bp = path .. "[" .. i .. "]"
-      if not is_object(b) then return fail(bp, "타입 불일치") end
+      if not is_object(b) then return fail(bp, "wrong-type") end
       local ok, err = check_keys(b, bp, COORD_KEYS, COORD_ALLOWED)
       if not ok then return nil, err end
       for _, k in ipairs(COORD_KEYS) do
@@ -124,11 +132,11 @@ local PARAMS = {
     return true
   end,
   position = function(v, path)
-    if not is_object(v) then return fail(path, "타입 불일치") end
+    if not is_object(v) then return fail(path, "wrong-type") end
     local ok, err = check_keys(v, path, POSITION_KEYS, POSITION_ALLOWED)
     if not ok then return nil, err end
     for _, k in ipairs(POSITION_KEYS) do
-      if type(v[k]) ~= "number" then return fail(path .. "." .. k, "타입 불일치") end
+      if type(v[k]) ~= "number" then return fail(path .. "." .. k, "wrong-type") end
     end
     return true
   end,
@@ -141,20 +149,20 @@ local function check_top(d)
     err.path = err.path:sub(2)
     return nil, err
   end
-  if d.schema ~= M.SCHEMA then return fail("schema", "값이 다름") end
+  if d.schema ~= M.SCHEMA then return fail("schema", "wrong-value") end
   ok, err = check_string(d.id, "id", 64)
   if not ok then return nil, err end
-  if not is_array(d.actions) then return fail("actions", "타입 불일치") end
-  if #d.actions < 1 then return fail("actions", "범위 밖") end
+  if not is_array(d.actions) then return fail("actions", "wrong-type") end
+  if #d.actions < 1 then return fail("actions", "out-of-range") end
   return true
 end
 
 local function check_type(action, path)
-  if not is_object(action) then return fail(path, "타입 불일치") end
+  if not is_object(action) then return fail(path, "wrong-type") end
   local t = action.type
-  if t == nil then return fail(path .. ".type", "필수 키 없음") end
-  if type(t) ~= "string" then return fail(path .. ".type", "타입 불일치") end
-  if not M.ACTIONS[t] then return fail(path .. ".type", "허용 목록 밖 동작", t) end
+  if t == nil then return fail(path .. ".type", "missing-key") end
+  if type(t) ~= "string" then return fail(path .. ".type", "wrong-type") end
+  if not M.ACTIONS[t] then return fail(path .. ".type", "unknown-action", t) end
   return true
 end
 
@@ -170,9 +178,9 @@ local function check_params(action, path)
   if action.kind then
     local want = KIND_KEY[action.kind]
     for _, k in ipairs(optional) do
-      if k ~= want and action[k] ~= nil then return fail(path .. "." .. k, "kind 와 맞지 않음") end
+      if k ~= want and action[k] ~= nil then return fail(path .. "." .. k, "kind-mismatch") end
     end
-    if action[want] == nil then return fail(path .. "." .. want, "필수 키 없음") end
+    if action[want] == nil then return fail(path .. "." .. want, "missing-key") end
     ok, err = PARAMS[want](action[want], path .. "." .. want)
     if not ok then return nil, err end
   end
@@ -188,29 +196,29 @@ local function check_target(action, path, ctx)
   local target = M.ACTIONS[action.type].target
   if not target then return true end
   local surface = ctx.surfaces[action.surface]
-  if not surface then return fail(path, "표면 없음") end
-  if not surface.has_grid then return fail(path, "격자 없음") end
+  if not surface then return fail(path, "no-surface") end
+  if not surface.has_grid then return fail(path, "no-grid") end
   if target == "block" and not block_entry(surface, action.bx, action.by) then
-    return fail(path, "블록 항목 없음")
+    return fail(path, "no-block")
   end
   if target == "empty_block" then
-    if not SUPPORTED_PLANETS[surface.planet] then return fail(path, "지원 행성 아님") end
-    if block_entry(surface, action.bx, action.by) then return fail(path, "블록 항목 있음") end
+    if not SUPPORTED_PLANETS[surface.planet] then return fail(path, "unsupported-planet") end
+    if block_entry(surface, action.bx, action.by) then return fail(path, "block-exists") end
   end
   return true
 end
 
 function M.check_raw(raw, parse)
-  if type(raw) ~= "string" then return fail("", "타입 불일치") end
-  if #raw > M.MAX_BYTES then return fail("", "크기 초과") end
+  if type(raw) ~= "string" then return fail("", "wrong-type") end
+  if #raw > M.MAX_BYTES then return fail("", "too-large") end
   local d = parse(raw)
-  if d == nil then return fail("", "JSON 깨짐") end
+  if d == nil then return fail("", "bad-json") end
   return d
 end
 
 function M.check(d, ctx)
-  if not is_object(d) then return fail("", "타입 불일치") end
-  if is_array(d.actions) and #d.actions > M.MAX_ACTIONS then return fail("actions", "동작 수 초과") end
+  if not is_object(d) then return fail("", "wrong-type") end
+  if is_array(d.actions) and #d.actions > M.MAX_ACTIONS then return fail("actions", "too-many-actions") end
   local ok, err = check_top(d)
   if not ok then return nil, err end
   for _, step in ipairs({ check_type, check_params, check_target }) do

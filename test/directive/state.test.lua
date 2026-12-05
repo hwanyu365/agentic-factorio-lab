@@ -10,7 +10,7 @@ local function input()
         name = "nauvis",
         planet = "nauvis",
         grid = {
-          origin = { x = 0, y = 0 }, pitch = 100, train_length = { locomotives = 1, wagons = 4 }, cache = "drop",
+          origin = { x = 0, y = 0 }, pitch = 100, cars = 5, car_gap = 7, cache = "drop",
         },
         blocks = {
           [2] = {
@@ -45,7 +45,7 @@ TestDirectiveState["test TC#32 상태 직렬화 결과가 4.1 필드를 모두 �
   lu.assertEquals(s.index, 1)
   lu.assertEquals(s.name, "nauvis")
   lu.assertEquals(s.planet, "nauvis")
-  lu.assertEquals(s.grid, { origin = { x = 0, y = 0 }, pitch = 100, train_length = { locomotives = 1, wagons = 4 } })
+  lu.assertEquals(s.grid, { origin = { x = 0, y = 0 }, pitch = 100, cars = 5, car_gap = 7 })
   lu.assertEquals(s.blocks, {
     { bx = -3, by = 5, kind = "mining", inputs = { resource = "iron-ore" }, status = "planned" },
     { bx = 2, by = -1, kind = "production", inputs = { recipe = "iron-plate", per_minute = 900 }, status = "built" },

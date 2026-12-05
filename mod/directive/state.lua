@@ -4,7 +4,7 @@ M.SCHEMA = "afl.state/1"
 
 local function grid(g)
   if not g then return nil end
-  return { origin = g.origin, pitch = g.pitch, train_length = g.train_length }
+  return { origin = g.origin, pitch = g.pitch, cars = g.cars, car_gap = g.car_gap }
 end
 
 local function blocks(map)

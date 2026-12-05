@@ -30,7 +30,7 @@ TestDirectiveUdp["test TC#36 패킷 하나가 붙여넣기와 같은 검사 함�
     lu.assertEquals(first, original("good", parse, ctx()))
     lu.assertTrue(first.ok)
     lu.assertFalse(second.ok)
-    lu.assertEquals(second.error.reason, "JSON 깨짐")
+    lu.assertEquals(second.error.reason, "bad-json")
   end)
   validate.inspect = original
   if not ok then error(err, 0) end

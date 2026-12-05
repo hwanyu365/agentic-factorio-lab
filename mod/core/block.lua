@@ -10,7 +10,7 @@ M.SUPPORTED_PLANETS = { nauvis = true, vulcanus = true, fulgora = true }
 local function frame(input)
   local c = grid.CONST
   local L = input.pitch - c.B
-  local f = { L = L, C = c.C, D = c.D, S = c.S, T = input.cars * input.car_gap }
+  local f = { L = L, C = c.C, D = c.D, S = c.S, T = input.cars * input.car_gap, gap = input.car_gap }
   f.fulgora = input.planet == "fulgora"
   f.P = input.belt.speed * 480 * 60
   return f
@@ -85,11 +85,11 @@ end
 -- 기관차는 정거장 쪽 끝에 두고 화차만 인서터를 받는다.
 local function wagon_spans(f, x0, loco_first)
   local spans = {}
-  local cars = f.T / 7
+  local cars = f.T / f.gap
   for k = 1, cars do
     local is_loco = (loco_first and k == 1) or (not loco_first and k == cars)
     if not is_loco then
-      local start = x0 + (k - 1) * 7
+      local start = x0 + (k - 1) * f.gap
       spans[#spans + 1] = { start, start + 5 }
     end
   end
@@ -135,6 +135,19 @@ function Layout:station(role, item)
   return pole_y, first, last
 end
 
+function M.nearest_tile(cands, ex, ey, range2)
+  local best, best_d
+  for _, c in ipairs(cands) do
+    local d = (c[1] + 0.5 - ex) ^ 2 + (c[2] + 0.5 - ey) ^ 2
+    if d <= range2 then
+      local better = not best or d < best_d
+        or (d == best_d and (c[2] < best[2] or (c[2] == best[2] and c[1] < best[1])))
+      if better then best, best_d = c, d end
+    end
+  end
+  return best
+end
+
 function Layout:rods(rod_rows)
   local input, f = self.input, self.f
   local range2 = input.rod.range ^ 2
@@ -153,15 +166,13 @@ function Layout:rods(rod_rows)
   for _, e in ipairs(targets) do
     if not covered(e) then
       local ex, ey = center(e)
-      local best, best_d
+      local cands = {}
       for _, y in ipairs(rod_rows) do
         for x = f.C, f.L - f.C - 1 do
-          if self:free(x, y, 1, 1) then
-            local d = (x + 0.5 - ex) ^ 2 + (y + 0.5 - ey) ^ 2
-            if d <= range2 and (not best or d < best_d) then best, best_d = { x, y }, d end
-          end
+          if self:free(x, y, 1, 1) then cands[#cands + 1] = { x, y } end
         end
       end
+      local best = M.nearest_tile(cands, ex, ey, range2)
       if best then rods[#rods + 1] = self:add(input.rod.name, best[1], best[2], 1, 1) end
     end
   end
@@ -284,6 +295,9 @@ local function build_production(input, f, s, machines)
 end
 
 local function production(input, f)
+  if not input.enabled[input.recipe.name] then
+    return nil, { code = "locked", tech = input.unlocked_by[input.recipe.name] }
+  end
   local s, err = production_shape(input, f)
   if not s then return nil, err end
   local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
@@ -297,7 +311,7 @@ local function production(input, f)
     if i == count then machines = math.ceil((input.target - (count - 1) * capacity) / per_machine) end
     blocks[i] = build_production(input, f, s, machines)
   end
-  return { capacity = capacity, limits = limits, per_machine = per_machine, blocks = blocks }
+  return { capacity = capacity, limits = limits, per_machine = per_machine, blocks_needed = count, blocks = blocks }
 end
 
 local function drill_reaches(drill, x0, y0, tiles)
@@ -332,6 +346,7 @@ local function mining(input, f)
       end
     end
   end
+  if #slots == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
   local per_machine = drill.speed * (1 + (input.mining_prod or 0)) / input.resource.mining_time * 60
   local limits = { machine = #slots * per_machine, output = f.P }
   local capacity = math.min(limits.machine, limits.output)

@@ -14,6 +14,7 @@ local function input(extra)
     elevated_unlocked = false,
     foundations_unlocked = false,
     support_range = 11,
+    ramp_range = 9,
   }
   for k, v in pairs(extra or {}) do i[k] = v end
   return i
@@ -68,6 +69,13 @@ TestRails["test TC#4 교차로마다 들어오는 선로에 연쇄 신호, 나�
     if sg.type == "chain" then chain = chain + 1 else rail = rail + 1 end
   end
   lu.assertEquals(chain, rail)
+  local expected = {
+    ["1,0|h:0,0|2"] = "chain", ["0,0|h:0,0|2"] = "rail",
+    ["0,0|h:0,0|1"] = "chain", ["1,0|h:0,0|1"] = "rail",
+    ["0,1|v:0,0|1"] = "chain", ["0,0|v:0,0|1"] = "rail",
+    ["0,0|v:0,0|2"] = "chain", ["0,1|v:0,0|2"] = "rail",
+  }
+  for k, v in pairs(expected) do lu.assertEquals(by_key[k], v, k) end
 end
 
 TestRails["test TC#5 배치 불가 칸이 있는 구간은 건너뛰고 사유를 낸다"] = function()
@@ -111,6 +119,8 @@ TestRails["test TC#21 풀고라 바다 구간은 조건이 맞으면 고가 철�
   xs[#xs + 1] = 199
   table.sort(xs)
   for i = 2, #xs do lu.assertTrue(xs[i] - xs[i - 1] <= 11) end
+  lu.assertTrue(xs[2] - xs[1] <= 9, "first support is beyond the ramp range")
+  lu.assertTrue(xs[#xs] - xs[#xs - 1] <= 9, "last support is beyond the ramp range")
   lu.assertEquals(plan.skipped, {})
 end
 

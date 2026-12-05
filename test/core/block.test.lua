@@ -249,3 +249,45 @@ TestBlock["test TC#52 지원 행성이 아닌 표면에서는 unsupported_planet
   lu.assertNil(plan)
   lu.assertEquals(err, { code = "unsupported_planet" })
 end
+
+TestBlock["test TC#7 해금되지 않은 레시피의 블록은 해금 기술과 함께 locked 로 실패한다"] = function()
+  local plan, err = block.generate(F.production({ enabled = {}, unlocked_by = { ["iron-gear-wheel"] = "automation" } }))
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "locked", tech = "automation" })
+end
+
+TestBlock["test TC#9 생산·채굴 블록 모두 필요한 블록 수를 낸다"] = function()
+  lu.assertEquals(assert(block.generate(F.production({ target = 1000 }))).blocks_needed, 3)
+  lu.assertEquals(assert(block.generate(F.production({ target = 60 }))).blocks_needed, 1)
+  lu.assertEquals(assert(block.generate(F.mining({ target = 120 }))).blocks_needed, 1)
+end
+
+TestBlock["test TC#54 정거장 선로와 화차 칸 인서터가 입력 차량 수·간격을 따른다"] = function()
+  local plan = assert(block.generate(F.production({ cars = 4, car_gap = 8 })))
+  local xs = grid.CONST.C + grid.CONST.S
+  local rails_north, inserters_north = 0, {}
+  for _, e in ipairs(plan.blocks[1].entities) do
+    if e.name == "straight-rail" and e.y == 0 then rails_north = rails_north + 1 end
+    if e.name == "inserter" and e.y == 2 then inserters_north[#inserters_north + 1] = e.x end
+  end
+  lu.assertEquals(rails_north, 16)
+  table.sort(inserters_north)
+  local want = {}
+  for k = 1, 3 do
+    for x = xs + (k - 1) * 8, xs + (k - 1) * 8 + 5 do want[#want + 1] = x end
+  end
+  lu.assertEquals(inserters_north, want)
+end
+
+TestBlock["test TC#55 피뢰침 후보 칸의 거리가 같으면 y·x 가 작은 칸을 고른다"] = function()
+  local cands = { { 6, 5 }, { 4, 5 }, { 5, 6 }, { 5, 4 } }
+  lu.assertEquals(block.nearest_tile(cands, 5.5, 5.5, 100), { 5, 4 })
+  lu.assertEquals(block.nearest_tile({ { 6, 5 }, { 4, 5 } }, 5.5, 5.5, 100), { 4, 5 })
+  lu.assertNil(block.nearest_tile({ { 40, 5 } }, 5.5, 5.5, 100))
+end
+
+TestBlock["test TC#56 채굴기가 닿는 자원 칸이 없으면 no_resource 로 실패한다"] = function()
+  local plan, err = block.generate(F.mining({ resource = { name = "iron-ore", mining_time = 1, tiles = {} } }))
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "no_resource" })
+end

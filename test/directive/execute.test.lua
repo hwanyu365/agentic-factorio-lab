@@ -49,7 +49,7 @@ TestDirectiveExecute["test TC#40 승인하지 않은 비가역 동작은 실행�
   local handlers, calls = spy_handlers()
   local record = execute.run(directive(), {}, handlers)
   lu.assertEquals(calls, { 1, 2, 3 })
-  lu.assertEquals(record.results[4], { index = 4, status = "skipped", reason = "승인 안 됨" })
+  lu.assertEquals(record.results[4], { index = 4, status = "skipped", reason = "not-approved" })
 end
 
 TestDirectiveExecute["test TC#40 승인한 비가역 동작은 실행된다"] = function()

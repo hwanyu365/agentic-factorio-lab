@@ -71,3 +71,36 @@ TestUnlock["test TC#17 승인하면 계획 이름이 바뀌어 상위 건물로 
   built["assembling-machine-3@4.5,1.5"] = true
   lu.assertEquals(grid.block_state(rec.planned, is_built), "done")
 end
+
+local poles = {
+  { name = "substation", size = 2, supply = 9 },
+  { name = "medium-electric-pole", size = 1, supply = 3.5 },
+  { name = "big-electric-pole", size = 2, supply = 2 },
+  { name = "small-electric-pole", size = 1, supply = 2.5 },
+}
+
+TestUnlock["test TC#51 전주는 목록 순서와 무관하게 해금된 1×1 전주 중 공급 범위가 가장 큰 것이다"] = function()
+  local all = {
+    ["small-electric-pole"] = true, ["medium-electric-pole"] = true, ["big-electric-pole"] = true, substation = true,
+  }
+  lu.assertEquals(unlock.best_pole(poles, all).name, "medium-electric-pole")
+  lu.assertEquals(unlock.best_pole(poles, { ["small-electric-pole"] = true, substation = true }).name,
+    "small-electric-pole")
+  lu.assertNil(unlock.best_pole(poles, { substation = true }))
+end
+
+TestUnlock["test TC#17 전주 업그레이드 후보는 1×1 전주끼리만 비교한다"] = function()
+  local rec = {
+    level = { pole = "small-electric-pole" },
+    machines = 1,
+    rates = {},
+    planned = {},
+  }
+  local function fits(role, name) return role ~= "pole" or (sizes[name] or 1) == 1 end
+  local enabled = { ["small-electric-pole"] = true, ["big-electric-pole"] = true, substation = true }
+  lu.assertEquals(unlock.upgrade_candidates(rec, tiers, enabled, fits), {})
+  enabled["medium-electric-pole"] = true
+  local c = unlock.upgrade_candidates(rec, tiers, enabled, fits)
+  lu.assertEquals(#c, 1)
+  lu.assertEquals(c[1].to, "medium-electric-pole")
+end

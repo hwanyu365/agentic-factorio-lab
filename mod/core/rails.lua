@@ -78,9 +78,10 @@ local function support_plan(input, area)
   local last = input.pitch - 1
   if not usable(0) or not usable(last) then return nil end
   local supports, pos = {}, 0
-  while pos + input.support_range < last do
+  while last - pos > input.ramp_range do
+    local reach = pos == 0 and input.ramp_range or input.support_range
     local pick
-    for t = pos + input.support_range, pos + 1, -1 do
+    for t = math.min(pos + reach, last - 1), pos + 1, -1 do
       if usable(t) then pick = t break end
     end
     if not pick then return nil end
