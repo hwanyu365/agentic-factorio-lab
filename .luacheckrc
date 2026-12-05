@@ -1,5 +1,6 @@
 std = "lua52"
-exclude_files = { "test/vendor/" }
+-- CI 의 luarocks 설치 step 이 작업 공간 안에 .luarocks/ 를 둔다.
+exclude_files = { "test/vendor/", ".luarocks/" }
 
 files["mod/"] = {
   read_globals = {
