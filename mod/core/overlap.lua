@@ -19,11 +19,59 @@ local function same_ghost(p, f)
     and f.x == p.x and f.y == p.y and f.direction == p.direction
 end
 
+local NONE = {}
+
+-- 맵 좌표 범위(±2^20)를 넘지 않으므로 두 좌표를 숫자 하나로 접는다 → 문자열 키를 만들지 않는다 (NFR#4).
+local function cell(x, y) return (x + 1048576) * 2097152 + (y + 1048576) end
+
+-- 발견 건물을 차지한 칸마다 색인해 두면 계획 건물은 자기 칸만 본다 (NFR#4).
+local function cell_index(found)
+  local index, box = {}, nil
+  for n, f in ipairs(found) do
+    if not MOVING[f.type] then
+      if box then
+        box.x1, box.y1 = math.min(box.x1, f.x), math.min(box.y1, f.y)
+        box.x2, box.y2 = math.max(box.x2, f.x + f.w), math.max(box.y2, f.y + f.h)
+      else
+        box = { x1 = f.x, y1 = f.y, x2 = f.x + f.w, y2 = f.y + f.h }
+      end
+      for x = math.floor(f.x), math.ceil(f.x + f.w) - 1 do
+        for y = math.floor(f.y), math.ceil(f.y + f.h) - 1 do
+          local k = cell(x, y)
+          index[k] = index[k] or {}
+          index[k][#index[k] + 1] = n
+        end
+      end
+    end
+  end
+  return index, box
+end
+
+local function touching(index, p)
+  local seen, list = {}, {}
+  for x = math.floor(p.x), math.ceil(p.x + p.w) - 1 do
+    for y = math.floor(p.y), math.ceil(p.y + p.h) - 1 do
+      for _, n in ipairs(index[cell(x, y)] or NONE) do
+        if not seen[n] then
+          seen[n] = true
+          list[#list + 1] = n
+        end
+      end
+    end
+  end
+  table.sort(list)
+  return list
+end
+
 function M.check(planned, found)
   local result = { blocking = {}, skip = {} }
+  local index, box = cell_index(found)
+  if not box then return result end
   for i, p in ipairs(planned) do
-    for _, f in ipairs(found) do
-      if not MOVING[f.type] and intersects(p, f) then
+    local near = p.x < box.x2 and p.x + p.w > box.x1 and p.y < box.y2 and p.y + p.h > box.y1
+    for _, n in ipairs(near and touching(index, p) or NONE) do
+      local f = found[n]
+      if intersects(p, f) then
         if same_ghost(p, f) then
           result.skip[i] = true
         else

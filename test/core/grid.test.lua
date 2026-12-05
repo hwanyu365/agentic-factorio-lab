@@ -39,25 +39,112 @@ end
 
 TestGrid["test TC#3 계획·실제 건물 대조로 빈 블록 → 계획 → 건설 중 → 완료가 되고 완료 뒤 철거하면 건설 중이 된다"] = function()
   local planned = {
-    { name = "assembling-machine-2", position = { x = 1.5, y = 1.5 } },
-    { name = "inserter", position = { x = 1.5, y = 3.5 } },
+    { name = "assembling-machine-2", x = 0, y = 0, w = 3, h = 3 },
+    { name = "inserter", x = 1, y = 3, w = 1, h = 1 },
   }
+  local o = { x = 10, y = 20 }
   local built = {}
   local function is_built(name, pos) return built[name .. "@" .. pos.x .. "," .. pos.y] == true end
-  lu.assertEquals(grid.block_state({}, is_built), "empty")
-  lu.assertEquals(grid.block_state(planned, is_built), "planned")
-  built["inserter@1.5,3.5"] = true
-  lu.assertEquals(grid.block_state(planned, is_built), "building")
-  built["assembling-machine-2@1.5,1.5"] = true
-  lu.assertEquals(grid.block_state(planned, is_built), "done")
-  built["inserter@1.5,3.5"] = nil
-  lu.assertEquals(grid.block_state(planned, is_built), "building")
+  lu.assertEquals(grid.block_state({}, o, is_built), "empty")
+  lu.assertEquals({ grid.block_state(planned, o, is_built) }, { "planned", 0 })
+  built["inserter@11.5,23.5"] = true
+  lu.assertEquals({ grid.block_state(planned, o, is_built) }, { "building", 1 })
+  built["assembling-machine-2@11.5,21.5"] = true
+  lu.assertEquals({ grid.block_state(planned, o, is_built) }, { "done", 2 })
+  built["inserter@11.5,23.5"] = nil
+  lu.assertEquals(grid.block_state(planned, o, is_built), "building")
+  lu.assertEquals(grid.state_of(0, 0), "empty")
+  lu.assertEquals(grid.state_of(2, 0), "planned")
+  lu.assertEquals(grid.state_of(2, 1), "building")
+  lu.assertEquals(grid.state_of(2, 2), "done")
 end
 
 TestGrid["test TC#3 계획 밖 건물과 이름이 다른 건물은 지어진 것으로 세지 않는다"] = function()
-  local planned = { { name = "assembling-machine-2", position = { x = 1.5, y = 1.5 } } }
+  local planned = { { name = "assembling-machine-2", x = 0, y = 0, w = 3, h = 3 } }
   local function is_built(name, pos)
     return name == "assembling-machine-3" and pos.x == 1.5 and pos.y == 1.5
   end
-  lu.assertEquals(grid.block_state(planned, is_built), "planned")
+  lu.assertEquals(grid.block_state(planned, { x = 0, y = 0 }, is_built), "planned")
+end
+
+local CFG = { origin = { x = 0, y = 0 }, pitch = 100, cars = 5, car_gap = 7 }
+
+TestGrid["test TC#58 선택 영역 왼쪽 위를 축마다 2칸 단위로 내린 값이 원점이다"] = function()
+  local function area(x, y) return { left_top = { x = x, y = y }, right_bottom = { x = 9, y = 9 } } end
+  lu.assertEquals(grid.origin_from_area(area(-3.4, 5.9)), { x = -4, y = 4 })
+  lu.assertEquals(grid.origin_from_area(area(6, -2)), { x = 6, y = -2 })
+  lu.assertEquals(grid.origin_from_area(area(7.99, -0.01)), { x = 6, y = -2 })
+end
+
+TestGrid["test TC#60 격자선은 원점 기준 블록 -16 ~ 16 범위의 세로·가로선 34개씩이다"] = function()
+  local cfg = { origin = { x = 10, y = -20 }, pitch = 100 }
+  local lines = grid.lines(cfg)
+  local vertical, horizontal = {}, {}
+  for _, l in ipairs(lines) do
+    if l.from.x == l.to.x then
+      vertical[#vertical + 1] = l
+      lu.assertEquals(l.from.y, -20 - 1600)
+      lu.assertEquals(l.to.y, -20 + 1700)
+    else
+      horizontal[#horizontal + 1] = l
+      lu.assertEquals(l.from.y, l.to.y)
+      lu.assertEquals(l.from.x, 10 - 1600)
+      lu.assertEquals(l.to.x, 10 + 1700)
+    end
+  end
+  lu.assertEquals(#vertical, 34)
+  lu.assertEquals(#horizontal, 34)
+  lu.assertEquals(vertical[1].from.x, 10 - 1600)
+  lu.assertEquals(vertical[34].from.x, 10 + 1700)
+end
+
+TestGrid["test TC#62 선택 영역에 걸친 블록 목록이 (by, bx) 순으로 나온다"] = function()
+  local list = grid.blocks_in_area(CFG, { left_top = { x = 150, y = -50 }, right_bottom = { x = 250, y = 50 } })
+  lu.assertEquals(list, { { bx = 1, by = -1 }, { bx = 2, by = -1 }, { bx = 1, by = 0 }, { bx = 2, by = 0 } })
+end
+
+TestGrid["test TC#62 블록 경계에 딱 맞춘 영역은 이웃 블록을 넣지 않는다"] = function()
+  local list = grid.blocks_in_area(CFG, { left_top = { x = 100, y = 0 }, right_bottom = { x = 200, y = 100 } })
+  lu.assertEquals(list, { { bx = 1, by = 0 } })
+end
+
+TestGrid["test TC#62 블록 경계 위의 너비 0 영역은 빈 목록이다"] = function()
+  local list = grid.blocks_in_area(CFG, { left_top = { x = 100, y = 50 }, right_bottom = { x = 100, y = 50 } })
+  lu.assertEquals(list, {})
+  list = grid.blocks_in_area(CFG, { left_top = { x = 150, y = 50 }, right_bottom = { x = 150, y = 50 } })
+  lu.assertEquals(list, { { bx = 1, by = 0 } })
+end
+
+TestGrid["test TC#69 블록 항목이 있는 표면의 격자 재저장은 설정을 바꾸지 않고 거부된다"] = function()
+  local store = {}
+  assert(grid.set(store, 1, CFG, {}))
+  local blocks = { [0] = { [0] = { kind = "production" } } }
+  local ok, err = grid.set(store, 1, { origin = { x = 2, y = 2 }, pitch = 100, cars = 5, car_gap = 7 }, blocks)
+  lu.assertNil(ok)
+  lu.assertEquals(err.code, "blocks_exist")
+  lu.assertEquals(store[1].origin, { x = 0, y = 0 })
+end
+
+TestGrid["test TC#69 블록 항목이 없으면 격자 재저장이 된다"] = function()
+  local store = {}
+  assert(grid.set(store, 1, CFG, {}))
+  assert(grid.set(store, 1, { origin = { x = 2, y = 2 }, pitch = 100, cars = 5, car_gap = 7 }, { [0] = {} }))
+  lu.assertEquals(store[1].origin, { x = 2, y = 2 })
+end
+
+TestGrid["test TC#63 배치 블록의 내부 원점은 철도 띠 다음 칸이다"] = function()
+  lu.assertEquals(grid.interior_origin({ origin = { x = 10, y = -20 }, pitch = 100 }, 2, -1), { x = 220, y = -110 })
+end
+
+TestGrid["test TC#69 진행 중 작업이 있으면 블록 항목 유무와 관계없이 격자 재저장이 작업 중으로 거부된다"] = function()
+  local store = {}
+  assert(grid.set(store, 1, CFG, {}))
+  local moved = { origin = { x = 2, y = 2 }, pitch = 100, cars = 5, car_gap = 7 }
+  local ok, err = grid.set(store, 1, moved, {}, true)
+  lu.assertNil(ok)
+  lu.assertEquals(err.code, "job_running")
+  ok, err = grid.set(store, 1, moved, { [0] = { [0] = { kind = "production" } } }, true)
+  lu.assertNil(ok)
+  lu.assertEquals(err.code, "job_running")
+  lu.assertEquals(store[1].origin, { x = 0, y = 0 })
 end

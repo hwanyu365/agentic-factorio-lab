@@ -1,0 +1,289 @@
+local lu = require("luaunit")
+local blocks = require("core.blocks")
+
+TestBlocks = {}
+
+local CFG = { origin = { x = 0, y = 0 }, pitch = 100 }
+
+local ORIGIN = { x = 110, y = 10 }
+
+local function entry(entities, state, built)
+  entities = entities or {}
+  return {
+    kind = "production", state = state or "planned", force = "player", origin = ORIGIN,
+    entities = entities, total = #entities, built = built or 0,
+  }
+end
+
+local function list(...)
+  local out = {}
+  for _, p in ipairs({ ... }) do out[#out + 1] = { bx = p[1], by = p[2] } end
+  return out
+end
+
+TestBlocks["test TC#63 생산 블록 배치 후보는 블록 항목이 없는 블록이고 (by, bx) 순으로 필요한 수만 고른다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry())
+  local picked = blocks.pick_production(map, list({ 2, 0 }, { 0, 1 }, { 1, 0 }, { 0, 0 }), 2)
+  lu.assertEquals(picked, list({ 0, 0 }, { 2, 0 }))
+end
+
+TestBlocks["test TC#63 후보가 필요 수보다 적으면 필요·후보 수와 함께 거부된다"] = function()
+  local map = {}
+  blocks.put(map, 0, 0, entry())
+  local picked, err = blocks.pick_production(map, list({ 0, 0 }, { 1, 0 }, { 2, 0 }), 3)
+  lu.assertNil(picked)
+  lu.assertEquals(err, { code = "not_enough_blocks", needed = 3, candidates = 2 })
+end
+
+TestBlocks["test TC#63 배치 작업을 큐에 넣으면 그 블록 항목이 바로 생겨 다시 후보가 되지 않는다"] = function()
+  local map = {}
+  local targets = assert(blocks.pick_production(map, list({ 0, 0 }, { 1, 0 }), 1))
+  blocks.reserve(map, targets, function() return entry() end)
+  lu.assertNotNil(blocks.get(map, 0, 0))
+  lu.assertEquals(blocks.pick_production(map, list({ 0, 0 }, { 1, 0 }), 1), list({ 1, 0 }))
+end
+
+local function mining_gen(capacity_of)
+  local calls = {}
+  local function generate(b, remaining)
+    calls[#calls + 1] = { bx = b.bx, by = b.by, target = remaining }
+    local cap = capacity_of[b.bx .. "," .. b.by]
+    if not cap then return nil, { code = "does_not_fit", reason = "no_resource" } end
+    return { capacity = cap, target = remaining }
+  end
+  return generate, calls
+end
+
+TestBlocks["test TC#66 채굴 배치는 블록마다 생성해 자원 없는 블록을 건너뛰고 목표량에 닿으면 멈춘다"] = function()
+  local generate, calls = mining_gen({ ["0,0"] = 600, ["2,0"] = 600, ["3,0"] = 600 })
+  local picked = blocks.pick_mining({}, list({ 3, 0 }, { 1, 0 }, { 0, 0 }, { 2, 0 }), 1000, generate)
+  lu.assertEquals(#picked, 2)
+  lu.assertEquals({ picked[1].bx, picked[1].by }, { 0, 0 })
+  lu.assertEquals({ picked[2].bx, picked[2].by }, { 2, 0 })
+  lu.assertEquals(picked[1].plan.target, 1000)
+  lu.assertEquals(picked[2].plan.target, 400)
+  lu.assertEquals(#calls, 3)
+end
+
+TestBlocks["test TC#66 채굴 첫 블록 용량이 목표량 이상이면 한 블록에서 멈춘다"] = function()
+  local generate = mining_gen({ ["0,0"] = 600, ["1,0"] = 600 })
+  local picked = blocks.pick_mining({}, list({ 0, 0 }, { 1, 0 }), 500, generate)
+  lu.assertEquals(#picked, 1)
+end
+
+TestBlocks["test TC#66 채굴 용량 합이 모자라면 목표량·가능 합계·건너뛴 수와 함께 전부 거부된다"] = function()
+  local map = {}
+  blocks.put(map, 3, 0, entry())
+  local generate = mining_gen({ ["0,0"] = 300, ["2,0"] = 300, ["3,0"] = 900 })
+  local picked, err = blocks.pick_mining(map, list({ 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }), 1000, generate)
+  lu.assertNil(picked)
+  lu.assertEquals(err, { code = "not_enough_capacity", target = 1000, total = 600, skipped = 1 })
+end
+
+TestBlocks["test TC#68 블록 비우기는 끈 영역의 블록 항목만 지우고 비운 블록은 배치 후보가 된다"] = function()
+  local map = {}
+  blocks.put(map, 0, 0, entry())
+  blocks.put(map, 1, 0, entry())
+  blocks.put(map, 5, 5, entry())
+  local removed = blocks.clear(map, list({ 0, 0 }, { 1, 0 }, { 2, 0 }), function() return false end)
+  lu.assertEquals(removed, list({ 0, 0 }, { 1, 0 }))
+  lu.assertNil(blocks.get(map, 0, 0))
+  lu.assertNil(blocks.get(map, 1, 0))
+  lu.assertNotNil(blocks.get(map, 5, 5))
+  lu.assertEquals(blocks.pick_production(map, list({ 0, 0 }), 1), list({ 0, 0 }))
+end
+
+TestBlocks["test TC#68 끈 영역에 진행 중 배치 작업의 블록이 있으면 아무것도 비우지 않는다"] = function()
+  local map = {}
+  blocks.put(map, 0, 0, entry())
+  blocks.put(map, 1, 0, entry())
+  local removed, err = blocks.clear(map, list({ 0, 0 }, { 1, 0 }), function(b) return b.bx == 1 end)
+  lu.assertNil(removed)
+  lu.assertEquals(err.code, "job_running")
+  lu.assertNotNil(blocks.get(map, 0, 0))
+  lu.assertNotNil(blocks.get(map, 1, 0))
+end
+
+local PLANNED = {
+  { name = "assembling-machine-2", x = 0, y = 0, w = 3, h = 3 },
+  { name = "inserter", x = 1, y = 3, w = 1, h = 1 },
+}
+
+local INSERTER = { name = "inserter", type = "inserter", force = "player", position = { x = 111.5, y = 13.5 } }
+local MACHINE = {
+  name = "assembling-machine-2", type = "assembling-machine", force = "player", position = { x = 111.5, y = 11.5 },
+}
+
+local function gone(ev)
+  return { name = ev.name, type = ev.type, force = ev.force, position = ev.position, removed = true }
+end
+
+local function world(built, calls)
+  return function(name, pos)
+    if calls then calls.n = calls.n + 1 end
+    return built[name .. "@" .. pos.x .. "," .. pos.y] == true
+  end
+end
+
+TestBlocks["test TC#61 지어진 위치가 속한 블록의 계획 건물이면 지어진 수를 늘려 상태가 바뀌면 알린다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry(PLANNED, "planned"))
+  local built = { ["inserter@111.5,13.5"] = true }
+  lu.assertEquals(blocks.refresh(map, CFG, INSERTER, world(built)), { bx = 1, by = 0, state = "building" })
+  lu.assertEquals(blocks.get(map, 1, 0).state, "building")
+  lu.assertEquals(blocks.get(map, 1, 0).built, 1)
+  built["assembling-machine-2@111.5,11.5"] = true
+  lu.assertEquals(blocks.refresh(map, CFG, MACHINE, world(built)), { bx = 1, by = 0, state = "done" })
+  lu.assertEquals(blocks.get(map, 1, 0).built, 2)
+end
+
+TestBlocks["test TC#61 없어짐 이벤트의 건물은 세지 않아 완료 블록이 건설 중이 된다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry(PLANNED, "done", 2))
+  local built = { ["inserter@111.5,13.5"] = true, ["assembling-machine-2@111.5,11.5"] = true }
+  lu.assertEquals(blocks.refresh(map, CFG, gone(INSERTER), world(built)), { bx = 1, by = 0, state = "building" })
+  lu.assertEquals(blocks.get(map, 1, 0).built, 1)
+end
+
+TestBlocks["test TC#61 블록 항목이 없는 블록과 유령과 계획 밖 건물은 무시한다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry(PLANNED, "planned"))
+  local built = {
+    ["inserter@111.5,13.5"] = true, ["inserter@115.5,13.5"] = true, ["fast-inserter@111.5,13.5"] = true,
+  }
+  local elsewhere = { name = "inserter", type = "inserter", position = { x = 250, y = 50 } }
+  lu.assertNil(blocks.refresh(map, CFG, elsewhere, world(built)))
+  lu.assertNil(blocks.refresh(map, CFG,
+    { name = "entity-ghost", type = "entity-ghost", position = { x = 111.5, y = 13.5 } }, world(built)))
+  local outside = { name = "inserter", type = "inserter", force = "player", position = { x = 115.5, y = 13.5 } }
+  local enemy = { name = "inserter", type = "inserter", force = "enemy", position = { x = 111.5, y = 13.5 } }
+  lu.assertNil(blocks.refresh(map, CFG, outside, world(built)))
+  lu.assertNil(blocks.refresh(map, CFG, enemy, world(built)))
+  lu.assertEquals(blocks.get(map, 1, 0).state, "planned")
+  lu.assertEquals(blocks.get(map, 1, 0).built, 0)
+end
+
+local function belts(n)
+  local out = {}
+  for i = 1, n do out[i] = { name = "transport-belt", x = i - 1, y = 0, w = 1, h = 1 } end
+  return out
+end
+
+local function belt_at(i)
+  local at = { x = 110 + i - 0.5, y = 10.5 }
+  return { name = "transport-belt", type = "transport-belt", force = "player", position = at }
+end
+
+local function belt_key(i) return "transport-belt@" .. (110 + i - 0.5) .. ",10.5" end
+
+TestBlocks["test TC#61 배치 작업을 넣을 때 만든 블록 항목은 지어진 수 0 이고 해금 수준은 생성 입력의 역할별 건물 이름이다"] = function()
+  local base = {
+    kind = "production", machine = { name = "assembling-machine-3" }, belt = { name = "turbo-transport-belt" },
+    inserter = "bulk-inserter", pole = { name = "medium-electric-pole" },
+  }
+  local e = blocks.new_entry(base, { recipe = "x" }, "player", ORIGIN, PLANNED)
+  lu.assertEquals(e, {
+    kind = "production", request = { recipe = "x" }, state = "planned", force = "player", origin = ORIGIN,
+    entities = PLANNED, total = 2, built = 0,
+    level = {
+      machine = "assembling-machine-3", belt = "turbo-transport-belt", inserter = "bulk-inserter",
+      pole = "medium-electric-pole",
+    },
+  })
+  local mining = { kind = "mining", drill = { name = "big-mining-drill" }, belt = base.belt, inserter = "inserter",
+    pole = base.pole }
+  lu.assertEquals(blocks.new_entry(mining, {}, "player", ORIGIN, PLANNED).level, {
+    machine = "big-mining-drill", belt = "turbo-transport-belt", inserter = "inserter", pole = "medium-electric-pole",
+  })
+end
+
+TestBlocks["test TC#78 다시 세는 계기가 아닌 이벤트는 블록 전체를 다시 세지 않는다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry(belts(4), "planned"))
+  local built, calls = {}, { n = 0 }
+  built[belt_key(1)] = true
+  lu.assertEquals(blocks.refresh(map, CFG, belt_at(1), world(built, calls)), { bx = 1, by = 0, state = "building" })
+  lu.assertEquals(calls.n, 4)
+  built[belt_key(2)] = true
+  lu.assertNil(blocks.refresh(map, CFG, belt_at(2), world(built, calls)))
+  lu.assertEquals(calls.n, 4)
+  lu.assertEquals(blocks.get(map, 1, 0).built, 2)
+end
+
+TestBlocks["test TC#78 이벤트 없이 지어진 건물이 있어도 나머지를 다 지으면 완료가 된다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry(belts(4), "planned"))
+  local built = { [belt_key(1)] = true }
+  blocks.refresh(map, CFG, belt_at(1), world(built))
+  built[belt_key(2)] = true
+  built[belt_key(3)] = true
+  lu.assertNil(blocks.refresh(map, CFG, belt_at(3), world(built)))
+  built[belt_key(4)] = true
+  lu.assertEquals(blocks.refresh(map, CFG, belt_at(4), world(built)), { bx = 1, by = 0, state = "done" })
+  lu.assertEquals(blocks.get(map, 1, 0).built, 4)
+end
+
+TestBlocks["test TC#78 잘린 수는 다시 세어 실제 수가 된다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry(belts(4), "building", 0))
+  local built = { [belt_key(2)] = true, [belt_key(3)] = true }
+  lu.assertNil(blocks.refresh(map, CFG, gone(belt_at(1)), world(built)))
+  lu.assertEquals(blocks.get(map, 1, 0).built, 2)
+  blocks.put(map, 1, 0, entry(belts(4), "done", 4))
+  built = { [belt_key(1)] = true, [belt_key(2)] = true, [belt_key(3)] = true }
+  lu.assertEquals(blocks.refresh(map, CFG, belt_at(4), world(built)), { bx = 1, by = 0, state = "building" })
+  lu.assertEquals(blocks.get(map, 1, 0).built, 3)
+end
+
+TestBlocks["test TC#78 완료 블록의 계획 위치에 다른 이름 건물이 지어지면 건설 중이 된다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry(PLANNED, "done", 2))
+  local built = { ["assembling-machine-2@111.5,11.5"] = true, ["fast-inserter@111.5,13.5"] = true }
+  local replaced = { name = "fast-inserter", type = "inserter", force = "player", position = { x = 111.5, y = 13.5 } }
+  lu.assertEquals(blocks.refresh(map, CFG, replaced, world(built)), { bx = 1, by = 0, state = "building" })
+  lu.assertEquals(blocks.get(map, 1, 0).built, 1)
+end
+
+TestBlocks["test TC#60 상태 칸은 블록 항목이 있는 블록에만 화면 테두리·지도 반투명 채움으로 그려진다"] = function()
+  local map = {}
+  blocks.put(map, 0, 0, entry({}, "planned"))
+  blocks.put(map, 40, -3, entry({}, "done"))
+  local marks = blocks.marks(map, CFG)
+  lu.assertEquals(#marks, 4)
+  local seen = {}
+  for _, m in ipairs(marks) do
+    seen[m.bx .. "," .. m.by .. "," .. m.mode] = m
+    lu.assertEquals(m.color, blocks.COLORS[m.state][m.mode])
+  end
+  local game, chart = seen["0,0,game"], seen["0,0,chart"]
+  lu.assertFalse(game.filled)
+  lu.assertTrue(chart.filled)
+  lu.assertEquals(game.left_top, { x = 10, y = 10 })
+  lu.assertEquals(game.right_bottom, { x = 100, y = 100 })
+  lu.assertNotNil(seen["40,-3,chart"])
+  local c = blocks.COLORS.planned.chart
+  lu.assertEquals(c.a, 0.4)
+  lu.assertEquals(c.r, blocks.COLORS.planned.game.r * 0.4)
+end
+
+TestBlocks["test TC#66 채굴 배치는 배치 불가 칸에 걸린 블록도 건너뛴다"] = function()
+  local function generate(b, remaining)
+    if b.bx == 0 then return nil, { code = "blocked_tiles", tiles = { "1,1" } } end
+    return { capacity = 600, target = remaining }
+  end
+  local picked = assert(blocks.pick_mining({}, list({ 0, 0 }, { 1, 0 }), 500, generate))
+  lu.assertEquals({ picked[1].bx, picked[1].by }, { 1, 0 })
+end
+
+TestBlocks["test TC#73 채굴 배치는 블록과 무관한 생성 오류를 그 오류로 바로 거부한다"] = function()
+  local calls = 0
+  local function generate()
+    calls = calls + 1
+    return nil, { code = "locked", tech = "railway" }
+  end
+  local picked, err = blocks.pick_mining({}, list({ 0, 0 }, { 1, 0 }), 500, generate)
+  lu.assertNil(picked)
+  lu.assertEquals(err, { code = "locked", tech = "railway" })
+  lu.assertEquals(calls, 1)
+end

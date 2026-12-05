@@ -16,6 +16,9 @@ local function frame(input)
   return f
 end
 
+-- 블록 안 좌표를 숫자 하나로 접어 문자열 키를 만들지 않는다 → 생성 비용 대부분이 칸 조회다 (NFR#4).
+local function cell(x, y) return (x + 1024) * 4096 + (y + 1024) end
+
 local Layout = {}
 Layout.__index = Layout
 
@@ -26,7 +29,7 @@ end
 function Layout:free(x, y, w, h)
   for i = x, x + w - 1 do
     for j = y, y + h - 1 do
-      if self.used[i .. "," .. j] then return false end
+      if self.used[cell(i, j)] then return false end
     end
   end
   return true
@@ -36,7 +39,7 @@ function Layout:add(name, x, y, w, h, direction, extra)
   local e = { name = name, x = x, y = y, w = w, h = h, direction = direction or "north" }
   for k, v in pairs(extra or {}) do e[k] = v end
   for i = x, x + w - 1 do
-    for j = y, y + h - 1 do self.used[i .. "," .. j] = true end
+    for j = y, y + h - 1 do self.used[cell(i, j)] = true end
   end
   self.entities[#self.entities + 1] = e
   return e
@@ -104,20 +107,21 @@ function Layout:station(role, item)
   local ins_y = north and 2 or f.L - 3
   local belt_y = north and 3 or f.L - 4
   local pole_y = north and 4 or f.L - 5
-  for x = xs, xs + f.T - 1, 2 do
+  local run = math.ceil(f.T / 2) * 2
+  for x = xs, xs + run - 1, 2 do
     self:add(input.rail, x, track_y, 2, 2, "east")
   end
   local outer_y = north and (rails.TRACK_OFFSETS[2] - grid.CONST.B) or (f.L + rails.TRACK_OFFSETS[1])
   local line_y = track_y + 1
-  self.tracks[#self.tracks + 1] = { a = { x = xs, y = line_y }, b = { x = xs + f.T, y = line_y } }
+  self.tracks[#self.tracks + 1] = { a = { x = xs, y = line_y }, b = { x = xs + run, y = line_y } }
   self.tracks[#self.tracks + 1] = { branch = true, inner = { x = xs, y = line_y }, outer = { x = f.C, y = outer_y } }
   self.tracks[#self.tracks + 1] = {
-    branch = true, inner = { x = xs + f.T, y = line_y }, outer = { x = f.L - f.C, y = outer_y },
+    branch = true, inner = { x = xs + run, y = line_y }, outer = { x = f.L - f.C, y = outer_y },
   }
   local tags = { station = station.name(role, item), limit = station.LIMIT }
-  local spans = wagon_spans(f, xs, not north)
+  local spans = wagon_spans(f, north and xs + run - f.T or xs, not north)
   if north then
-    self:add(input.stop, xs + f.T, ins_y, 2, 2, "east", { tags = tags })
+    self:add(input.stop, xs + run, ins_y, 2, 2, "east", { tags = tags })
   else
     self:add(input.stop, xs - 2, belt_y, 2, 2, "west", { tags = tags })
   end
@@ -163,30 +167,43 @@ function Layout:rods(rod_rows)
   end
   local targets = {}
   for _, e in ipairs(self.entities) do targets[#targets + 1] = e end
+  local cands = {}
+  for _, y in ipairs(rod_rows) do
+    for x = f.C, f.L - f.C - 1 do
+      if self:free(x, y, 1, 1) then cands[#cands + 1] = { x, y } end
+    end
+  end
   for _, e in ipairs(targets) do
     if not covered(e) then
       local ex, ey = center(e)
-      local cands = {}
-      for _, y in ipairs(rod_rows) do
-        for x = f.C, f.L - f.C - 1 do
-          if self:free(x, y, 1, 1) then cands[#cands + 1] = { x, y } end
+      local best = M.nearest_tile(cands, ex, ey, range2)
+      if best then
+        rods[#rods + 1] = self:add(input.rod.name, best[1], best[2], 1, 1)
+        for i, c in ipairs(cands) do
+          if c == best then
+            table.remove(cands, i)
+            break
+          end
         end
       end
-      local best = M.nearest_tile(cands, ex, ey, range2)
-      if best then rods[#rods + 1] = self:add(input.rod.name, best[1], best[2], 1, 1) end
     end
   end
 end
 
-local function check_blocked(input, blocks)
-  if not input.blocked_tiles then return nil end
+function M.check_blocked(input, blocks)
+  if not input.blocked_tiles or next(input.blocked_tiles) == nil then return nil end
+  local blocked = {}
+  for k in pairs(input.blocked_tiles) do
+    local x, y = k:match("^(-?%d+),(-?%d+)$")
+    blocked[cell(tonumber(x), tonumber(y))] = k
+  end
   local hit, list = {}, {}
   for _, b in ipairs(blocks) do
     for _, e in ipairs(b.entities) do
       for x = e.x, e.x + e.w - 1 do
         for y = e.y, e.y + e.h - 1 do
-          local k = x .. "," .. y
-          if input.blocked_tiles[k] and not hit[k] then
+          local k = blocked[cell(x, y)]
+          if k and not hit[k] then
             hit[k] = true
             list[#list + 1] = k
           end
@@ -295,9 +312,6 @@ local function build_production(input, f, s, machines)
 end
 
 local function production(input, f)
-  if not input.enabled[input.recipe.name] then
-    return nil, { code = "locked", tech = input.unlocked_by[input.recipe.name] }
-  end
   local s, err = production_shape(input, f)
   if not s then return nil, err end
   local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
@@ -306,10 +320,14 @@ local function production(input, f)
   local count = math.ceil(input.target / capacity)
   local full = math.ceil(capacity / per_machine)
   local blocks = {}
+  local shared
   for i = 1, count do
-    local machines = full
-    if i == count then machines = math.ceil((input.target - (count - 1) * capacity) / per_machine) end
-    blocks[i] = build_production(input, f, s, machines)
+    if i == count then
+      blocks[i] = build_production(input, f, s, math.ceil((input.target - (count - 1) * capacity) / per_machine))
+    else
+      shared = shared or build_production(input, f, s, full)
+      blocks[i] = shared
+    end
   end
   return { capacity = capacity, limits = limits, per_machine = per_machine, blocks_needed = count, blocks = blocks }
 end
@@ -318,7 +336,7 @@ local function drill_reaches(drill, x0, y0, tiles)
   local cx, cy = x0 + drill.w / 2, y0 + drill.w / 2
   for tx = math.floor(cx - drill.radius), math.floor(cx + drill.radius) do
     for ty = math.floor(cy - drill.radius), math.floor(cy + drill.radius) do
-      if tiles[tx .. "," .. ty] then return true end
+      if tiles[cell(tx, ty)] then return true end
     end
   end
   return false
@@ -333,7 +351,7 @@ local function mining(input, f)
   local pairs_n = math.floor((f.L - 2 * f.C - 1 - extra) / unit)
   local per_row = math.floor((f.L - 2 * f.C - 1) / w)
   local tiles = {}
-  for _, t in ipairs(input.resource.tiles) do tiles[t.x .. "," .. t.y] = true end
+  for _, t in ipairs(input.resource.tiles) do tiles[cell(t.x, t.y)] = true end
   local slots = {}
   for k = 0, pairs_n - 1 do
     local y0 = top + k * unit
@@ -393,6 +411,14 @@ function M.generate(input)
   if not M.SUPPORTED_PLANETS[input.planet or ""] then
     return nil, { code = "unsupported_planet", planet = input.planet }
   end
+  local needs = {}
+  if input.kind ~= "mining" then needs[#needs + 1] = input.recipe.name end
+  needs[#needs + 1] = input.rail
+  needs[#needs + 1] = input.stop
+  if input.planet == "fulgora" and input.rod then needs[#needs + 1] = input.rod.name end
+  for _, name in ipairs(needs) do
+    if not input.enabled[name] then return nil, { code = "locked", tech = input.unlocked_by[name] } end
+  end
   local f = frame(input)
   local plan, err
   if input.kind == "mining" then
@@ -401,7 +427,7 @@ function M.generate(input)
     plan, err = production(input, f)
   end
   if not plan then return nil, err end
-  local blocked = check_blocked(input, plan.blocks)
+  local blocked = M.check_blocked(input, plan.blocks)
   if blocked then return nil, blocked end
   return plan
 end

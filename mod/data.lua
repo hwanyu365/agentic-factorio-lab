@@ -1,4 +1,5 @@
 local TOOL = "afl-block-selector"
+local WINDOW = "afl-toggle-window"
 
 data:extend({
   {
@@ -20,5 +21,20 @@ data:extend({
     icon_size = 64,
     small_icon = "__base__/graphics/icons/blueprint.png",
     small_icon_size = 64,
+  },
+  {
+    type = "shortcut",
+    name = WINDOW,
+    action = "lua",
+    icon = "__base__/graphics/icons/train-stop.png",
+    icon_size = 64,
+    small_icon = "__base__/graphics/icons/train-stop.png",
+    small_icon_size = 64,
+  },
+  {
+    type = "custom-input",
+    name = WINDOW,
+    key_sequence = "ALT + M",
+    action = "lua",
   },
 })

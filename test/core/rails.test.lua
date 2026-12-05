@@ -15,6 +15,11 @@ local function input(extra)
     foundations_unlocked = false,
     support_range = 11,
     ramp_range = 9,
+    rail = "straight-rail",
+    chain_signal = "rail-chain-signal",
+    signal = "rail-signal",
+    enabled = setmetatable({}, { __index = function() return true end }),
+    unlocked_by = {},
   }
   for k, v in pairs(extra or {}) do i[k] = v end
   return i
@@ -145,4 +150,64 @@ TestRails["test TC#21 바다를 건널 수 없으면 사유와 함께 건너뛴�
     planet = "fulgora", elevated_unlocked = true, foundations_unlocked = true, blocked = sea("deep"),
   }))
   lu.assertTrue(edges_of(plan)["h:1,0"])
+end
+
+TestRails["test TC#4 교차로 신호는 교차 구간 밖 테두리 철도 띠 위에 놓인다"] = function()
+  local i = input()
+  local plan = rails.generate(i)
+  local B = 10
+  lu.assertTrue(#plan.signals > 0)
+  for _, sg in ipairs(plan.signals) do
+    local p = sg.position
+    for x = -1, 3 do
+      for y = -1, 3 do
+        local n = rails.node_position(i, x, y)
+        local inside = p.x >= n.x and p.x < n.x + B and p.y >= n.y and p.y < n.y + B
+        lu.assertFalse(inside, sg.edge .. "/" .. sg.track .. " signal inside crossing " .. x .. "," .. y)
+      end
+    end
+  end
+end
+
+TestRails["test TC#71 띠 영역 목록은 새로 놓을 변마다 하나이고 이미 있는 변은 빠진다"] = function()
+  local bands = rails.bands(input())
+  lu.assertEquals(#bands, 12)
+  lu.assertEquals(bands[1], { edge = "h:0,0", x = 0, y = 0, w = 100, h = 10 })
+  local by = {}
+  for _, b in ipairs(bands) do by[b.edge] = b end
+  lu.assertEquals(by["v:2,1"], { edge = "v:2,1", x = 200, y = 100, w = 10, h = 100 })
+  lu.assertEquals(#rails.bands(input({ existing = { ["h:0,0"] = true } })), 11)
+end
+
+TestRails["test TC#71 철도 계획은 배치 불가 칸을 한 번만 순회하고 막힌 칸이 있는 변만 건너뛴다"] = function()
+  local walks = 0
+  local blocked = setmetatable({ ["150,5"] = "water" }, {
+    __pairs = function(t)
+      walks = walks + 1
+      return next, t, nil
+    end,
+  })
+  local plan = rails.generate(input({ blocked = blocked }))
+  lu.assertEquals(walks, 1)
+  lu.assertEquals(plan.skipped, { { edge = "h:1,0", reason = "blocked", tiles = { "150,5" } } })
+end
+
+TestRails["test TC#73 선로·연쇄 신호·신호가 해금되지 않았으면 철도 생성이 처음 걸린 해금 기술과 함께 거부된다"] = function()
+  local cases = {
+    { { "straight-rail", "rail-signal" }, "tech-straight-rail" },
+    { { "rail-chain-signal", "rail-signal" }, "tech-rail-chain-signal" },
+    { { "rail-signal" }, "tech-rail-signal" },
+  }
+  for i, c in ipairs(cases) do
+    local enabled, by = {}, {}
+    for _, n in ipairs(c[1]) do
+      enabled[n] = false
+      by[n] = "tech-" .. n
+    end
+    local plan, err = rails.generate(input({
+      enabled = setmetatable(enabled, { __index = function() return true end }), unlocked_by = by,
+    }))
+    lu.assertNil(plan, "case " .. i)
+    lu.assertEquals(err, { code = "locked", tech = c[2] }, "case " .. i)
+  end
 end

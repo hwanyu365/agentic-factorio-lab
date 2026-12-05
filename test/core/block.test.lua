@@ -279,6 +279,54 @@ TestBlock["test TC#54 정거장 선로와 화차 칸 인서터가 입력 차량 
   lu.assertEquals(inserters_north, want)
 end
 
+TestBlock["test TC#70 차량 간격이 홀수여도 정거장 철도 건물이 2칸 격자에 놓이고 화차 인서터가 정거장 쪽에 선 열차의 화차에 맞는다"] = function()
+  local input = F.production({ cars = 5, car_gap = 7 })
+  local plan = assert(block.generate(input))
+  local last_rail, first_rail = {}, {}
+  local stops = {}
+  for _, e in ipairs(plan.blocks[1].entities) do
+    if e.name == input.rail or e.name == input.stop then
+      lu.assertEquals(e.x % 2, 0, e.name .. " x " .. e.x)
+      lu.assertEquals(e.y % 2, 0, e.name .. " y " .. e.y)
+    end
+    if e.name == input.rail then
+      last_rail[e.y] = math.max(last_rail[e.y] or e.x, e.x)
+      first_rail[e.y] = math.min(first_rail[e.y] or e.x, e.x)
+    end
+    if e.name == input.stop then stops[#stops + 1] = e end
+  end
+  lu.assertEquals(#stops, 2)
+  for _, s in ipairs(stops) do
+    if s.direction == "east" then
+      lu.assertEquals(s.x, last_rail[0] + 2)
+    else
+      local south = 0
+      for y in pairs(first_rail) do south = math.max(south, y) end
+      lu.assertEquals(s.x, first_rail[south] - 2)
+    end
+  end
+  for _, t in ipairs(plan.blocks[1].tracks) do
+    for _, p in ipairs({ t.a, t.b, t.inner }) do
+      if p then lu.assertEquals(p.x % 2, 0, "track x " .. p.x) end
+    end
+  end
+  local L = input.pitch - grid.CONST.B
+  local starts = { [2] = {}, [L - 3] = {} }
+  local seen = {}
+  for _, e in ipairs(plan.blocks[1].entities) do
+    if e.name == input.inserter and starts[e.y] then seen[e.y .. "," .. e.x] = true end
+  end
+  for y, list in pairs(starts) do
+    for k in pairs(seen) do
+      local ey, ex = k:match("^(-?%d+),(-?%d+)$")
+      if tonumber(ey) == y and not seen[y .. "," .. (tonumber(ex) - 1)] then list[#list + 1] = tonumber(ex) end
+    end
+    table.sort(list)
+  end
+  lu.assertEquals(starts[2], { 23, 30, 37, 44 })
+  lu.assertEquals(starts[L - 3], { 29, 36, 43, 50 })
+end
+
 TestBlock["test TC#55 피뢰침 후보 칸의 거리가 같으면 y·x 가 작은 칸을 고른다"] = function()
   local cands = { { 6, 5 }, { 4, 5 }, { 5, 6 }, { 5, 4 } }
   lu.assertEquals(block.nearest_tile(cands, 5.5, 5.5, 100), { 5, 4 })
@@ -290,4 +338,103 @@ TestBlock["test TC#56 채굴기가 닿는 자원 칸이 없으면 no_resource �
   local plan, err = block.generate(F.mining({ resource = { name = "iron-ore", mining_time = 1, tiles = {} } }))
   lu.assertNil(plan)
   lu.assertEquals(err, { code = "does_not_fit", reason = "no_resource" })
+end
+
+TestBlock["test TC#74 필요 블록이 셋 이상이면 가득 찬 블록은 한 번 만든 건물 목록을 함께 쓰고 마지막 블록만 따로 만든다"] = function()
+  local plan = assert(block.generate(F.production({ target = 1500 })))
+  lu.assertTrue(#plan.blocks >= 3)
+  local n = #plan.blocks
+  for i = 2, n - 1 do lu.assertTrue(rawequal(plan.blocks[1].entities, plan.blocks[i].entities), "block " .. i) end
+  lu.assertFalse(rawequal(plan.blocks[1].entities, plan.blocks[n].entities))
+  local machine = "assembling-machine-2"
+  lu.assertTrue(count(plan.blocks[n].entities, machine) < count(plan.blocks[1].entities, machine))
+end
+
+local function rods_by_rule(input, entities, rows)
+  local L = input.pitch - grid.CONST.B
+  local C = grid.CONST.C
+  local used, targets = {}, {}
+  for _, e in ipairs(entities) do
+    if e.name ~= input.rod.name then
+      targets[#targets + 1] = e
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do used[x .. "," .. y] = true end
+      end
+    end
+  end
+  local range2 = input.rod.range ^ 2
+  local rods = {}
+  for _, e in ipairs(targets) do
+    local ex, ey = center(e)
+    local hit = false
+    for _, r in ipairs(rods) do
+      if (ex - r[1] - 0.5) ^ 2 + (ey - r[2] - 0.5) ^ 2 <= range2 then
+        hit = true
+        break
+      end
+    end
+    if not hit then
+      local best, best_d
+      for _, y in ipairs(rows) do
+        for x = C, L - C - 1 do
+          if not used[x .. "," .. y] then
+            local d = (x + 0.5 - ex) ^ 2 + (y + 0.5 - ey) ^ 2
+            local better = not best or d < best_d or (d == best_d and (y < best[2] or (y == best[2] and x < best[1])))
+            if d <= range2 and better then best, best_d = { x, y }, d end
+          end
+        end
+      end
+      if best then
+        rods[#rods + 1] = best
+        used[best[1] .. "," .. best[2]] = true
+      end
+    end
+  end
+  return rods
+end
+
+TestBlock["test TC#72 풀고라 생산 블록의 피뢰침 위치가 후보 칸 전수 비교로 규칙을 적용한 위치와 같다"] = function()
+  local input = F.production({ planet = "fulgora", target = 1000 })
+  local plan = assert(block.generate(input))
+  local L = input.pitch - grid.CONST.B
+  local unit = 2 * input.machine.w + 7 + 1
+  local pairs_n = math.floor((L - 2 * grid.CONST.C - 1) / unit)
+  local rows = { 5, L - 6 }
+  for k = 0, pairs_n do rows[#rows + 1] = grid.CONST.C + k * unit end
+  for _, b in ipairs(plan.blocks) do
+    local got = {}
+    for _, e in ipairs(b.entities) do
+      if e.name == input.rod.name then got[#got + 1] = { e.x, e.y } end
+    end
+    lu.assertTrue(#got > 0)
+    lu.assertEquals(got, rods_by_rule(input, b.entities, rows))
+  end
+end
+
+local function with_locked(names, overrides)
+  local enabled, by = {}, {}
+  for _, n in ipairs(names) do
+    enabled[n] = false
+    by[n] = "tech-" .. n
+  end
+  local o = overrides or {}
+  o.enabled = setmetatable(enabled, { __index = function() return true end })
+  o.unlocked_by = by
+  return o
+end
+
+TestBlock["test TC#73 미해금 건물이 있으면 블록 생성이 레시피·선로·정거장·피뢰침 순으로 처음 걸린 해금 기술과 함께 거부된다"] = function()
+  local cases = {
+    { F.production(with_locked({ "iron-gear-wheel", "straight-rail" })), "tech-iron-gear-wheel" },
+    { F.production(with_locked({ "straight-rail", "train-stop" })), "tech-straight-rail" },
+    { F.production(with_locked({ "train-stop", "lightning-rod" }, { planet = "fulgora" })), "tech-train-stop" },
+    { F.production(with_locked({ "lightning-rod" }, { planet = "fulgora" })), "tech-lightning-rod" },
+    { F.mining(with_locked({ "train-stop" })), "tech-train-stop" },
+  }
+  for i, c in ipairs(cases) do
+    local plan, err = block.generate(c[1])
+    lu.assertNil(plan, "case " .. i)
+    lu.assertEquals(err, { code = "locked", tech = c[2] }, "case " .. i)
+  end
+  lu.assertNotNil(block.generate(F.production(with_locked({ "lightning-rod" }))))
 end
