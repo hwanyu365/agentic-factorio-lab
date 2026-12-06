@@ -265,3 +265,40 @@ TestOverlap["test TC#132 막는 건물은 이름·위치·방향이 모두 같�
   for _, f in ipairs(overlap.blockers({ r })) do dirs[#dirs + 1] = f.direction end
   lu.assertEquals(dirs, { 0, 4 })
 end
+
+TestOverlap["test TC#134 같은 계획 유령은 경계 상자를 읽지 않고 건너뛰며, 결과는 경계 상자를 읽은 판정과 같다"] = function()
+  local planned = {
+    { name = "inserter", x = 5, y = 0, w = 1, h = 1, direction = "north" },
+    { name = "assembling-machine-2", x = 0, y = 0, w = 3, h = 3, direction = "north" },
+    { name = "transport-belt", x = 7, y = 0, w = 1, h = 1, direction = "east" },
+  }
+  local reads = {}
+  local function lazy(f, key, bb)
+    reads[key] = 0
+    return setmetatable(f, { __index = function(_, k)
+      if bb[k] ~= nil then reads[key] = reads[key] + 1 return bb[k] end
+    end })
+  end
+  local own = lazy({ type = "entity-ghost", ghost_name = "inserter", direction = "north", cx = 5.5, cy = 0.5 },
+    "own", { x = 5, y = 0, w = 1, h = 1 })
+  local own2 = lazy({ type = "entity-ghost", ghost_name = "assembling-machine-2", direction = "north",
+    cx = 1.5, cy = 1.5 }, "own2", { x = 0, y = 0, w = 3, h = 3 })
+  local stray = lazy({ type = "entity-ghost", ghost_name = "inserter", direction = "east", cx = 7.5, cy = 0.5 },
+    "stray", { x = 7, y = 0, w = 1, h = 1 })
+  local result = overlap.check(planned, { own, own2, stray })
+  lu.assertEquals(result.skip, { [1] = true, [2] = true })
+  lu.assertEquals(#result.blocking, 1)
+  lu.assertEquals(result.blocking[1].index, 3)
+  lu.assertEquals(reads.own, 0)
+  lu.assertEquals(reads.own2, 0)
+  lu.assertTrue(reads.stray > 0)
+
+  local plain = {
+    { type = "entity-ghost", ghost_name = "inserter", direction = "north", x = 5, y = 0, w = 1, h = 1 },
+    { type = "entity-ghost", ghost_name = "assembling-machine-2", direction = "north", x = 0, y = 0, w = 3, h = 3 },
+    { type = "entity-ghost", ghost_name = "inserter", direction = "east", x = 7, y = 0, w = 1, h = 1 },
+  }
+  local expected = brute(planned, plain)
+  lu.assertEquals(result.skip, expected.skip)
+  lu.assertEquals(#result.blocking, #expected.blocking)
+end

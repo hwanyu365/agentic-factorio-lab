@@ -187,17 +187,32 @@ function M.rails(player, surface, cfg, list)
   return #todo, plan.skipped
 end
 
+-- 겹침 검사는 같은 계획 유령의 경계 상자를 쓰지 않는다 → 처음 쓸 때 읽어 남은 유령이 많은 재배치의 선택 틱을 줄인다 (NFR#4).
+local entity_of = setmetatable({}, { __mode = "k" })
+local BOUNDS = { x = true, y = true, w = true, h = true }
+local LAZY_BOX = {
+  __index = function(b, k)
+    if not BOUNDS[k] then return nil end
+    local bb = entity_of[b].bounding_box
+    local x, y = math.floor(bb.left_top.x), math.floor(bb.left_top.y)
+    setmetatable(b, nil)
+    b.x, b.y, b.w, b.h = x, y, math.ceil(bb.right_bottom.x) - x, math.ceil(bb.right_bottom.y) - y
+    return b[k]
+  end,
+}
+
 local function box(ent)
-  local bb = ent.bounding_box
-  local x, y = math.floor(bb.left_top.x), math.floor(bb.left_top.y)
-  return {
-    type = ent.type,
-    name = ent.name,
-    ghost_name = ent.type == "entity-ghost" and ent.ghost_name or nil,
-    x = x, y = y, w = math.ceil(bb.right_bottom.x) - x, h = math.ceil(bb.right_bottom.y) - y,
-    cx = ent.position.x, cy = ent.position.y,
+  local t, pos = ent.type, ent.position
+  local ghost = t == "entity-ghost"
+  local b = {
+    type = t,
+    name = ghost and t or ent.name,
+    ghost_name = ghost and ent.ghost_name or nil,
+    cx = pos.x, cy = pos.y,
     direction = ent.direction,
   }
+  entity_of[b] = ent
+  return setmetatable(b, LAZY_BOX)
 end
 
 -- 중립 세력은 철거 표시할 수 없는 원형만 찾는다 → 숲·광맥 블록에서 나무·광석을 하나씩 꺼내지 않는다 (NFR#4).

@@ -41,10 +41,10 @@ local NONE = {}
 local function cell(x, y) return (x + 1048576) * 2097152 + (y + 1048576) end
 
 -- 발견 건물을 차지한 칸마다 색인해 두면 계획 건물은 자기 칸만 본다 (NFR#4).
-local function cell_index(found)
+local function cell_index(found, own)
   local index, box = {}, nil
   for n, f in ipairs(found) do
-    if not MOVING[f.type] and not cleared(f) then
+    if not own[n] and not MOVING[f.type] and not cleared(f) then
       if box then
         box.x1, box.y1 = math.min(box.x1, f.x), math.min(box.y1, f.y)
         box.x2, box.y2 = math.max(box.x2, f.x + f.w), math.max(box.y2, f.y + f.h)
@@ -86,11 +86,6 @@ local function center_cell(b)
   return (x + 2097152) * 4194304 + (y + 2097152)
 end
 
-local function same_ghost(p, f)
-  return f.type == "entity-ghost" and not f.foreign and f.ghost_name == p.name and f.direction == p.direction
-    and center_cell(f) == center_cell(p)
-end
-
 local function plan_index(plan)
   if not plan.at then
     local at = {}
@@ -117,21 +112,32 @@ local function planned_ghosts(found, plan)
   return own
 end
 
+-- 같은 계획 유령은 이름·중심·방향으로만 맞춘다 → 남은 유령이 많은 재배치에서 경계 상자를 읽지 않는다 (NFR#4).
+local function own_skips(planned, found, own, plan, skip)
+  if not next(own) then return end
+  local slot = {}
+  for i, p in ipairs(planned) do slot[p] = i end
+  local at = plan_index(plan)
+  for n in pairs(own) do
+    local f = found[n]
+    for _, p in ipairs(at[center_cell(f)]) do
+      if slot[p] and p.name == f.ghost_name and p.direction == f.direction then skip[slot[p]] = true end
+    end
+  end
+end
+
 local function check(planned, found, track, plan)
   local result = { blocking = {}, skip = {} }
-  local index, box = cell_index(found)
-  if not box then return result end
   local own = planned_ghosts(found, plan)
+  own_skips(planned, found, own, plan, result.skip)
+  local index, box = cell_index(found, own)
+  if not box then return result end
   for i, p in ipairs(planned) do
     local near = p.x < box.x2 and p.x + p.w > box.x1 and p.y < box.y2 and p.y + p.h > box.y1
     for _, n in ipairs(near and touching(index, p) or NONE) do
       local f = found[n]
-      if intersects(p, f) then
-        if same_ghost(p, f) then
-          result.skip[i] = true
-        elseif not own[n] and not passes(p, f, track) then
-          result.blocking[#result.blocking + 1] = { index = i, found = f }
-        end
+      if intersects(p, f) and not passes(p, f, track) then
+        result.blocking[#result.blocking + 1] = { index = i, found = f }
       end
     end
   end
