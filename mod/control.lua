@@ -282,8 +282,9 @@ local function inspect_directive(player, raw, source)
   local result = validate.inspect(raw, parse_json, directive_context(player))
   if not result.ok then
     local e = result.error
-    gui.message(player, "directive_msg", { "", e.path ~= "" and (e.path .. " ") or "", { "afl-reason." .. e.reason } })
-    return false
+    local msg = { "", e.path ~= "" and (e.path .. " ") or "", { "afl-reason." .. e.reason } }
+    gui.message(player, "directive_msg", msg)
+    return false, msg
   end
   local seq = bind.pend(player_data(player), result.directive, result.preview, source)
   gui.message(player, "directive_msg", notice.localise({ code = "directive_ready", count = #result.preview }))
@@ -310,7 +311,10 @@ local function directive_handlers(player)
       if not base then return false, as_notice(err) end
       local cells
       cells, err = place.blocks(player, surface, cfg, base, request, { { bx = a.bx, by = a.by } }, {})
-      if not cells then return false, err end
+      if not cells then
+        for _, box in ipairs(type(err) == "table" and err.boxes or {}) do render.marker(surface.index, box) end
+        return false, as_notice(err)
+      end
       for _, c in ipairs(cells) do render.cell(surface.index, cfg, c.bx, c.by) end
       return true
     end,
@@ -346,9 +350,10 @@ local function directive_handlers(player)
     mark_deconstruct = function(a)
       local surface, cfg = target(a)
       local area = input.interior_area(cfg, a.bx, a.by)
-      for _, e in pairs(surface.find_entities_filtered({ area = area, force = player.force })) do
-        if e.type == "entity-ghost" then e.destroy() else e.order_deconstruction(player.force) end
-      end
+      local found = surface.find_entities_filtered({ area = area, force = player.force })
+      local destroy, order = bind.deconstruct_targets(found, area, player.force)
+      for _, e in ipairs(destroy) do e.destroy() end
+      for _, e in ipairs(order) do e.order_deconstruction(player.force) end
       return true
     end,
   }
@@ -736,8 +741,9 @@ end)
 script.on_event(defines.events.on_udp_packet_received, function(e)
   local player = bind.udp_receiver(e.player_index, game.get_player, udp_on)
   if not player then return end
-  local ok = inspect_directive(player, e.payload, "udp")
-  player.print(notice.localise({ code = ok and "directive_received" or "directive_received_rejected" }))
+  local ok, reason = inspect_directive(player, e.payload, "udp")
+  if ok then return player.print(notice.localise({ code = "directive_received" })) end
+  player.print({ "", notice.localise({ code = "directive_received_rejected" }), " ", reason })
 end)
 
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(e)

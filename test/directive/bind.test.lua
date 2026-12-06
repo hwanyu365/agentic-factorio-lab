@@ -110,3 +110,33 @@ TestDirectiveBind["test TC#107 UDP 패킷은 받은 플레이어가 있고 수�
   lu.assertNil(bind.udp_receiver(3, lookup, enabled))
   lu.assertNil(bind.udp_receiver(9, lookup, enabled))
 end
+
+TestDirectiveBind["test TC#109 철거 대상은 그 세력의 안쪽 중심 건물이고 유령은 지울 대상이다"] = function()
+  local mine, other = { name = "player" }, { name = "enemy" }
+  local area = { left_top = { x = 0, y = 0 }, right_bottom = { x = 10, y = 10 } }
+  local function e(name, force, x, y, type_, building)
+    return { name = name, force = force, position = { x = x, y = y }, type = type_ or "container",
+      prototype = { is_building = building ~= false } }
+  end
+  local list = {
+    e("in", mine, 5, 5),
+    e("ghost", mine, 2, 2, "entity-ghost", false),
+    e("tile", mine, 3, 3, "tile-ghost", false),
+    e("enemy", other, 5, 5),
+    e("enemy-ghost", other, 5, 5, "entity-ghost", false),
+    e("car", mine, 5, 5, "car", false),
+    e("edge-left", mine, -0.5, 5),
+    e("edge-top", mine, 5, -0.5),
+    e("edge-right", mine, 10, 5),
+    e("edge-bottom", mine, 5, 10),
+    e("corner", mine, 0, 0),
+  }
+  local destroy, order = bind.deconstruct_targets(list, area, mine)
+  local function names(t)
+    local r = {}
+    for i, x in ipairs(t) do r[i] = x.name end
+    return r
+  end
+  lu.assertEquals(names(destroy), { "ghost", "tile" })
+  lu.assertEquals(names(order), { "in", "corner" })
+end

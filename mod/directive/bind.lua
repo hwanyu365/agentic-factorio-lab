@@ -112,4 +112,24 @@ function M.udp_receiver(player_index, lookup, enabled)
   return nil
 end
 
+local GHOSTS = { ["entity-ghost"] = true, ["tile-ghost"] = true }
+
+local function inside(area, p)
+  return p.x >= area.left_top.x and p.x < area.right_bottom.x and p.y >= area.left_top.y and p.y < area.right_bottom.y
+end
+
+function M.deconstruct_targets(entities, area, force)
+  local destroy, order = {}, {}
+  for _, e in ipairs(entities) do
+    if e.force == force and inside(area, e.position) then
+      if GHOSTS[e.type] then
+        destroy[#destroy + 1] = e
+      elseif e.prototype.is_building then
+        order[#order + 1] = e
+      end
+    end
+  end
+  return destroy, order
+end
+
 return M
