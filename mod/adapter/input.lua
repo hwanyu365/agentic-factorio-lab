@@ -365,8 +365,7 @@ function M.upgrade_view(force)
     return enabled[name]
   end
   local function tiers_for(key, level)
-    local sig = key .. "|" .. tostring(level.machine) .. "|" .. tostring(level.belt) .. "|" .. tostring(level.inserter)
-      .. "|" .. tostring(level.pole)
+    local sig = unlock.level_key(key, level)
     if not tiers_of[sig] then
       local tiers, on = {}, {}
       for role, current in pairs(level) do
