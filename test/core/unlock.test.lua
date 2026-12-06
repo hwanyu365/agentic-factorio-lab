@@ -193,3 +193,13 @@ TestUnlock["test TC#83 업그레이드 목록은 플레이어 세력의 후보 �
   lu.assertEquals(got, { "2,0", "0,1", "2,1" })
   lu.assertEquals(rows[1].candidates, { { role = "machine", to = "x" } })
 end
+
+TestUnlock["test TC#153 등급 목록 캐시 키는 해금 수준의 모든 역할과 이름을 담아 분배기 유무가 다른 블록을 가른다"] = function()
+  local base = { machine = "assembling-machine-3", belt = "express-transport-belt", inserter = "bulk-inserter",
+    pole = "medium-electric-pole" }
+  local with = { splitter = "express-splitter" }
+  for k, v in pairs(base) do with[k] = v end
+  lu.assertNotEquals(unlock.level_key("production:x", base), unlock.level_key("production:x", with))
+  lu.assertEquals(unlock.level_key("production:x", with), unlock.level_key("production:x", with))
+  lu.assertNotEquals(unlock.level_key("production:x", base), unlock.level_key("production:y", base))
+end

@@ -198,6 +198,16 @@ TestBlocks["test TC#61 배치 작업을 넣을 때 만든 블록 항목은 지�
   })
 end
 
+TestBlocks["test TC#151 블록에 분배기가 있으면 해금 수준에 분배기 역할이 있고 없으면 분배기 역할이 없다"] = function()
+  local base = {
+    kind = "production", machine = { name = "assembling-machine-2" }, belt = { name = "fast-transport-belt" },
+    splitter = "fast-splitter", inserter = "inserter", pole = { name = "small-electric-pole" },
+  }
+  local with = { { name = "fast-splitter", x = 0, y = 0, w = 2, h = 1 } }
+  lu.assertEquals(blocks.new_entry(base, { recipe = "x" }, "player", ORIGIN, with).level.splitter, "fast-splitter")
+  lu.assertNil(blocks.new_entry(base, { recipe = "x" }, "player", ORIGIN, PLANNED).level.splitter)
+end
+
 TestBlocks["test TC#84 블록 항목은 기계 역할 건물 수를 담는다"] = function()
   local base = {
     kind = "production", machine = { name = "assembling-machine-2" }, belt = { name = "transport-belt" },

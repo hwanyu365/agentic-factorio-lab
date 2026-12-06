@@ -62,6 +62,15 @@ function M.tier(list, current)
   return out
 end
 
+function M.level_key(prefix, level)
+  local roles = {}
+  for role in pairs(level) do roles[#roles + 1] = role end
+  table.sort(roles)
+  local parts = { prefix }
+  for _, role in ipairs(roles) do parts[#parts + 1] = role .. "=" .. tostring(level[role]) end
+  return table.concat(parts, "|")
+end
+
 function M.refusal(candidates, busy)
   if #candidates == 0 then return { code = "no_upgrade" } end
   if busy then return { code = "job_running" } end
