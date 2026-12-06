@@ -551,6 +551,12 @@ TestBlock["test TC#162 재료 2종 생산 블록은 재료마다 그 재료 이�
   local n = 0
   for _ in pairs(stops) do n = n + 1 end
   lu.assertEquals(n, 3)
+  local filters = { north = {}, west = {} }
+  for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
+    if e.name == input.inserter and e.y == 2 and e.x >= grid.CONST.C then filters.north[tostring(e.filter)] = true end
+    if e.name == input.inserter and e.x == 2 then filters.west[tostring(e.filter)] = true end
+  end
+  lu.assertEquals(filters, { north = { ["iron-plate"] = true }, west = { ["copper-cable"] = true } })
 end
 
 TestBlock["test TC#162 재료 1종·채굴 블록에는 서쪽 정거장 띠 건물이 없다"] = function()
