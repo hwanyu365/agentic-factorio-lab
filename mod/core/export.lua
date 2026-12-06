@@ -7,6 +7,7 @@ function M.blueprint_entities(entities)
   for i, e in ipairs(entities) do
     out[i] = {
       entity_number = i, name = e.name, position = center(e), direction = e.direction, tags = e.tags, recipe = e.recipe,
+      filter = e.filter,
     }
   end
   return out
@@ -15,7 +16,7 @@ end
 function M.ghost(e, origin)
   return {
     name = e.name, position = { x = e.x + e.w / 2 + origin.x, y = e.y + e.h / 2 + origin.y },
-    direction = e.direction, tags = e.tags, recipe = e.recipe,
+    direction = e.direction, tags = e.tags, recipe = e.recipe, filter = e.filter,
   }
 end
 

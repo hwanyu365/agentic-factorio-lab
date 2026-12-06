@@ -14,6 +14,16 @@ end
 
 local function center(e) return e.x + e.w / 2, e.y + e.h / 2 end
 
+local function circuit()
+  return {
+    name = "electronic-circuit", energy = 0.5,
+    ingredients = {
+      { type = "item", name = "iron-plate", amount = 1 }, { type = "item", name = "copper-cable", amount = 3 },
+    },
+    results = { { type = "item", name = "electronic-circuit", amount = 1 } },
+  }
+end
+
 TestBlock["test TC#9 생산 블록 용량은 기계·결과 간선·재료 간선 제약 중 최솟값이다"] = function()
   local plan = assert(block.generate(F.production()))
   lu.assertEquals(plan.limits.machine, 4 * 2 * 20 * 90)
@@ -177,6 +187,7 @@ end
 
 TestBlock["test TC#49 블록의 모든 건물이 모서리 예약 밖 기계 영역·정거장 띠·간선 안에 있다"] = function()
   assert_inside_frame(F.production({ target = 2000 }))
+  assert_inside_frame(F.production({ target = 2000, recipe = circuit() }))
   assert_inside_frame(F.production({ target = 2000, planet = "fulgora" }))
   assert_inside_frame(F.mining({ target = 100000 }))
   assert_inside_frame(F.mining({ target = 100000, planet = "fulgora" }))
@@ -239,6 +250,7 @@ end
 
 TestBlock["test TC#51 모든 전력 소비 건물이 전주 공급 범위 안에 있고 전주가 하나의 망을 이룬다"] = function()
   assert_powered(F.production({ target = 2000 }))
+  assert_powered(F.production({ target = 2000, recipe = circuit() }))
   assert_powered(F.production({ target = 2000, planet = "fulgora" }))
   assert_powered(F.mining({ target = 100000 }))
   assert_powered(F.production({ target = 2000, pole = { name = "medium-electric-pole", supply = 3.5, wire = 9 } }))
@@ -364,8 +376,10 @@ local function assert_misses(seen, cells, msg)
 end
 
 TestBlock["test TC#150 생산 블록 벨트는 하역 재료를 모든 넣는 인서터에 보내고 결과에 섞지 않으며 모든 결과를 적재 인서터로 보낸다"] = function()
-  for _, target in ipairs({ 400, 2000 }) do
-    local input = F.production({ target = target })
+  for _, input in ipairs({
+    F.production({ target = 400 }), F.production({ target = 2000 }),
+    F.production({ target = 2000, recipe = circuit() }),
+  }) do
     local entities = assert(block.generate(input)).blocks[1].entities
     local ends = inserter_ends(input, entities)
     lu.assertTrue(#ends.take > 0 and #ends.give > 0 and #ends.unload > 0 and #ends.load > 0)
@@ -394,6 +408,111 @@ TestBlock["test TC#150 채굴 블록 벨트는 모든 채굴기 결과를 적재
   local seen = flow(input, entities, starts)
   for _, c in ipairs(starts) do lu.assertTrue(seen[cell_key(c[1], c[2])], "채굴기 앞 벨트 " .. cell_key(c[1], c[2])) end
   assert_reaches(seen, ends.load, "결과가 닿지 않는 적재 인서터")
+end
+
+local function left_of(d) return { d[2], -d[1] } end
+
+local function lane_of(d, v)
+  local l = left_of(d)
+  return (l[1] == v[1] and l[2] == v[2]) and "L" or "R"
+end
+
+-- 옆에서만 하나 들어오는 벨트는 꺾여 줄을 잇고, 뒤에서 들어오거나 옆에서 둘 들어오면 옆에서 온 것을 가까운 줄에 얹는다.
+local function lane_flow(input, entities, drops)
+  local at = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.belt.name or e.name == input.splitter then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do at[cell_key(x, y)] = { e = e, x = x, y = y, d = STEP[e.direction] } end
+      end
+    end
+  end
+  local function points_into(c, n) return c and c.x + c.d[1] == n.x and c.y + c.d[2] == n.y end
+  local function enters(c, n)
+    if n.e.name == input.splitter or (n.d[1] == c.d[1] and n.d[2] == c.d[2]) then return "keep" end
+    local back = at[cell_key(n.x - n.d[1], n.y - n.d[2])]
+    local sides = 0
+    for _, v in ipairs({ left_of(n.d), { -left_of(n.d)[1], -left_of(n.d)[2] } }) do
+      if points_into(at[cell_key(n.x + v[1], n.y + v[2])], n) then sides = sides + 1 end
+    end
+    if not points_into(back, n) and sides == 1 then return "keep" end
+    return lane_of(n.d, { c.x - n.x, c.y - n.y })
+  end
+  local seen, queue = {}, {}
+  local function push(c, lane)
+    local k = cell_key(c.x, c.y) .. lane
+    if not seen[k] then seen[k] = true; queue[#queue + 1] = { c = c, lane = lane } end
+  end
+  for _, d in ipairs(drops) do
+    local b = at[cell_key(d.to[1], d.to[2])]
+    if b then push(b, lane_of(b.d, { d.to[1] - d.from[1], d.to[2] - d.from[2] })) end
+  end
+  local i = 1
+  while queue[i] do
+    local q = queue[i]
+    i = i + 1
+    local outs = {}
+    if q.c.e.name == input.splitter then
+      for x = q.c.e.x, q.c.e.x + q.c.e.w - 1 do
+        for y = q.c.e.y, q.c.e.y + q.c.e.h - 1 do outs[#outs + 1] = at[cell_key(x, y)] end
+      end
+    else
+      outs[1] = q.c
+    end
+    for _, o in ipairs(outs) do
+      local n = at[cell_key(o.x + o.d[1], o.y + o.d[2])]
+      if n then
+        local how = enters(o, n)
+        push(n, how == "keep" and q.lane or how)
+      end
+    end
+  end
+  return seen
+end
+
+TestBlock["test TC#154 재료 2종 생산 블록은 하역 인서터를 서쪽 화차는 첫 재료, 동쪽 화차는 둘째 재료로 거르고 두 재료가 넣는 인서터 칸마다 서로 다른 한 줄로 온다"] = function()
+  local input = F.production({ target = 2000, recipe = circuit() })
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local ends = inserter_ends(input, entities)
+  local drops = { ["iron-plate"] = {}, ["copper-cable"] = {} }
+  local by_x = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.inserter then
+      local d = PICK[e.direction]
+      local from = covering(entities, e.x + d[1], e.y + d[2])
+      if from and from.name == input.rail then
+        lu.assertNotNil(drops[e.filter or ""], "하역 인서터 필터 " .. tostring(e.filter))
+        local list = drops[e.filter]
+        list[#list + 1] = { from = { e.x, e.y }, to = { e.x - d[1], e.y - d[2] } }
+        by_x[#by_x + 1] = { x = e.x, item = e.filter }
+      end
+    end
+  end
+  lu.assertTrue(#drops["iron-plate"] > 0 and #drops["copper-cable"] > 0)
+  table.sort(by_x, function(a, b) return a.x < b.x end)
+  local switched = 0
+  for k = 2, #by_x do if by_x[k].item ~= by_x[k - 1].item then switched = switched + 1 end end
+  lu.assertEquals(switched, 1)
+  lu.assertEquals(by_x[1].item, "iron-plate")
+  local iron = lane_flow(input, entities, drops["iron-plate"])
+  local cable_ = lane_flow(input, entities, drops["copper-cable"])
+  for _, c in ipairs(ends.take) do
+    local k = cell_key(c[1], c[2])
+    local i_l = (iron[k .. "L"] and "L" or "") .. (iron[k .. "R"] and "R" or "")
+    local c_l = (cable_[k .. "L"] and "L" or "") .. (cable_[k .. "R"] and "R" or "")
+    lu.assertTrue(#i_l == 1 and #c_l == 1 and i_l ~= c_l, k .. " iron " .. i_l .. " cable " .. c_l)
+  end
+  for _, c in ipairs(ends.give) do
+    local k = cell_key(c[1], c[2])
+    lu.assertNil(iron[k .. "L"] or iron[k .. "R"] or cable_[k .. "L"] or cable_[k .. "R"], "재료가 섞이는 결과 " .. k)
+  end
+end
+
+TestBlock["test TC#154 재료 1종 생산 블록 하역 인서터는 거르지 않는다"] = function()
+  local input = F.production({ target = 2000 })
+  for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
+    if e.name == input.inserter then lu.assertNil(e.filter) end
+  end
 end
 
 TestBlock["test TC#52 지원 행성이 아닌 표면에서는 unsupported_planet 으로 생성하지 않는다"] = function()
