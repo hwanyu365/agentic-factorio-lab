@@ -30,6 +30,21 @@ function M.bp_entity(i, e)
   return b
 end
 
+local function wire_reach(name)
+  local proto = prototypes.entity[name]
+  if proto and proto.type == "electric-pole" then return proto.get_max_wire_distance() end
+end
+
+local function with_wires(list)
+  local copper = defines.wire_connector_id.pole_copper
+  for _, w in ipairs(export.pole_wires(list, wire_reach)) do
+    local src = list[w[1]]
+    src.wires = src.wires or {}
+    src.wires[#src.wires + 1] = { w[1], copper, w[2], copper }
+  end
+  return list
+end
+
 local function game_direction(d) return export.direction(d, DIR) or 0 end
 
 local function pos_key(p) return p.x .. "," .. p.y end
@@ -64,7 +79,7 @@ local function build_one(job, bp, group)
     list[i] = M.bp_entity(i, item)
     wanted[pos_key(item.position)] = true
   end
-  bp.set_blueprint_entities(list, false)
+  bp.set_blueprint_entities(with_wires(list), false)
   local built = bp.build_blueprint({
     surface = job.surface_index,
     force = job.force,
@@ -349,7 +364,7 @@ function M.cursor_payload(plan, kind)
   local function convert(entities)
     local list = {}
     for i, e in ipairs(entities) do list[i] = M.bp_entity(i, e) end
-    return list
+    return with_wires(list)
   end
   if result.type == "blueprint" then return { lists = { convert(result.entities) } } end
   local lists, pages, seen = {}, {}, {}

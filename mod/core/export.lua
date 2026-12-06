@@ -64,6 +64,44 @@ function M.cursor_result(plan, kind)
   return { type = "blueprint-book", pages = pages }
 end
 
+local function root(parent, i)
+  while parent[i] ~= i do i = parent[i] end
+  return i
+end
+
+-- 게임은 같은 청사진 안 전주끼리는 지을 때 전선으로 잇지 않는다 (설치본 관측) → 청사진에 전선을 넣는다.
+function M.pole_wires(list, reach)
+  local poles = {}
+  for i, e in ipairs(list) do
+    local r = reach(e.name)
+    if r then poles[#poles + 1] = { i = i, p = e.position, r = r } end
+  end
+  local edges = {}
+  for a = 1, #poles do
+    for b = a + 1, #poles do
+      local A, B = poles[a], poles[b]
+      local dx, dy = A.p.x - B.p.x, A.p.y - B.p.y
+      local d2, r = dx * dx + dy * dy, math.min(A.r, B.r)
+      if d2 <= r * r then edges[#edges + 1] = { d2 = d2, a = A.i, b = B.i } end
+    end
+  end
+  table.sort(edges, function(x, y)
+    if x.d2 ~= y.d2 then return x.d2 < y.d2 end
+    if x.a ~= y.a then return x.a < y.a end
+    return x.b < y.b
+  end)
+  local parent, out = {}, {}
+  for _, p in ipairs(poles) do parent[p.i] = p.i end
+  for _, e in ipairs(edges) do
+    local ra, rb = root(parent, e.a), root(parent, e.b)
+    if ra ~= rb then
+      parent[ra] = rb
+      out[#out + 1] = { e.a, e.b }
+    end
+  end
+  return out
+end
+
 -- 곡선·반대각선 선로 조각은 4방위 이름이 아니라 16방위 숫자로 방향을 가진다.
 function M.direction(d, names)
   if type(d) == "number" then return d end

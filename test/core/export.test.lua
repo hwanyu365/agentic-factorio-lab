@@ -101,3 +101,50 @@ TestExport["test TC#120 4방위 이름은 게임 방향 값으로, 16방위 숫�
   end
   lu.assertEquals(seen, 4)
 end
+
+local function reach_of(wire) return function(name) if name:find("electric%-pole") then return wire end end end
+
+local function find(parent, i)
+  while parent[i] ~= i do i = parent[i] end
+  return i
+end
+
+local function assert_spanning(input)
+  local list = export.blueprint_entities(assert(block.generate(input)).blocks[1].entities)
+  local wire = input.pole.wire
+  local wires = export.pole_wires(list, reach_of(wire))
+  local poles, parent = {}, {}
+  for i, e in ipairs(list) do
+    if e.name == input.pole.name then poles[#poles + 1] = i; parent[i] = i end
+  end
+  lu.assertTrue(#poles > 1)
+  lu.assertEquals(#wires, #poles - 1)
+  for _, w in ipairs(wires) do
+    local a, b = list[w[1]], list[w[2]]
+    lu.assertEquals(a.name, input.pole.name)
+    lu.assertEquals(b.name, input.pole.name)
+    local dx, dy = a.position.x - b.position.x, a.position.y - b.position.y
+    lu.assertTrue(dx * dx + dy * dy <= wire * wire)
+    parent[find(parent, w[1])] = find(parent, w[2])
+  end
+  local root = find(parent, poles[1])
+  for _, i in ipairs(poles) do lu.assertEquals(find(parent, i), root) end
+end
+
+TestExport["test TC#146 청사진 전선은 블록 안 모든 전주를 연결 거리 안의 전선으로 잇는 최소 개수다"] = function()
+  assert_spanning(F.production({ target = 400 }))
+  assert_spanning(F.mining())
+end
+
+TestExport["test TC#146 두 전주 중 짧은 연결 거리를 넘으면 잇지 않고 가까운 쌍부터 잇는다"] = function()
+  local list = {
+    { name = "big", position = { x = 0.5, y = 0.5 } },
+    { name = "belt", position = { x = 1.5, y = 0.5 } },
+    { name = "small", position = { x = 8.5, y = 0.5 } },
+    { name = "big", position = { x = 20.5, y = 0.5 } },
+    { name = "big", position = { x = 4.5, y = 0.5 } },
+  }
+  local reach = { big = 30, small = 7.5 }
+  local wires = export.pole_wires(list, function(name) return reach[name] end)
+  lu.assertEquals(wires, { { 1, 5 }, { 3, 5 }, { 4, 5 } })
+end
