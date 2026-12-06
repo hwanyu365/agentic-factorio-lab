@@ -159,7 +159,7 @@ function M.blockers(results)
   for _, r in ipairs(results) do
     for _, b in ipairs(r.blocking) do
       local f = b.found
-      local k = (f.ghost_name or f.name) .. "@" .. f.x .. "," .. f.y
+      local k = (f.ghost_name or f.name) .. "@" .. f.x .. "," .. f.y .. "@" .. tostring(f.direction)
       if not seen[k] then
         seen[k] = true
         out[#out + 1] = f

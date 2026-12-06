@@ -3,6 +3,7 @@ local block = require("core.block")
 local blocks = require("core.blocks")
 local export = require("core.export")
 local overlap = require("core.overlap")
+local pieces = require("core.pieces")
 local jobs = require("core.jobs")
 local placement = require("core.placement")
 local input = require("adapter.input")
@@ -27,6 +28,8 @@ function M.bp_entity(i, e)
   end
   return b
 end
+
+local function game_direction(d) return export.direction(d, DIR) or 0 end
 
 local function pos_key(p) return p.x .. "," .. p.y end
 
@@ -77,15 +80,11 @@ local function build_one(job, bp, group)
       return
     end
   end
-  -- 교차로는 같은 칸 중심에 방향만 다른 선로가 둘이다 → 이름·방향까지 맞아야 놓인 것이다.
   local landed = {}
   for _, g in pairs(built) do
-    if g.valid then landed[g.ghost_name .. "@" .. pos_key(g.position) .. "@" .. g.direction] = true end
+    if g.valid then landed[#landed + 1] = { name = g.ghost_name, position = g.position, direction = g.direction } end
   end
-  for _, item in ipairs(group.items) do
-    local dir = export.direction(item.direction, DIR) or 0
-    if not landed[item.name .. "@" .. pos_key(item.position) .. "@" .. dir] then note_missing(job, item) end
-  end
+  for _, item in ipairs(pieces.missing(group.items, pieces.set(landed), game_direction)) do note_missing(job, item) end
 end
 
 -- 청사진 아이템은 스크립트 인벤토리에 만들고 바로 없앤다 → 플레이어에게 남지 않는다 (FR#8).
@@ -130,26 +129,22 @@ local function signal_entity(sg)
   return { name = name, position = sg.position, direction = sg.direction }
 end
 
-local function piece_key(name, p, dir)
-  return string.format("%s@%g,%g@%d", name, p.x, p.y, dir)
-end
-
 local function pieces_present(surface, force, areas)
   local names = {
     input.RAIL, input.ELEVATED_RAIL, input.RAMP, input.SUPPORT, input.CURVED_A, input.CURVED_B,
     input.HALF_DIAGONAL, input.CHAIN_SIGNAL, input.SIGNAL,
   }
-  local set = {}
+  local list = {}
   for _, b in ipairs(areas) do
     local area = { left_top = { x = b.x, y = b.y }, right_bottom = { x = b.x + b.w, y = b.y + b.h } }
     for _, e in pairs(surface.find_entities_filtered({ area = area, force = force, name = names })) do
-      set[piece_key(e.name, e.position, e.direction)] = true
+      list[#list + 1] = { name = e.name, position = e.position, direction = e.direction }
     end
     for _, e in pairs(surface.find_entities_filtered({ area = area, force = force, ghost_name = names })) do
-      set[piece_key(e.ghost_name, e.position, e.direction)] = true
+      list[#list + 1] = { name = e.ghost_name, position = e.position, direction = e.direction }
     end
   end
-  return set
+  return pieces.set(list)
 end
 
 local function band_blocked(surface, bands)
@@ -187,10 +182,7 @@ function M.rails(player, surface, cfg, list)
     curved_a = input.CURVED_A, curved_b = input.CURVED_B, half_diagonal = input.HALF_DIAGONAL,
   })
   for _, sg in ipairs(plan.signals) do items[#items + 1] = signal_entity(sg) end
-  local present, todo = pieces_present(surface, player.force, areas), {}
-  for _, it in ipairs(items) do
-    if not present[piece_key(it.name, it.position, export.direction(it.direction, DIR))] then todo[#todo + 1] = it end
-  end
+  local todo = pieces.missing(items, pieces_present(surface, player.force, areas), game_direction)
   if #todo > 0 then M.queue("rails", player, surface, todo) end
   return #todo, plan.skipped
 end
