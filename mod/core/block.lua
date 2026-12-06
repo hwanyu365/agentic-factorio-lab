@@ -6,7 +6,7 @@ local station = require("core.station")
 
 local M = {}
 
-M.SUPPORTED_PLANETS = { nauvis = true, vulcanus = true, fulgora = true }
+M.SUPPORTED_PLANETS = { nauvis = true, vulcanus = true, fulgora = true, gleba = true }
 
 local function frame(input)
   local c = grid.CONST
@@ -257,6 +257,7 @@ local function production_shape(input, f)
   for _, list in ipairs({ recipe.ingredients, recipe.results }) do
     for _, i in ipairs(list) do
       if i.type == "fluid" then return nil, { code = "does_not_fit", reason = "fluid" } end
+      if i.spoils then return nil, { code = "does_not_fit", reason = "spoils" } end
     end
   end
   if #recipe.ingredients > 2 then

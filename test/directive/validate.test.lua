@@ -8,6 +8,7 @@ local function ctx()
       vulcanus = { planet = "vulcanus", has_grid = true, blocks = {} },
       fulgora = { planet = "fulgora", has_grid = true, blocks = {} },
       gleba = { planet = "gleba", has_grid = true, blocks = {} },
+      frozen = { planet = "aquilo", has_grid = true, blocks = {} },
       platform = { has_grid = true, blocks = {} },
       bare = { planet = "nauvis", has_grid = false, blocks = {} },
     },
@@ -154,10 +155,12 @@ end
 
 TestDirectiveValidate["test TC#39 지원 행성이 아닌 표면의 place_block 은 전체 거부"] = function()
   local d = directive()
-  d.actions[2].surface = "gleba"
+  d.actions[2].surface = "frozen"
   assert_rejected(d, "actions[2]", "unsupported-planet")
   d.actions[2].surface = "platform"
   assert_rejected(d, "actions[2]", "unsupported-planet")
+  d.actions[2].surface = "gleba"
+  lu.assertNotNil(validate.check(d, ctx()))
 end
 
 TestDirectiveValidate["test TC#39 지원 행성 세 곳의 place_block 은 통과"] = function()

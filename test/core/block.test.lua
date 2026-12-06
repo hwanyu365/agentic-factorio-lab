@@ -245,7 +245,7 @@ TestBlock["test TC#51 모든 전력 소비 건물이 전주 공급 범위 안에
 end
 
 TestBlock["test TC#52 지원 행성이 아닌 표면에서는 unsupported_planet 으로 생성하지 않는다"] = function()
-  for _, planet in ipairs({ "gleba", "aquilo" }) do
+  for _, planet in ipairs({ "aquilo" }) do
     local plan, err = block.generate(F.production({ planet = planet }))
     lu.assertNil(plan)
     lu.assertEquals(err, { code = "unsupported_planet", planet = planet })
@@ -255,6 +255,31 @@ TestBlock["test TC#52 지원 행성이 아닌 표면에서는 unsupported_planet
   local plan, err = block.generate(no_planet)
   lu.assertNil(plan)
   lu.assertEquals(err, { code = "unsupported_planet" })
+end
+
+TestBlock["test TC#143 재료나 결과 중 하나라도 상하는 레시피는 행성과 무관하게 spoils 로 생성하지 않는다"] = function()
+  local spoiling_ingredient = F.gear()
+  spoiling_ingredient.ingredients[1].spoils = true
+  local spoiling_result = F.gear()
+  spoiling_result.results[1].spoils = true
+  for _, planet in ipairs({ "nauvis", "gleba" }) do
+    for _, recipe in ipairs({ spoiling_ingredient, spoiling_result }) do
+      local plan, err = block.generate(F.production({ planet = planet, recipe = recipe }))
+      lu.assertNil(plan)
+      lu.assertEquals(err, { code = "does_not_fit", reason = "spoils" })
+    end
+  end
+end
+
+TestBlock["test TC#144 글레바 표면에서 상하지 않는 레시피의 생산 블록과 채굴 블록이 생성된다"] = function()
+  local plan, err = block.generate(F.production({ planet = "gleba" }))
+  lu.assertNil(err)
+  local same = assert(block.generate(F.production()))
+  lu.assertEquals(plan.capacity, same.capacity)
+  lu.assertEquals(#plan.blocks[1].entities, #same.blocks[1].entities)
+  plan, err = block.generate(F.mining({ planet = "gleba" }))
+  lu.assertNil(err)
+  lu.assertTrue(plan.capacity > 0)
 end
 
 TestBlock["test TC#7 해금되지 않은 레시피의 블록은 해금 기술과 함께 locked 로 실패한다"] = function()

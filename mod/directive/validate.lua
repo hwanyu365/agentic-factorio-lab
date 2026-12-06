@@ -1,10 +1,10 @@
+local block = require("core.block")
+
 local M = {}
 
 M.SCHEMA = "afl.directive/1"
 M.MAX_BYTES = 65536
 M.MAX_ACTIONS = 500
-
-local SUPPORTED_PLANETS = { nauvis = true, vulcanus = true, fulgora = true }
 
 local TOP_KEYS = { "schema", "id", "actions" }
 
@@ -203,7 +203,7 @@ local function check_target(action, path, ctx)
     return fail(path, "no-block")
   end
   if target == "empty_block" then
-    if not SUPPORTED_PLANETS[surface.planet] then return fail(path, "unsupported-planet") end
+    if not block.SUPPORTED_PLANETS[surface.planet or ""] then return fail(path, "unsupported-planet") end
     if block_entry(surface, action.bx, action.by) then return fail(path, "block-exists") end
     -- 같은 지시서의 앞 동작이 채울 블록도 이미 찬 블록으로 본다.
     local claimed = ctx.claimed[action.surface] or {}
