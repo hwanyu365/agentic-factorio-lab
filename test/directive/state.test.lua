@@ -72,3 +72,11 @@ TestDirectiveState["test TC#32 표면은 index 순으로 나온다"] = function(
   lu.assertEquals(out.surfaces[1].index, 1)
   lu.assertEquals(out.surfaces[2].index, 2)
 end
+
+TestDirectiveState["test TC#108 실행 직전 거부된 마지막 지시서는 거부 사유와 함께 나간다"] = function()
+  local i = input()
+  i.last_directive = { id = "d-2", rejected = { path = "actions[1]", reason = "no-block" }, results = {} }
+  lu.assertEquals(state.serialize(i).last_directive, {
+    id = "d-2", rejected = { path = "actions[1]", reason = "no-block" }, results = {},
+  })
+end

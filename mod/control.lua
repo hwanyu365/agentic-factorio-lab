@@ -15,8 +15,14 @@ local input = require("adapter.input")
 local place = require("adapter.place")
 local render = require("adapter.render")
 local gui = require("adapter.gui")
+local validate = require("directive.validate")
+local execute = require("directive.execute")
+local state = require("directive.state")
+local udp = require("directive.udp")
+local bind = require("directive.bind")
 
 local TOOL = "afl-block-selector"
+local STATE_FILE = "agentic-factorio-lab/state.json"
 local WINDOW = "afl-toggle-window"
 
 local function init()
@@ -58,8 +64,8 @@ end
 
 local function fmt(v) return string.format("%.1f", v) end
 
-local function base_input(player, request)
-  local surface = player.surface
+local function base_input(player, request, surface)
+  surface = surface or player.surface
   local cfg = storage.grids[surface.index]
   if not cfg then return nil, "no-grid" end
   if not request.target or request.target <= 0 then return nil, { code = "bad_target" } end
@@ -191,23 +197,189 @@ local function apply_marks(player, surface, entry, marks)
   return marked, ghosts, failed
 end
 
-local function approve_upgrade(player, element)
-  local surface = game.get_surface(element.tags.surface)
-  if not surface then return notify(player, "upgrade_msg", { code = "no_upgrade" }) end
+local function upgrade_block(player, surface, bx, by)
   local cfg = storage.grids[surface.index]
-  local bx, by = element.tags.bx, element.tags.by
   local entry = cfg and blocks.get(storage.blocks[surface.index] or {}, bx, by)
   local candidates = entry and entry.force == player.force.name and input.upgrade_view(player.force)(entry) or {}
   local refused = unlock.refusal(candidates, place.busy(surface.index)({ bx = bx, by = by }))
-  if refused then
-    notify(player, "upgrade_msg", refused)
-    return show_upgrades(player)
-  end
+  if refused then return nil, refused end
   local marks = unlock.approve(entry, candidates, is_built_on(surface, entry.force))
   local marked, ghosts, failed = apply_marks(player, surface, entry, marks)
   render.cell(surface.index, cfg, bx, by)
-  notify(player, "upgrade_msg", { code = "upgrade_ordered", marked = marked, ghosts = ghosts, failed = failed })
+  return { code = "upgrade_ordered", marked = marked, ghosts = ghosts, failed = failed }
+end
+
+local function approve_upgrade(player, element)
+  local surface = game.get_surface(element.tags.surface)
+  if not surface then return notify(player, "upgrade_msg", { code = "no_upgrade" }) end
+  local done, refused = upgrade_block(player, surface, element.tags.bx, element.tags.by)
+  notify(player, "upgrade_msg", done or refused)
   show_upgrades(player)
+end
+
+local function player_data(player)
+  storage.players[player.index] = storage.players[player.index] or {}
+  return storage.players[player.index]
+end
+
+local function surface_list()
+  local out = {}
+  for _, s in pairs(game.surfaces) do
+    out[#out + 1] = {
+      index = s.index, name = s.name, planet = input.planet(s),
+      grid = storage.grids[s.index], blocks = storage.blocks[s.index],
+    }
+  end
+  table.sort(out, function(a, b) return a.index < b.index end)
+  return out
+end
+
+local function directive_context(player)
+  return bind.context(surface_list(), player.force.name)
+end
+
+local function parse_json(raw)
+  local ok, t = pcall(helpers.json_to_table, raw)
+  if ok then return t end
+  return nil
+end
+
+local function udp_on(player)
+  return settings.get_player_settings(player)["afl-udp-receive"].value == true
+end
+
+local function show_directive(player)
+  local p = player_data(player)
+  gui.set_exported(player, p.exported, STATE_FILE)
+  gui.fill_preview(player, p.directive and p.directive.preview, p.directive and p.directive.seq)
+  if p.directive_result then gui.fill_results(player, p.directive_result, p.result_actions or {}, bind.reason_text) end
+  gui.fill_todos(player, p.todos or {})
+  gui.set_udp(player, udp_on(player) and (p.udp and p.udp.status or "on") or nil)
+end
+
+local function export_state(player)
+  local force = player.force
+  local list = bind.export_surfaces(surface_list(), force.name)
+  for _, s in ipairs(list) do
+    local stats = force.get_item_production_statistics(s.index)
+    s.production = bind.production(stats.input_counts, stats.output_counts, function(name, category)
+      return stats.get_flow_count({
+        name = name, category = category, precision_index = defines.flow_precision_index.ten_minutes,
+      })
+    end)
+  end
+  local p = player_data(player)
+  local data = state.serialize({
+    tick = game.tick, surfaces = list, unlocked = bind.unlocked(force.recipes, force.technologies),
+    last_directive = p.directive_result,
+  })
+  helpers.write_file(STATE_FILE, helpers.table_to_json(data), false, player.index)
+  p.exported = game.tick
+  gui.set_exported(player, p.exported, STATE_FILE)
+end
+
+local function inspect_directive(player, raw, source)
+  local result = validate.inspect(raw, parse_json, directive_context(player))
+  if not result.ok then
+    local e = result.error
+    local msg = { "", e.path ~= "" and (e.path .. " ") or "", { "afl-reason." .. e.reason } }
+    gui.message(player, "directive_msg", msg)
+    return false, msg
+  end
+  local seq = bind.pend(player_data(player), result.directive, result.preview, source)
+  gui.message(player, "directive_msg", notice.localise({ code = "directive_ready", count = #result.preview }))
+  gui.fill_preview(player, result.preview, seq)
+  return true
+end
+
+local function as_notice(err)
+  if type(err) == "table" then return err end
+  return { code = tostring(err) }
+end
+
+local function directive_handlers(player)
+  local p = player_data(player)
+  local function target(a)
+    local surface = game.get_surface(a.surface)
+    return surface, storage.grids[surface.index]
+  end
+  return {
+    place_block = function(a)
+      local surface, cfg = target(a)
+      local request = { kind = a.kind, recipe = a.recipe, resource = a.resource, target = a.per_minute }
+      local base, err = base_input(player, request, surface)
+      if not base then return false, as_notice(err) end
+      local cells
+      cells, err = place.blocks(player, surface, cfg, base, request, { { bx = a.bx, by = a.by } }, {})
+      if not cells then
+        for _, box in ipairs(type(err) == "table" and err.boxes or {}) do render.marker(surface.index, box) end
+        return false, as_notice(err)
+      end
+      for _, c in ipairs(cells) do render.cell(surface.index, cfg, c.bx, c.by) end
+      return true
+    end,
+    place_rails = function(a)
+      local surface, cfg = target(a)
+      local count, skipped = place.rails(player, surface, cfg, a.blocks)
+      if not count then return false, as_notice(skipped) end
+      return true
+    end,
+    mark_upgrade = function(a)
+      local surface = target(a)
+      local done, refused = upgrade_block(player, surface, a.bx, a.by)
+      if not done then return false, refused end
+      return true
+    end,
+    map_pin = function(a)
+      local surface = target(a)
+      if not player.force.add_chart_tag(surface, { position = a.position, text = a.text }) then
+        return false, { code = "pin_invalid" }
+      end
+      return true
+    end,
+    todo = function(a)
+      p.todos = bind.add_todo(p.todos or {}, a.text, game.tick)
+      gui.fill_todos(player, p.todos)
+      return true
+    end,
+    alert = function(a)
+      player.print(a.text)
+      gui.message(player, "directive_msg", a.text)
+      return true
+    end,
+    mark_deconstruct = function(a)
+      local surface, cfg = target(a)
+      local area = input.interior_area(cfg, a.bx, a.by)
+      local found = surface.find_entities_filtered({ area = area, force = player.force })
+      local destroy, order = bind.deconstruct_targets(found, area, player.force)
+      for _, e in ipairs(destroy) do e.destroy() end
+      for _, e in ipairs(order) do e.order_deconstruction(player.force) end
+      return true
+    end,
+  }
+end
+
+local function run_directive(player, element)
+  local p = player_data(player)
+  local approved = gui.approved(player)
+  local pending = bind.take(p, element.tags.afl_seq)
+  if not pending then
+    gui.fill_preview(player, p.directive and p.directive.preview, p.directive and p.directive.seq)
+    return gui.message(player, "directive_msg", notice.localise({ code = "directive_replaced" }))
+  end
+  local d = pending.directive
+  local record = execute.run(d, approved, directive_handlers(player), directive_context(player))
+  local actions = {}
+  for i, a in ipairs(type(d.actions) == "table" and d.actions or {}) do actions[i] = a.type end
+  p.directive_result, p.result_actions = record, actions
+  gui.fill_preview(player, nil)
+  gui.fill_results(player, record, actions, bind.reason_text)
+end
+
+local function clear_todos(player)
+  local p = player_data(player)
+  p.todos = bind.clear_todos(p.todos)
+  gui.fill_todos(player, p.todos)
 end
 
 local function block_ghosts(surface, force, filter)
@@ -372,6 +544,10 @@ local CLICKS = {
   ["afl-pick-clear"] = function(player) give_tool(player, "plan_msg", "clear") end,
   ["afl-materials-refresh"] = show_materials,
   ["afl-guide-toggle"] = toggle_guide,
+  ["afl-export"] = export_state,
+  ["afl-inspect"] = function(player) inspect_directive(player, gui.directive_raw(player), "paste") end,
+  ["afl-run"] = run_directive,
+  ["afl-todo-clear"] = clear_todos,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)
@@ -379,7 +555,7 @@ script.on_event(defines.events.on_gui_click, function(e)
   local player = game.get_player(e.player_index)
   if e.element.tags.afl_upgrade then return approve_upgrade(player, e.element) end
   local handler = CLICKS[e.element.name]
-  if handler then handler(player) end
+  if handler then handler(player, e.element) end
 end)
 
 script.on_event(defines.events.on_gui_selected_tab_changed, function(e)
@@ -417,6 +593,7 @@ local function toggle(e)
   gui.toggle(player)
   local p = storage.players[player.index]
   if p and p.guide then guide_status(player, p.guide) end
+  show_directive(player)
 end
 
 script.on_event(WINDOW, toggle)
@@ -547,4 +724,32 @@ script.on_event(defines.events.on_train_created, function(e)
   local data = station.schedule_data()
   for _, r in ipairs(data.records) do schedule.add_record(r) end
   for _, i in ipairs(data.interrupts) do schedule.add_interrupt(i) end
+end)
+
+script.on_nth_tick(60, function()
+  for _, player in pairs(game.players) do
+    if player.connected and udp_on(player) then
+      local p = player_data(player)
+      p.udp = p.udp or udp.new()
+      local before = p.udp.status
+      udp.poll(p.udp, function() helpers.recv_udp(player.index) end)
+      if p.udp.status ~= before then gui.set_udp(player, p.udp.status) end
+    end
+  end
+end)
+
+script.on_event(defines.events.on_udp_packet_received, function(e)
+  local player = bind.udp_receiver(e.player_index, game.get_player, udp_on)
+  if not player then return end
+  local ok, reason = inspect_directive(player, e.payload, "udp")
+  if ok then return player.print(notice.localise({ code = "directive_received" })) end
+  player.print({ "", notice.localise({ code = "directive_received_rejected" }), " ", reason })
+end)
+
+script.on_event(defines.events.on_runtime_mod_setting_changed, function(e)
+  if e.setting ~= "afl-udp-receive" or not e.player_index then return end
+  local player = game.get_player(e.player_index)
+  if not player then return end
+  player_data(player).udp = nil
+  show_directive(player)
 end)

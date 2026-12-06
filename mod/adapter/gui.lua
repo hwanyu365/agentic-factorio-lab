@@ -132,6 +132,107 @@ local function upgrade_tab(pane, r)
   r.upgrade_tab = #pane.tabs
 end
 
+local function directive_tab(pane, r)
+  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-directive" } })
+  local scroll = pane.add({ type = "scroll-pane", vertical_scroll_policy = "auto" })
+  scroll.style.maximal_height = 500
+  pane.add_tab(tab, scroll)
+  local row = scroll.add({ type = "flow", direction = "horizontal" })
+  row.add({ type = "button", name = "afl-export", caption = { "afl-gui.export" } })
+  r.exported = row.add({ type = "label" })
+  r.directive_text = scroll.add({ type = "text-box", name = "afl-directive-text" })
+  r.directive_text.style.width = 420
+  r.directive_text.style.height = 100
+  row = scroll.add({ type = "flow", direction = "horizontal" })
+  row.add({ type = "button", name = "afl-inspect", caption = { "afl-gui.inspect" } })
+  r.run = row.add({ type = "button", name = "afl-run", caption = { "afl-gui.run" }, enabled = false })
+  r.udp_status = row.add({ type = "label" })
+  r.directive_msg = scroll.add({ type = "label" })
+  r.directive_msg.style.single_line = false
+  r.preview = scroll.add({ type = "table", column_count = 2 })
+  r.results = scroll.add({ type = "table", column_count = 2 })
+  row = scroll.add({ type = "flow", direction = "horizontal" })
+  row.add({ type = "label", caption = { "afl-gui.todos" } })
+  row.add({ type = "button", name = "afl-todo-clear", caption = { "afl-gui.todo-clear" } })
+  r.todos = scroll.add({ type = "table", column_count = 1 })
+end
+
+local function action_caption(index, item)
+  local out = { "", index .. ". " .. item.type }
+  if item.surface then out[#out + 1] = " " .. item.surface end
+  if item.bx then out[#out + 1] = " (" .. item.bx .. ", " .. item.by .. ")" end
+  return out
+end
+
+function M.fill_preview(player, preview, seq)
+  local r = refs(player.index)
+  if not alive(r.preview) then return end
+  r.preview.clear()
+  r.run.enabled = preview ~= nil
+  r.run.tags = { afl_seq = seq }
+  for _, item in ipairs(preview or {}) do
+    r.preview.add({ type = "label", caption = action_caption(item.index, item) })
+    if item.approval == "item" then
+      r.preview.add({
+        type = "checkbox", state = false, caption = { "afl-gui.approve" }, tags = { afl_approve = item.index },
+      })
+    else
+      r.preview.add({ type = "empty-widget" })
+    end
+  end
+end
+
+function M.approved(player)
+  local r = refs(player.index)
+  local out = {}
+  if not alive(r.preview) then return out end
+  for _, c in pairs(r.preview.children) do
+    if c.type == "checkbox" and c.state and c.tags.afl_approve then out[c.tags.afl_approve] = true end
+  end
+  return out
+end
+
+function M.fill_results(player, record, actions, reason_text)
+  local r = refs(player.index)
+  if not alive(r.results) then return end
+  r.results.clear()
+  if record.rejected then
+    local e = record.rejected
+    local reason = { "afl-reason." .. e.reason }
+    r.directive_msg.caption = { "", { "afl-gui.result-rejected" }, " ", e.path or "", " ", reason }
+    return
+  end
+  for _, res in ipairs(record.results) do
+    local head = res.index .. ". " .. tostring(actions[res.index])
+    r.results.add({ type = "label", caption = { "", head, " ", { "afl-gui.status-" .. res.status } } })
+    r.results.add({ type = "label", caption = reason_text(res) })
+  end
+end
+
+function M.fill_todos(player, todos)
+  local r = refs(player.index)
+  if not alive(r.todos) then return end
+  r.todos.clear()
+  for _, t in ipairs(todos) do r.todos.add({ type = "label", caption = t.text }) end
+end
+
+function M.set_exported(player, tick, path)
+  local r = refs(player.index)
+  if not alive(r.exported) then return end
+  r.exported.caption = tick and { "afl-gui.exported", tick, path } or ""
+end
+
+function M.set_udp(player, status)
+  local r = refs(player.index)
+  if not alive(r.udp_status) then return end
+  r.udp_status.caption = status and { "afl-gui.udp-" .. status } or ""
+end
+
+function M.directive_raw(player)
+  local r = refs(player.index)
+  return alive(r.directive_text) and r.directive_text.text or ""
+end
+
 local function fmt(v) return v and string.format("%.1f", v) or "-" end
 
 local function row_caption(row)
@@ -192,6 +293,7 @@ function M.toggle(player)
   plan_tab(pane, r)
   materials_tab(pane, r)
   upgrade_tab(pane, r)
+  directive_tab(pane, r)
   r.pane = pane
   pane.selected_tab_index = 1
   restore(r, p.last_input)
