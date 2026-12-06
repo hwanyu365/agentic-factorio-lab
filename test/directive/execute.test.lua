@@ -134,3 +134,22 @@ TestDirectiveExecute["test TC#57 승인 표가 없으면 승인 없음으로 보
   lu.assertEquals(calls, { 1, 2, 3 })
   lu.assertEquals(record.results[4], { index = 4, status = "skipped", reason = "not-approved" })
 end
+
+TestDirectiveExecute["test TC#99 ctx 나 handlers 가 테이블이 아니면 아무 동작도 실행하지 않고 wrong-type 으로 거부한다"] = function()
+  local handlers, calls = spy_handlers()
+  for _, args in ipairs({ { handlers, nil }, { nil, ctx() }, { "x", ctx() }, { handlers, 1 } }) do
+    local record = execute.run(directive(), { [4] = true }, args[1], args[2])
+    lu.assertEquals(record, { id = "d-1", rejected = { path = "", reason = "wrong-type" }, results = {} })
+  end
+  lu.assertEquals(calls, {})
+end
+
+TestDirectiveExecute["test TC#101 핸들러가 안내 표와 함께 실패하면 사유는 안내 code 이고 안내 표가 함께 남는다"] = function()
+  local n = { code = "overlap", count = 3, boxes = { {} } }
+  local handlers = spy_handlers({ [1] = function() return false, n end })
+  local record = execute.run(directive(), {}, handlers, ctx())
+  lu.assertEquals(record.results[1], {
+    index = 1, status = "failed", reason = "overlap", notice = { code = "overlap", count = 3 },
+  })
+  lu.assertEquals(record.results[2], { index = 2, status = "ok" })
+end

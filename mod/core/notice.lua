@@ -43,6 +43,11 @@ local PARAMS = {
   upgrade_available = { "count" },
   upgrade_ordered = { "marked", "ghosts", "failed" },
   no_upgrade = {},
+  directive_ready = { "count" },
+  directive_replaced = {},
+  directive_received = {},
+  directive_received_rejected = {},
+  pin_invalid = {},
 }
 
 M.KEYS = {}

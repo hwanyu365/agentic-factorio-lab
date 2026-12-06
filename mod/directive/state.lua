@@ -40,7 +40,7 @@ function M.serialize(input)
     tick = input.tick,
     surfaces = surfaces,
     unlocked = { recipes = input.unlocked.recipes, technologies = input.unlocked.technologies },
-    last_directive = last and { id = last.id, results = last.results } or { results = {} },
+    last_directive = last and { id = last.id, rejected = last.rejected, results = last.results } or { results = {} },
   }
 end
 
