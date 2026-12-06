@@ -6,6 +6,7 @@ local overlap = require("core.overlap")
 local pieces = require("core.pieces")
 local jobs = require("core.jobs")
 local placement = require("core.placement")
+local cursor = require("core.cursor")
 local input = require("adapter.input")
 
 local M = {}
@@ -362,7 +363,25 @@ function M.cursor_payload(plan, kind)
   return { lists = lists, pages = pages }
 end
 
-function M.cursor_setter(player, payload)
+function M.fill_book(player, payload, rest)
+  local book = player.cursor_stack.get_inventory(defines.inventory.item_main)
+  for _, op in ipairs(cursor.fill(payload.pages, rest)) do
+    if op.copy then
+      book.insert(book[op.copy])
+    else
+      book.insert({ name = "blueprint" })
+      book[op.index].set_blueprint_entities(payload.lists[op.list])
+    end
+  end
+  if not cursor.book_done(payload.pages, rest) then return rest end
+end
+
+function M.holds_book(player, item)
+  local stack = player.cursor_stack
+  return item ~= nil and stack ~= nil and stack.valid_for_read and stack.item_number == item
+end
+
+function M.cursor_setter(player, payload, out)
   local stack = player.cursor_stack
   return function()
     if not payload.pages then
@@ -371,17 +390,7 @@ function M.cursor_setter(player, payload)
       return
     end
     stack.set_stack({ name = "blueprint-book" })
-    local book = stack.get_inventory(defines.inventory.item_main)
-    local filled = {}
-    for i, l in ipairs(payload.pages) do
-      if filled[l] then
-        book.insert(book[filled[l]])
-      else
-        book.insert({ name = "blueprint" })
-        book[i].set_blueprint_entities(payload.lists[l])
-        filled[l] = i
-      end
-    end
+    out.rest = M.fill_book(player, payload, cursor.book_start(stack.item_number))
   end
 end
 
