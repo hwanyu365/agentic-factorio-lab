@@ -264,19 +264,13 @@ local function planned_boxes(entities, o)
 end
 
 local function check_targets(surface, force, cfg, targets)
-  local all, areas = {}, {}
+  local list = {}
   for k, t in ipairs(targets) do
     local area, o = input.block_area(cfg, t.bx, t.by)
-    areas[k], t.origin, t.planned = area, o, planned_boxes(t.entities, o)
-    for _, b in ipairs(t.planned) do all[#all + 1] = b end
+    t.origin = o
+    list[k] = { planned = planned_boxes(t.entities, o), found = found_boxes(surface, force, area) }
   end
-  local results = {}
-  for k, t in ipairs(targets) do
-    local found = found_boxes(surface, force, areas[k])
-    results[k] = #found == 0 and { blocking = {}, skip = {} } or overlap.check(t.planned, found, input.TRACK, all)
-    t.planned = nil
-  end
-  return results
+  return overlap.check_all(list, input.TRACK)
 end
 
 local function resolve_targets(surface, cfg, base, list, plan)

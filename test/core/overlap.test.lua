@@ -40,7 +40,7 @@ local function brute(planned, found)
   local result = { blocking = {}, skip = {} }
   local function own(f)
     for _, q in ipairs(planned) do
-      if f.type == "entity-ghost" and f.ghost_name == q.name and f.direction == q.direction
+      if f.type == "entity-ghost" and not f.foreign and f.ghost_name == q.name and f.direction == q.direction
         and f.x + f.w / 2 == q.x + q.w / 2 and f.y + f.h / 2 == q.y + q.h / 2 then return true end
     end
     return false
@@ -49,7 +49,8 @@ local function brute(planned, found)
     for _, f in ipairs(found) do
       local hit = p.x < f.x + f.w and p.x + p.w > f.x and p.y < f.y + f.h and p.y + p.h > f.y
       if not moving[f.type] and hit then
-        local same = f.type == "entity-ghost" and f.ghost_name == p.name and f.direction == p.direction
+        local same = f.type == "entity-ghost" and not f.foreign and f.ghost_name == p.name
+          and f.direction == p.direction
           and f.x + f.w / 2 == p.x + p.w / 2 and f.y + f.h / 2 == p.y + p.h / 2
         if same then
           result.skip[i] = true
@@ -223,10 +224,13 @@ TestOverlap["test TC#131 같은 선택의 계획과 같은 유령은 다른 계�
   lu.assertEquals(#result.blocking, 0)
 
   local other = { name = "transport-belt", x = 36, y = 13, w = 1, h = 1, direction = "east" }
-  local planned = { belt, other }
-  local result2 = overlap.check(planned, { ghost, stray }, nil, { curve, belt, other })
-  lu.assertEquals(result2.skip, {})
-  lu.assertEquals(#result2.blocking, 0)
+  local results = overlap.check_all({
+    { planned = { curve }, found = {} },
+    { planned = { belt, other }, found = { ghost, stray } },
+  })
+  lu.assertEquals(results[1], { blocking = {}, skip = {} })
+  lu.assertEquals(results[2].skip, {})
+  lu.assertEquals(#results[2].blocking, 0)
 
   local result3 = overlap.check({ belt }, { ghost, stray })
   lu.assertEquals(#result3.blocking, 1)
@@ -237,4 +241,15 @@ TestOverlap["test TC#131 같은 선택의 계획과 같은 유령은 다른 계�
   local names = {}
   for _, f in ipairs(overlap.blockers({ result4 })) do names[#names + 1] = f.ghost_name end
   lu.assertEquals(names, { "inserter" })
+end
+
+TestOverlap["test TC#131 다른 세력의 유령은 같은 계획과 이름·위치·방향이 같아도 건너뛰지 않고 겹침이다"] = function()
+  local curve = { name = "curved-rail-a", x = 34.5, y = 10, w = 2, h = 2, direction = "north" }
+  local belt = { name = "transport-belt", x = 35, y = 13, w = 1, h = 1, direction = "east" }
+  local ghost = { type = "entity-ghost", ghost_name = "curved-rail-a", x = 34, y = 8, w = 3, h = 6 }
+  ghost.direction, ghost.cx, ghost.cy = "north", 35.5, 11
+  ghost.foreign, ghost.force, ghost.collides, ghost.deconstructable = true, "enemy", true, false
+  local result = overlap.check({ curve, belt }, { ghost })
+  lu.assertEquals(result.skip, {})
+  lu.assertEquals(#result.blocking, 2)
 end
