@@ -273,17 +273,35 @@ local function production_shape(input, f)
   return s
 end
 
--- 설치본 2.1.25 측정(터보 벨트, 한 종류 품목): 회전 속도마다 손 크기별 초당 처리량 (D#57).
+-- 설치본 2.1.25 측정(한 종류 품목): 회전 속도마다 손 크기별 초당 처리량. 집기는 터보 벨트, 놓기는 벨트 속도마다 쟀다 (D#57, D#58).
 local HAND = {
   [0.014] = {
     pick = { 0.93, 1.87, 2.2, 3.2 },
-    drop = { 0.87, 1.73, 2.5, 3.2 },
+    drop = {
+      { 0.03125, { 0.87, 1.73, 2.3, 2.8 } },
+      { 0.0625, { 0.87, 1.67, 2.4, 3.07 } },
+      { 0.09375, { 0.87, 1.67, 2.5, 3.2 } },
+      { 0.125, { 0.87, 1.73, 2.5, 3.2 } },
+    },
   },
   [0.04] = {
     pick = { 2.73, 5.47, 6.7, 10, 10, 12, 14, 13.33, 15, 16.67, 15.77, 17.2, 18.63, 17.27, 18.5, 19.73 },
-    drop = { 2.5, 4.8, 6.9, 8.67, 10, 11.2, 12.37, 13.37, 14.1, 15, 15.77, 16.37, 16.9, 17.5, 18, 18.37 },
+    drop = {
+      { 0.03125, { 2.5, 4.8, 5.6, 6, 6.23, 6.43, 6.57, 6.67, 6.73, 6.8, 6.87, 6.87, 6.97, 7, 7.03, 7.07 } },
+      { 0.0625, { 2.5, 4.8, 6.4, 7.53, 8.37, 9, 9.57, 10.03, 10.47, 10.77, 11, 11.27, 11.4, 11.7, 11.83, 12.03 } },
+      { 0.09375, { 2.5, 4.8, 6.9, 8.33, 9.4, 10.6, 11.33, 12, 12.83, 13.37, 13.77, 14.4, 14.7, 15.03, 15.53, 15.6 } },
+      { 0.125, { 2.5, 4.8, 6.9, 8.67, 10, 11.2, 12.37, 13.37, 14.1, 15, 15.77, 16.37, 16.9, 17.5, 18, 18.37 } },
+    },
   },
 }
+
+local function by_belt(rows, speed)
+  local list = rows[1][2]
+  for _, row in ipairs(rows) do
+    if row[1] <= speed then list = row[2] end
+  end
+  return list
+end
 
 local function by_hand(list, hand) return list[math.min(hand, #list)] end
 
@@ -292,7 +310,8 @@ local function inserter_limit(input, recipe, per_output)
   if not (t and input.inserter_hand) then return nil end
   local lane = input.belt.speed * 240
   local pick = math.min(by_hand(t.pick, input.inserter_hand), #recipe.ingredients == 1 and 2 * lane or lane)
-  local drop = input.inserter_belt_stack and math.huge or math.min(by_hand(t.drop, input.inserter_hand), lane)
+  local drop_table = by_belt(t.drop, input.belt.speed)
+  local drop = input.inserter_belt_stack and math.huge or math.min(by_hand(drop_table, input.inserter_hand), lane)
   local need = 0
   for _, ing in ipairs(recipe.ingredients) do need = need + ing.amount end
   return math.min(drop, pick * per_output / need) * 60
