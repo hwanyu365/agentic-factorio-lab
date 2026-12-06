@@ -29,3 +29,13 @@ TestPieces["test TC#133 놓을 조각 중 같은 키의 놓인 유령이 없는 
   lu.assertEquals(missing, { items[2] })
   lu.assertEquals(pieces.missing(items, pieces.set({})), items)
 end
+
+TestPieces["test TC#133 놓을 조각의 방향은 넘긴 변환을 거친 뒤 대조한다"] = function()
+  local items = {
+    { name = "straight-rail", position = { x = 1, y = 1 }, direction = "east" },
+    { name = "straight-rail", position = { x = 3, y = 1 }, direction = "north" },
+  }
+  local set = pieces.set({ { name = "straight-rail", position = { x = 1, y = 1 }, direction = 4 } })
+  local missing = pieces.missing(items, set, function(d) return ({ north = 0, east = 4 })[d] end)
+  lu.assertEquals(missing, { items[2] })
+end
