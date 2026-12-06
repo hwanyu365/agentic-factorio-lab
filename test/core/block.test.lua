@@ -549,12 +549,33 @@ TestBlock["test TC#140 손 크기가 크면 측정 표의 값을, 표보다 크�
 end
 
 TestBlock["test TC#140 느린 벨트에서는 벨트 줄 처리량이 넣기·빼기를 막는다"] = function()
-  local yellow = { name = "transport-belt", speed = 0.03125 }
-  local plan = assert(block.generate(fast_turbo({ belt = yellow, inserter_hand = 12, recipe = cable() })))
+  local slow = { name = "slow-belt", speed = 0.02 }
+  local plan = assert(block.generate(fast_turbo({ belt = slow, inserter_hand = 12, recipe = cable() })))
   local machines = plan.limits.machine / plan.per_machine
-  lu.assertAlmostEquals(plan.limits.inserter, machines * 7.5 * 60, 1e-6)
-  plan = assert(block.generate(fast_turbo({ belt = yellow, inserter_hand = 12 })))
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 4.8 * 60, 1e-6)
+  local yellow = { name = "transport-belt", speed = 0.03125 }
+  plan = assert(block.generate(fast_turbo({ belt = yellow, inserter_hand = 12, inserter_belt_stack = true })))
+  machines = plan.limits.machine / plan.per_machine
   lu.assertAlmostEquals(plan.limits.inserter, machines * 15 / 2 * 60, 1e-6)
+end
+
+TestBlock["test TC#142 놓기 처리량은 결과 벨트 속도의 놓기 표를 쓴다"] = function()
+  local cases = {
+    { 0.03125, 6.8 }, { 0.0625, 10.77 }, { 0.125, 15 }, { 0.1, 13.37 },
+  }
+  for _, c in ipairs(cases) do
+    local belt = { name = "belt-" .. c[1], speed = c[1] }
+    local plan = assert(block.generate(fast_turbo({ belt = belt, inserter_hand = 10, recipe = cable(), pitch = 60 })))
+    local machines = plan.limits.machine / plan.per_machine
+    local lane = c[1] * 240
+    lu.assertAlmostEquals(plan.limits.inserter, machines * math.min(c[2], lane) * 60, 1e-6, "belt " .. c[1])
+  end
+  local slow = { name = "slow-belt", speed = 0.02 }
+  local plan = assert(block.generate(fast_turbo({
+    belt = slow, inserter = "inserter", inserter_rotation = 0.014, inserter_hand = 4, recipe = cable(), pitch = 60,
+  })))
+  local machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 2.8 * 60, 1e-6)
 end
 
 TestBlock["test TC#140 표에 없는 회전 속도는 인서터 한도가 없고, 쌓아 놓는 인서터는 놓기 한도가 없다"] = function()
