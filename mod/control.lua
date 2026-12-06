@@ -10,6 +10,7 @@ local unlock = require("core.unlock")
 local materials = require("core.materials")
 local handplace = require("core.handplace")
 local notice = require("core.notice")
+local placement = require("core.placement")
 local input = require("adapter.input")
 local place = require("adapter.place")
 local render = require("adapter.render")
@@ -454,8 +455,11 @@ function RUN.place(player, surface, _, list)
   if not request then return notify(player, "plan_msg", "choose-purpose") end
   local base, err = base_input(player, request)
   if not base then return notify(player, "plan_msg", err) end
+  local p = storage.players[player.index]
   local cells
-  cells, err = place.blocks(player, surface, cfg, base, request, list)
+  local confirmed = placement.confirmed(p.territory, surface.index, cfg)
+  cells, err = place.blocks(player, surface, cfg, base, request, list, confirmed)
+  p.territory = placement.settle(p.territory, surface.index, cfg, err)
   if not cells then
     for _, box in ipairs(err.boxes or {}) do render.marker(surface.index, box) end
     return notify(player, "plan_msg", err)

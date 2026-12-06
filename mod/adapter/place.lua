@@ -5,6 +5,7 @@ local blocks = require("core.blocks")
 local export = require("core.export")
 local overlap = require("core.overlap")
 local jobs = require("core.jobs")
+local placement = require("core.placement")
 local input = require("adapter.input")
 
 local M = {}
@@ -218,10 +219,21 @@ local function resolve_targets(surface, cfg, base, list)
   return out
 end
 
-function M.blocks(player, surface, cfg, base, request, list)
+function M.blocks(player, surface, cfg, base, request, list, confirmed)
   storage.blocks[surface.index] = storage.blocks[surface.index] or {}
   local targets, err = resolve_targets(surface, cfg, base, list)
   if not targets then return nil, err end
+  local judge = placement.in_territory(cfg.origin, cfg.pitch, function(c) return surface.get_territory_for_chunk(c) end,
+    function(t) return #t.get_segmented_units() > 0 end)
+  local _, warned = placement.targets(targets, judge, confirmed or {})
+  if #warned > 0 then
+    local boxes = {}
+    for i, b in ipairs(warned) do
+      local x, y = cfg.origin.x + b.bx * cfg.pitch, cfg.origin.y + b.by * cfg.pitch
+      boxes[i] = { x = x, y = y, w = cfg.pitch, h = cfg.pitch }
+    end
+    return nil, { code = "demolisher_territory", count = #warned, boxes = boxes, blocks = warned }
+  end
   local blocking, results = {}, {}
   for k, t in ipairs(targets) do
     local result, o = check_target(surface, player.force, cfg, t)
