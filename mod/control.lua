@@ -68,8 +68,13 @@ local function give(player, where, set)
   return ok
 end
 
+local function cancel_cursor(player, where)
+  local err = cursor.cancel(storage.cursor_pending, player.index)
+  if err then notify(player, where, err) end
+end
+
 local function give_tool(player, where, name)
-  cursor.cancel(storage.cursor_pending, player.index)
+  cancel_cursor(player, where)
   if give(player, where, function() player.cursor_stack.set_stack({ name = TOOL }) end) then
     purpose.set(storage.players, player.index, name)
   end
@@ -123,7 +128,7 @@ local function calculate(player)
 end
 
 local function place_button(player)
-  cursor.cancel(storage.cursor_pending, player.index)
+  cancel_cursor(player, "plan_msg")
   local request = gui.request(player)
   if not request.cursor then
     storage.players[player.index] = storage.players[player.index] or {}
@@ -147,9 +152,16 @@ end
 local function give_pending()
   cursor.step(storage.cursor_pending, game.tick, place.cursor_payload, function(index)
     local player = game.get_player(index)
-    if not (player and player.valid and player.connected) then return nil end
-    return function(payload) give(player, "plan_msg", place.cursor_setter(player, payload)) end,
-      function(err) notify(player, "plan_msg", err) end
+    if not (player and player.valid) then return nil end
+    if not player.connected then return false end
+    return function(payload, rest)
+      if rest then return place.fill_book(player, payload, rest) end
+      local out = {}
+      give(player, "plan_msg", place.cursor_setter(player, payload, out))
+      return out.rest
+    end,
+      function(err) notify(player, "plan_msg", err) end,
+      function(item) return place.holds_book(player, item) end
   end)
 end
 
