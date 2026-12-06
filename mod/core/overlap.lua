@@ -8,7 +8,18 @@ local MOVING = {
   ["cargo-wagon"] = true,
   ["fluid-wagon"] = true,
   ["artillery-wagon"] = true,
+  unit = true,
+  ["spider-unit"] = true,
+  ["segmented-unit"] = true,
+  segment = true,
+  ["spider-leg"] = true,
 }
+
+-- forced 배치는 철거 표시할 수 있는 중립 건물만 비켜 유령을 놓는다 → 그 밖의 다른 세력 건물 자리에는 유령이 조용히 빠진다.
+local function cleared(f)
+  if not f.foreign then return false end
+  return not f.collides or (f.force == "neutral" and f.deconstructable)
+end
 
 local function intersects(a, b)
   return a.x < b.x + b.w and a.x + a.w > b.x and a.y < b.y + b.h and a.y + a.h > b.y
@@ -26,7 +37,7 @@ end
 
 -- 블록 분기 선로·신호는 철도 띠에 놓여 테두리 철도의 선로·신호와 칸이 겹친다 → 선로끼리는 게임이 잇거나 합친다.
 local function passes(p, f, track)
-  return track ~= nil and track[p.name] == true and track_found(f, track)
+  return track ~= nil and not f.foreign and track[p.name] == true and track_found(f, track)
 end
 
 local NONE = {}
@@ -38,7 +49,7 @@ local function cell(x, y) return (x + 1048576) * 2097152 + (y + 1048576) end
 local function cell_index(found)
   local index, box = {}, nil
   for n, f in ipairs(found) do
-    if not MOVING[f.type] then
+    if not MOVING[f.type] and not cleared(f) then
       if box then
         box.x1, box.y1 = math.min(box.x1, f.x), math.min(box.y1, f.y)
         box.x2, box.y2 = math.max(box.x2, f.x + f.w), math.max(box.y2, f.y + f.h)
@@ -91,6 +102,22 @@ function M.check(planned, found, track)
     end
   end
   return result
+end
+
+-- 이웃 블록의 검사 영역은 띠만큼 겹친다 → 같은 건물이 다른 표로 다시 나온다.
+function M.blockers(results)
+  local seen, out = {}, {}
+  for _, r in ipairs(results) do
+    for _, b in ipairs(r.blocking) do
+      local f = b.found
+      local k = (f.ghost_name or f.name) .. "@" .. f.x .. "," .. f.y
+      if not seen[k] then
+        seen[k] = true
+        out[#out + 1] = f
+      end
+    end
+  end
+  return out
 end
 
 return M

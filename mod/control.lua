@@ -685,6 +685,12 @@ script.on_event(defines.events.on_tick, function()
     local player = game.get_player(job.player_index)
     if player and player.valid then notify(player, "plan_msg", { code = "blueprint_dropped", count = job.dropped }) end
   end
+  if done and job.missing then
+    for _, box in ipairs(job.missing_boxes) do render.marker(job.surface_index, box) end
+    local player = game.get_player(job.player_index)
+    local where = job.kind == "rails" and "grid_msg" or "plan_msg"
+    if player and player.valid then notify(player, where, { code = "ghosts_blocked", count = job.missing }) end
+  end
   if done and #storage.jobs == 0 then
     each_player_progress("")
   elseif game.tick % 30 == 0 then

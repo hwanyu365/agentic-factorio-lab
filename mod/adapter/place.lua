@@ -1,4 +1,3 @@
-local grid = require("core.grid")
 local rails = require("core.rails")
 local block = require("core.block")
 local blocks = require("core.blocks")
@@ -36,6 +35,25 @@ local function grid2(name)
   return proto ~= nil and proto.build_grid_size == 2
 end
 
+local MISSING_BOXES = 100
+
+-- forced 배치는 철거 표시할 수 없는 건물 자리에 유령을 만들지 않고 알려 주지도 않는다 → 같은 건물·유령도 없으면 막힌 것이다.
+local function note_missing(job, item)
+  local surface = game.surfaces[job.surface_index]
+  local at = { position = item.position, force = job.force, limit = 1 }
+  at.direction, at.name = export.direction(item.direction, DIR) or 0, item.name
+  if surface.count_entities_filtered(at) > 0 then return end
+  at.name, at.ghost_name = nil, item.name
+  if surface.count_entities_filtered(at) > 0 then return end
+  job.missing = (job.missing or 0) + 1
+  job.missing_boxes = job.missing_boxes or {}
+  if #job.missing_boxes < MISSING_BOXES then
+    local w, h = item.w or 1, item.h or 1
+    local p = item.position
+    job.missing_boxes[#job.missing_boxes + 1] = { x = p.x - w / 2, y = p.y - h / 2, w = w, h = h }
+  end
+end
+
 local function build_one(job, bp, group)
   local list, wanted = {}, {}
   for i, item in ipairs(group.items) do
@@ -58,6 +76,15 @@ local function build_one(job, bp, group)
       job.dropped = (job.dropped or 0) + #group.items
       return
     end
+  end
+  -- 교차로는 같은 칸 중심에 방향만 다른 선로가 둘이다 → 이름·방향까지 맞아야 놓인 것이다.
+  local landed = {}
+  for _, g in pairs(built) do
+    if g.valid then landed[g.ghost_name .. "@" .. pos_key(g.position) .. "@" .. g.direction] = true end
+  end
+  for _, item in ipairs(group.items) do
+    local dir = export.direction(item.direction, DIR) or 0
+    if not landed[item.name .. "@" .. pos_key(item.position) .. "@" .. dir] then note_missing(job, item) end
   end
 end
 
@@ -103,18 +130,26 @@ local function signal_entity(sg)
   return { name = name, position = sg.position, direction = sg.direction }
 end
 
-local function edge_has_rail(surface, cfg, key)
-  local dir, i, j = key:match("^([hv]):(-?%d+),(-?%d+)$")
-  local n = rails.node_position({ origin = cfg.origin, pitch = cfg.pitch }, tonumber(i), tonumber(j))
-  local B, p = grid.CONST.B, cfg.pitch
-  local area
-  if dir == "h" then
-    area = { left_top = { x = n.x + B, y = n.y }, right_bottom = { x = n.x + p, y = n.y + B } }
-  else
-    area = { left_top = { x = n.x, y = n.y + B }, right_bottom = { x = n.x + B, y = n.y + p } }
+local function piece_key(name, p, dir)
+  return string.format("%s@%g,%g@%d", name, p.x, p.y, dir)
+end
+
+local function pieces_present(surface, force, areas)
+  local names = {
+    input.RAIL, input.ELEVATED_RAIL, input.RAMP, input.SUPPORT, input.CURVED_A, input.CURVED_B,
+    input.HALF_DIAGONAL, input.CHAIN_SIGNAL, input.SIGNAL,
+  }
+  local set = {}
+  for _, b in ipairs(areas) do
+    local area = { left_top = { x = b.x, y = b.y }, right_bottom = { x = b.x + b.w, y = b.y + b.h } }
+    for _, e in pairs(surface.find_entities_filtered({ area = area, force = force, name = names })) do
+      set[piece_key(e.name, e.position, e.direction)] = true
+    end
+    for _, e in pairs(surface.find_entities_filtered({ area = area, force = force, ghost_name = names })) do
+      set[piece_key(e.ghost_name, e.position, e.direction)] = true
+    end
   end
-  if surface.count_entities_filtered({ area = area, name = input.RAIL }) > 0 then return true end
-  return surface.count_entities_filtered({ area = area, ghost_name = input.RAIL }) > 0
+  return set
 end
 
 local function band_blocked(surface, bands)
@@ -137,11 +172,10 @@ end
 
 function M.rails(player, surface, cfg, list)
   local ri = input.rail_input(player.force)
-  ri.origin, ri.pitch, ri.existing = cfg.origin, cfg.pitch, {}
+  ri.origin, ri.pitch = cfg.origin, cfg.pitch
   ri.blocks = {}
   for _, b in ipairs(list) do ri.blocks[#ri.blocks + 1] = { b.bx, b.by } end
   ri.planet = input.planet(surface)
-  for _, b in ipairs(rails.bands(ri)) do ri.existing[b.edge] = edge_has_rail(surface, cfg, b.edge) end
   ri.station_length = cfg.cars * cfg.car_gap
   local areas = rails.bands(ri)
   for _, a in ipairs(rails.turn_areas(ri)) do areas[#areas + 1] = a end
@@ -153,22 +187,67 @@ function M.rails(player, surface, cfg, list)
     curved_a = input.CURVED_A, curved_b = input.CURVED_B, half_diagonal = input.HALF_DIAGONAL,
   })
   for _, sg in ipairs(plan.signals) do items[#items + 1] = signal_entity(sg) end
-  if #items > 0 then M.queue("rails", player, surface, items) end
-  return #items, plan.skipped
+  local present, todo = pieces_present(surface, player.force, areas), {}
+  for _, it in ipairs(items) do
+    if not present[piece_key(it.name, it.position, export.direction(it.direction, DIR))] then todo[#todo + 1] = it end
+  end
+  if #todo > 0 then M.queue("rails", player, surface, todo) end
+  return #todo, plan.skipped
+end
+
+local function box(ent)
+  local bb = ent.bounding_box
+  local x, y = math.floor(bb.left_top.x), math.floor(bb.left_top.y)
+  return {
+    type = ent.type,
+    name = ent.name,
+    ghost_name = ent.type == "entity-ghost" and ent.ghost_name or nil,
+    x = x, y = y, w = math.ceil(bb.right_bottom.x) - x, h = math.ceil(bb.right_bottom.y) - y,
+    direction = ent.direction,
+  }
+end
+
+-- 중립 세력은 철거 표시할 수 없는 원형만 찾는다 → 숲·광맥 블록에서 나무·광석을 하나씩 꺼내지 않는다 (NFR#4).
+local fixed_neutral_names
+local function fixed_neutral()
+  if not fixed_neutral_names then
+    fixed_neutral_names = {}
+    for name in pairs(prototypes.get_entity_filtered({ { filter = "flag", flag = "not-deconstructable" } })) do
+      fixed_neutral_names[#fixed_neutral_names + 1] = name
+    end
+  end
+  return fixed_neutral_names
 end
 
 local function found_boxes(surface, force, area)
   local out = {}
   for _, ent in pairs(surface.find_entities_filtered({ area = area, force = force })) do
-    local bb = ent.bounding_box
-    local x, y = math.floor(bb.left_top.x), math.floor(bb.left_top.y)
-    out[#out + 1] = {
-      type = ent.type,
-      name = ent.name,
-      ghost_name = ent.type == "entity-ghost" and ent.ghost_name or nil,
-      x = x, y = y, w = math.ceil(bb.right_bottom.x) - x, h = math.ceil(bb.right_bottom.y) - y,
-      direction = ent.direction,
-    }
+    out[#out + 1] = box(ent)
+  end
+  local function add(ent, deconstructable)
+    local b = box(ent)
+    b.foreign, b.force, b.deconstructable = true, ent.force.name, deconstructable
+    b.collides = next(ent.prototype.collision_mask.layers) ~= nil
+    out[#out + 1] = b
+  end
+  local wrecks = fixed_neutral()
+  if #wrecks > 0 then
+    for _, ent in pairs(surface.find_entities_filtered({ area = area, force = "neutral", name = wrecks })) do
+      add(ent, false)
+    end
+  end
+  -- 절벽은 세력이 절벽 폭약을 연구했을 때만 forced 배치가 철거 표시한다 (설치본 관측).
+  for _, ent in pairs(surface.find_entities_filtered({ area = area, force = "neutral", type = "cliff" })) do
+    add(ent, force.cliff_deconstruction_enabled and ent.minable)
+  end
+  local others = {}
+  for _, f in pairs(game.forces) do
+    if f ~= force and f.name ~= "neutral" then others[#others + 1] = f end
+  end
+  if #others > 0 then
+    for _, ent in pairs(surface.find_entities_filtered({ area = area, force = others })) do
+      add(ent, false)
+    end
   end
   return out
 end
@@ -233,12 +312,12 @@ function M.blocks(player, surface, cfg, base, request, list, confirmed)
     end
     return nil, { code = "demolisher_territory", count = #warned, boxes = boxes, blocks = warned }
   end
-  local blocking, results = {}, {}
+  local results = {}
   for k, t in ipairs(targets) do
     local result, o = check_target(surface, player.force, cfg, t)
-    for _, b in ipairs(result.blocking) do blocking[#blocking + 1] = b.found end
     results[k], t.origin = result, o
   end
+  local blocking = overlap.blockers(results)
   if #blocking > 0 then return nil, { code = "overlap", count = #blocking, boxes = blocking } end
   local map = storage.blocks[surface.index]
   blocks.reserve(map, targets, function(t)

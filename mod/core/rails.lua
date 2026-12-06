@@ -75,10 +75,8 @@ end
 function M.bands(input)
   local out = {}
   for _, key in ipairs(edges_for(input.blocks)) do
-    if not input.existing[key] then
-      local b = band(input, key)
-      out[#out + 1] = { edge = key, x = b.x, y = b.y, w = b.w, h = b.h }
-    end
+    local b = band(input, key)
+    out[#out + 1] = { edge = key, x = b.x, y = b.y, w = b.w, h = b.h }
   end
   return out
 end
@@ -252,46 +250,44 @@ function M.generate(input)
   local plan = { segments = {}, signals = {}, supports = {}, ramps = {}, skipped = {}, turns = {} }
   local by_edge = blocked_by_edge(input)
   for _, key in ipairs(edges_for(input.blocks)) do
-    if not input.existing[key] then
-      local area = band(input, key)
-      local tiles = by_edge[key] or {}
-      local elevated, reason
-      if #tiles > 0 then
-        elevated, reason = crossing(input, area, tiles)
-      end
-      if reason then
-        local skip = { edge = key, reason = reason }
-        if reason == "blocked" then skip.tiles = tiles end
-        plan.skipped[#plan.skipped + 1] = skip
-      else
-        local span
-        if elevated then
-          local x1, y1 = at(area, elevated.e1, 0)
-          local x2, y2 = at(area, elevated.e2, 0)
-          span = area.dir == "h" and { from = x1, to = x2 } or { from = y1, to = y2 }
-          local up, down = area.dir == "h" and "east" or "south", area.dir == "h" and "west" or "north"
-          for track, off in ipairs(M.TRACK_OFFSETS) do
-            local ux, uy = at(area, elevated.e1 - RAMP / 2, off)
-            local dx, dy = at(area, elevated.e2 + RAMP / 2, off)
-            plan.ramps[#plan.ramps + 1] = { edge = key, track = track, x = ux, y = uy, dir = up }
-            plan.ramps[#plan.ramps + 1] = { edge = key, track = track, x = dx, y = dy, dir = down }
-            for _, c in ipairs(elevated.supports[track]) do
-              local sx, sy = at(area, c, off)
-              plan.supports[#plan.supports + 1] = { edge = key, track = track, x = sx, y = sy }
-            end
-          end
-        end
+    local area = band(input, key)
+    local tiles = by_edge[key] or {}
+    local elevated, reason
+    if #tiles > 0 then
+      elevated, reason = crossing(input, area, tiles)
+    end
+    if reason then
+      local skip = { edge = key, reason = reason }
+      if reason == "blocked" then skip.tiles = tiles end
+      plan.skipped[#plan.skipped + 1] = skip
+    else
+      local span
+      if elevated then
+        local x1, y1 = at(area, elevated.e1, 0)
+        local x2, y2 = at(area, elevated.e2, 0)
+        span = area.dir == "h" and { from = x1, to = x2 } or { from = y1, to = y2 }
+        local up, down = area.dir == "h" and "east" or "south", area.dir == "h" and "west" or "north"
         for track, off in ipairs(M.TRACK_OFFSETS) do
-          local a, b
-          if area.dir == "h" then
-            a, b = { x = area.x, y = area.y + off }, { x = area.x + area.w, y = area.y + off }
-          else
-            a, b = { x = area.x + off, y = area.y }, { x = area.x + off, y = area.y + area.h }
+          local ux, uy = at(area, elevated.e1 - RAMP / 2, off)
+          local dx, dy = at(area, elevated.e2 + RAMP / 2, off)
+          plan.ramps[#plan.ramps + 1] = { edge = key, track = track, x = ux, y = uy, dir = up }
+          plan.ramps[#plan.ramps + 1] = { edge = key, track = track, x = dx, y = dy, dir = down }
+          for _, c in ipairs(elevated.supports[track]) do
+            local sx, sy = at(area, c, off)
+            plan.supports[#plan.supports + 1] = { edge = key, track = track, x = sx, y = sy }
           end
-          plan.segments[#plan.segments + 1] = { edge = key, track = track, a = a, b = b, elevated = span }
         end
-        for _, sg in ipairs(crossing_signals(key, area, input)) do plan.signals[#plan.signals + 1] = sg end
       end
+      for track, off in ipairs(M.TRACK_OFFSETS) do
+        local a, b
+        if area.dir == "h" then
+          a, b = { x = area.x, y = area.y + off }, { x = area.x + area.w, y = area.y + off }
+        else
+          a, b = { x = area.x + off, y = area.y }, { x = area.x + off, y = area.y + area.h }
+        end
+        plan.segments[#plan.segments + 1] = { edge = key, track = track, a = a, b = b, elevated = span }
+      end
+      for _, sg in ipairs(crossing_signals(key, area, input)) do plan.signals[#plan.signals + 1] = sg end
     end
   end
   local skipped = {}

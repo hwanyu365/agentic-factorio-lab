@@ -127,3 +127,80 @@ TestOverlap["test TC#121 계획 선로·신호와 이미 있는 선로·신호(�
   lu.assertEquals(hit, { 3, 4 })
   lu.assertEquals(result.skip, {})
 end
+
+local N, E = "neutral", "enemy"
+
+-- { 종류, 이름, 세력, 충돌 층 있음, 철거 표시 가능, 겹침 }
+local FOREIGN = {
+  { "simple-entity", "big-rock", N, true, true, false },
+  { "tree", "tree-01", N, true, true, false },
+  { "resource", "iron-ore", N, true, true, false },
+  { "fire", "crash-site-fire-flame", N, false, true, false },
+  { "corpse", "small-remnants", E, false, false, false },
+  { "unit", "small-biter", E, true, false, false },
+  { "spider-unit", "small-strafer-pentapod", E, true, false, false },
+  { "segmented-unit", "small-demolisher", E, true, false, false },
+  { "segment", "small-demolisher-segment", E, true, false, false },
+  { "spider-leg", "small-strafer-pentapod-leg", E, true, false, false },
+  { "container", "crash-site-spaceship-wreck-big-1", N, true, false, true },
+  { "simple-entity-with-owner", "crash-site-spaceship-wreck-small-1", N, true, false, true },
+  { "unit-spawner", "biter-spawner", E, true, false, true },
+  { "turret", "small-worm-turret", E, true, false, true },
+  { "cliff", "cliff", N, true, true, false },
+  { "cliff", "cliff-vulcanus", N, true, false, true },
+  { "simple-entity", "huge-rock", N, true, false, true },
+  { "container", "wooden-chest", "player", true, true, true },
+  { "container", "steel-chest", "team-b", true, false, true },
+}
+
+TestOverlap["test TC#122 플레이어 세력 밖 건물은 움직이는 것·충돌 층 없는 것·철거 표시할 수 있는 중립 건물만 빠지고 나머지는 겹침이다"] = function()
+  local planned, found, want = {}, {}, {}
+  for i, c in ipairs(FOREIGN) do
+    local x = i * 10
+    planned[i] = { name = "assembling-machine-2", x = x, y = 0, w = 3, h = 3, direction = "north" }
+    found[i] = {
+      type = c[1], name = c[2], foreign = true, force = c[3], collides = c[4], deconstructable = c[5],
+      x = x + 1, y = 1, w = 1, h = 1,
+    }
+    if c[6] then want[#want + 1] = c[2] end
+  end
+  local got = {}
+  for _, b in ipairs(overlap.check(planned, found).blocking) do got[#got + 1] = b.found.name end
+  lu.assertEquals(got, want)
+end
+
+TestOverlap["test TC#122 배치하는 세력의 건물은 세력 이름·철거 표시 여부와 무관하게 겹침이다"] = function()
+  local chest = { type = "container", name = "wooden-chest", force = N, collides = true, deconstructable = true }
+  chest.x, chest.y, chest.w, chest.h = 0, 0, 1, 1
+  local result = overlap.check({ { name = "inserter", x = 0, y = 0, w = 1, h = 1, direction = "north" } }, { chest })
+  lu.assertEquals(#result.blocking, 1)
+end
+
+TestOverlap["test TC#122 다른 세력의 선로·신호는 계획 선로와 겹쳐도 겹침이다"] = function()
+  local track = { ["straight-rail"] = true, ["rail-signal"] = true }
+  local planned = { { name = "straight-rail", x = 0, y = 0, w = 2, h = 2, direction = "east" } }
+  local own = { type = "straight-rail", name = "straight-rail", x = 0, y = 0, w = 2, h = 2 }
+  lu.assertEquals(#overlap.check(planned, { own }, track).blocking, 0)
+  local other = { type = "straight-rail", name = "straight-rail", foreign = true, force = "team-b", collides = true }
+  other.deconstructable, other.x, other.y, other.w, other.h = false, 0, 0, 2, 2
+  lu.assertEquals(#overlap.check(planned, { other }, track).blocking, 1)
+end
+
+TestOverlap["test TC#124 막는 건물은 계획 건물 여럿과 겹치거나 여러 블록 검사에 함께 나와도 한 번만 센다"] = function()
+  local wreck = { type = "container", name = "wreck", foreign = true, force = N, collides = true }
+  wreck.deconstructable, wreck.x, wreck.y, wreck.w, wreck.h = false, 1, 1, 2, 2
+  local chest = { type = "container", name = "wooden-chest", x = 10, y = 0, w = 1, h = 1 }
+  local planned = {
+    { name = "transport-belt", x = 1, y = 1, w = 1, h = 1, direction = "north" },
+    { name = "transport-belt", x = 2, y = 2, w = 1, h = 1, direction = "north" },
+    { name = "inserter", x = 10, y = 0, w = 1, h = 1, direction = "north" },
+  }
+  local first = overlap.check(planned, { wreck, chest })
+  local again = {}
+  for k, v in pairs(wreck) do again[k] = v end
+  local second = overlap.check(planned, { again })
+  lu.assertEquals(#first.blocking + #second.blocking, 5)
+  local names = {}
+  for _, f in ipairs(overlap.blockers({ first, second })) do names[#names + 1] = f.name end
+  lu.assertEquals(names, { "wreck", "wooden-chest" })
+end

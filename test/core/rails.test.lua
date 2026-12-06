@@ -9,7 +9,6 @@ local function input(extra)
     pitch = 100,
     origin = { x = 0, y = 0 },
     blocks = { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } },
-    existing = {},
     blocked = {},
     planet = "nauvis",
     elevated_unlocked = false,
@@ -33,13 +32,12 @@ local function edges_of(plan)
   return set
 end
 
-TestRails["test TC#4 블록 4개 테두리 철도가 끊김 없이 이어지고 이미 있는 구간은 다시 놓지 않는다"] = function()
-  local plan = rails.generate(input({ existing = { ["h:0,0"] = true } }))
+TestRails["test TC#4 블록 4개 테두리 철도가 끊김 없이 이어지고 변마다 두 선로가 놓인다"] = function()
+  local plan = rails.generate(input())
   local edges = edges_of(plan)
-  lu.assertNil(edges["h:0,0"])
   local n = 0
   for _ in pairs(edges) do n = n + 1 end
-  lu.assertEquals(n, 11)
+  lu.assertEquals(n, 12)
   for _, s in ipairs(plan.segments) do
     if s.edge == "h:1,0" then
       local a = rails.node_position(input(), 1, 0)
@@ -47,9 +45,7 @@ TestRails["test TC#4 블록 4개 테두리 철도가 끊김 없이 이어지고 
     end
   end
   local degree = {}
-  local all = { ["h:0,0"] = true }
-  for e in pairs(edges) do all[e] = true end
-  for e in pairs(all) do
+  for e in pairs(edges) do
     for _, node in ipairs(rails.edge_nodes(e)) do degree[node] = (degree[node] or 0) + 1 end
   end
   for node, d in pairs(degree) do lu.assertTrue(d >= 2, "node " .. node .. " is a dead end") end
@@ -359,11 +355,8 @@ TestRails["test TC#112 선택한 블록마다 네 꼭짓점에 시계 방향 고
   end
 end
 
-TestRails["test TC#112 두 변이 이미 있어도 회전은 놓이고, 이번에 건너뛴 변에 닿는 회전만 빠진다"] = function()
-  local all = {}
-  for _, b in ipairs(rails.bands(input())) do all[b.edge] = true end
-  local plan = rails.generate(input({ existing = all }))
-  lu.assertEquals(#plan.segments, 0)
+TestRails["test TC#112 회전은 교차로마다 놓이고, 이번에 건너뛴 변에 닿는 회전만 빠진다"] = function()
+  local plan = rails.generate(input())
   local _, n = turn_set(plan)
   lu.assertEquals(n, 16)
   plan = rails.generate(input({ blocked = { ["150,5"] = "water" } }))
@@ -385,7 +378,7 @@ TestRails["test TC#115 회전 선로가 걸치는 칸이 막히면 그 회전만
   lu.assertEquals(#plan.segments, 24)
 end
 
-TestRails["test TC#115 회전마다 조각 중심 ±3칸을 덮는 조회 영역이 나오고 이미 있는 변의 회전도 포함한다"] = function()
+TestRails["test TC#115 회전마다 조각 중심 ±3칸을 덮는 조회 영역이 나온다"] = function()
   local areas = rails.turn_areas(input())
   lu.assertEquals(#areas, 16)
   local found = false
@@ -396,9 +389,6 @@ TestRails["test TC#115 회전마다 조각 중심 ±3칸을 덮는 조회 영역
     end
   end
   lu.assertTrue(found)
-  local all = {}
-  for _, b in ipairs(rails.bands(input())) do all[b.edge] = true end
-  lu.assertEquals(#rails.turn_areas(input({ existing = all })), 16)
 end
 
 TestRails["test TC#4 교차로 신호는 교차 구간 밖 테두리 철도 띠 위에 놓인다"] = function()
@@ -418,14 +408,13 @@ TestRails["test TC#4 교차로 신호는 교차 구간 밖 테두리 철도 띠 
   end
 end
 
-TestRails["test TC#71 띠 영역 목록은 새로 놓을 변마다 하나이고 이미 있는 변은 빠진다"] = function()
+TestRails["test TC#71 띠 영역 목록은 선택한 블록의 변마다 하나다"] = function()
   local bands = rails.bands(input())
   lu.assertEquals(#bands, 12)
   lu.assertEquals(bands[1], { edge = "h:0,0", x = 0, y = 0, w = 100, h = 10 })
   local by = {}
   for _, b in ipairs(bands) do by[b.edge] = b end
   lu.assertEquals(by["v:2,1"], { edge = "v:2,1", x = 200, y = 100, w = 10, h = 100 })
-  lu.assertEquals(#rails.bands(input({ existing = { ["h:0,0"] = true } })), 11)
 end
 
 TestRails["test TC#71 철도 계획은 배치 불가 칸을 한 번만 순회하고 막힌 칸이 있는 변만 건너뛴다"] = function()
