@@ -70,6 +70,57 @@ local function plan_tab(pane, r)
   r.plan_msg.style.single_line = false
 end
 
+local function materials_tab(pane, r)
+  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-materials" } })
+  local flow = pane.add({ type = "flow", direction = "vertical" })
+  pane.add_tab(tab, flow)
+  local buttons = flow.add({ type = "flow", direction = "horizontal" })
+  buttons.add({ type = "button", name = "afl-materials-refresh", caption = { "afl-gui.materials-refresh" } })
+  r.guide = buttons.add({ type = "button", name = "afl-guide-toggle", caption = { "afl-gui.guide-on" } })
+  r.guide_status = flow.add({ type = "label" })
+  local scroll = flow.add({ type = "scroll-pane", vertical_scroll_policy = "auto" })
+  scroll.style.maximal_height = 400
+  r.materials = scroll.add({ type = "table", column_count = 4 })
+  r.materials_tab = #pane.tabs
+end
+
+function M.materials_open(player)
+  local r = refs(player.index)
+  return alive(r.pane) and r.pane.selected_tab_index == r.materials_tab
+end
+
+function M.fill_materials(player, rows)
+  local r = refs(player.index)
+  if not alive(r.materials) then return end
+  r.materials.clear()
+  if #rows == 0 then
+    r.materials.add({ type = "label", caption = { "afl-gui.materials-none" } })
+    return
+  end
+  for _, h in ipairs({ "materials-item", "materials-required", "materials-have", "materials-short" }) do
+    r.materials.add({ type = "label", caption = { "afl-gui." .. h } })
+  end
+  for _, row in ipairs(rows) do
+    r.materials.add({ type = "label", caption = "[item=" .. row.name .. "]" })
+    r.materials.add({ type = "label", caption = tostring(row.required) })
+    r.materials.add({ type = "label", caption = tostring(row.have) })
+    r.materials.add({ type = "label", caption = tostring(row.short) })
+  end
+end
+
+function M.materials_counting(player)
+  local r = refs(player.index)
+  if not alive(r.materials) then return end
+  r.materials.clear()
+  r.materials.add({ type = "label", caption = { "afl-gui.materials-counting" } })
+end
+
+function M.guide_state(player, on, status)
+  local r = refs(player.index)
+  if alive(r.guide) then r.guide.caption = on and { "afl-gui.guide-off" } or { "afl-gui.guide-on" } end
+  if alive(r.guide_status) then r.guide_status.caption = status or "" end
+end
+
 local function upgrade_tab(pane, r)
   local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-upgrade" } })
   local scroll = pane.add({ type = "scroll-pane", vertical_scroll_policy = "auto" })
@@ -139,6 +190,7 @@ function M.toggle(player)
   local pane = frame.add({ type = "tabbed-pane" })
   grid_tab(pane, r)
   plan_tab(pane, r)
+  materials_tab(pane, r)
   upgrade_tab(pane, r)
   r.pane = pane
   pane.selected_tab_index = 1
