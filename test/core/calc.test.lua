@@ -34,3 +34,14 @@ TestCalc["test TC#7 해금되지 않은 레시피는 해금 기술과 함께 거
   lu.assertNil(plan)
   lu.assertEquals(err, { code = "locked", tech = "automation" })
 end
+
+TestCalc["test TC#160 결과 수량은 수량 기댓값에 독립 확률과 공유 확률 범위 폭을 곱한다"] = function()
+  local function shared(min, max) return { min = min, max = max } end
+  local u235 = { amount = 1, independent_probability = 1, shared_probability = shared(0, 0.007) }
+  local u238 = { amount = 1, independent_probability = 1, shared_probability = shared(0.007, 1) }
+  local ranged = { amount_min = 1, amount_max = 3, independent_probability = 0.5, shared_probability = shared(0, 1) }
+  lu.assertAlmostEquals(calc.product_amount(u235), 0.007, 1e-12)
+  lu.assertAlmostEquals(calc.product_amount(u238), 0.993, 1e-12)
+  lu.assertAlmostEquals(calc.product_amount(ranged), 1, 1e-12)
+  lu.assertEquals(calc.product_amount({ amount = 2 }), 2)
+end

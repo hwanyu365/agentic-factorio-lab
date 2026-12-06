@@ -1,5 +1,12 @@
 local M = {}
 
+function M.product_amount(p)
+  local a = p.amount or ((p.amount_min + p.amount_max) / 2)
+  local shared = p.shared_probability
+  local width = shared and (shared.max - shared.min) or 1
+  return a * (p.independent_probability or 1) * width
+end
+
 local function result_amount(recipe)
   return recipe.results[1].amount
 end
