@@ -28,6 +28,7 @@ local PARAMS = {
   elevated_locked = { "edge" },
   foundations_locked = { "edge" },
   support_gap = { "edge" },
+  ramp_room = { "edge" },
   overlap = { "count" },
   blocks_queued = { "count" },
   blueprint_dropped = { "count" },
