@@ -152,7 +152,8 @@ end
 local function give_pending()
   cursor.step(storage.cursor_pending, game.tick, place.cursor_payload, function(index)
     local player = game.get_player(index)
-    if not (player and player.valid and player.connected) then return nil end
+    if not (player and player.valid) then return nil end
+    if not player.connected then return false end
     return function(payload, rest)
       if rest then return place.fill_book(player, payload, rest) end
       local out = {}

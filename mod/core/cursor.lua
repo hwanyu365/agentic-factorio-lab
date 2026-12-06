@@ -77,6 +77,8 @@ function M.step(pending, tick, convert, on)
     local give, report, holding = on(d.player_index)
     if give then
       M.deliver(d.result, convert, give, report, function(r) M.defer(pending, d.player_index, tick, r) end, holding)
+    elseif give == false and d.result.rest then
+      M.defer(pending, d.player_index, tick, d.result)
     end
   end
 end

@@ -158,3 +158,28 @@ TestCursor["test TC#136 채우는 중인 결과를 지우면 담긴 쪽 수 안�
   lu.assertNil(cursor.cancel(pending, 3))
   lu.assertEquals(pending, {})
 end
+
+TestCursor["test TC#137 채우는 중 플레이어가 접속 중이 아니면 결과를 남겨 두고, 다시 처리할 수 있을 때 이어 채우며, 플레이어가 없어지면 버린다"] = function()
+  local payload = { lists = { "a" }, pages = { 1, 1, 1, 1, 1, 1, 1 } }
+  local pending, state, given = {}, false, {}
+  local function on()
+    if state == "gone" then return nil end
+    if not state then return false end
+    return function(_, rest) given[#given + 1] = rest.next end, function() end, function() return true end
+  end
+  cursor.defer(pending, 1, 10, { payload = payload, rest = { next = 7, filled = { 1 }, item = 9 } })
+  cursor.defer(pending, 2, 10, { plan = { id = 2 }, kind = "production" })
+  cursor.step(pending, 11, function() error("no convert") end, on)
+  lu.assertEquals(given, {})
+  lu.assertEquals(pending[1].tick, 11)
+  lu.assertNil(pending[2])
+  state = true
+  cursor.step(pending, 12, nil, on)
+  lu.assertEquals(given, { 7 })
+  lu.assertEquals(pending, {})
+
+  state = "gone"
+  cursor.defer(pending, 1, 20, { payload = payload, rest = { next = 7, filled = { 1 }, item = 9 } })
+  cursor.step(pending, 21, nil, on)
+  lu.assertEquals(pending, {})
+end
