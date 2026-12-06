@@ -155,15 +155,21 @@ TestBlock["test TC#45 채굴 생산성 연구가 용량에 반영되고 필요�
   lu.assertEquals(count(plan.blocks[1].entities, "electric-mining-drill"), 3)
 end
 
+local BAND = {
+  ["curved-rail-a"] = true, ["curved-rail-b"] = true, ["half-diagonal-rail"] = true, ["rail-signal"] = true,
+}
+
 local function assert_inside_frame(input)
   local plan = assert(block.generate(input))
   local L = input.pitch - grid.CONST.B
   local C = grid.CONST.C
   for _, b in ipairs(plan.blocks) do
     for _, e in ipairs(b.entities) do
-      local msg = e.name .. " at " .. e.x .. "," .. e.y
-      lu.assertTrue(e.x >= C and e.x + e.w <= L - C, msg)
-      lu.assertTrue(e.y >= 0 and e.y + e.h <= L, msg)
+      if not BAND[e.name] then
+        local msg = e.name .. " at " .. e.x .. "," .. e.y
+        lu.assertTrue(e.x >= C and e.x + e.w <= L - C, msg)
+        lu.assertTrue(e.y >= 0 and e.y + e.h <= L, msg)
+      end
     end
   end
   return plan, L
@@ -179,6 +185,7 @@ end
 TestBlock["test TC#49 정거장 분기 선로의 바깥 끝점이 테두리 철도 안쪽 선로 위에 있다"] = function()
   local plan, L = assert_inside_frame(F.production())
   local B = grid.CONST.B
+  lu.assertTrue(grid.CONST.C >= grid.CONST.J)
   local north_y = rails.TRACK_OFFSETS[2] - B
   local south_y = L + rails.TRACK_OFFSETS[1]
   local ends = { north = 0, south = 0 }
@@ -186,7 +193,7 @@ TestBlock["test TC#49 정거장 분기 선로의 바깥 끝점이 테두리 철�
     if t.branch then
       local y = t.outer.y
       lu.assertTrue(y == north_y or y == south_y)
-      lu.assertTrue(t.outer.x >= grid.CONST.C and t.outer.x <= L - grid.CONST.C)
+      lu.assertTrue(t.outer.x >= grid.CONST.C and t.outer.x <= L - grid.CONST.J)
       if y == north_y then ends.north = ends.north + 1 else ends.south = ends.south + 1 end
     end
   end
@@ -279,7 +286,7 @@ TestBlock["test TC#54 정거장 선로와 화차 칸 인서터가 입력 차량 
   lu.assertEquals(inserters_north, want)
 end
 
-TestBlock["test TC#70 차량 간격이 홀수여도 정거장 철도 건물이 2칸 격자에 놓이고 화차 인서터가 정거장 쪽에 선 열차의 화차에 맞는다"] = function()
+TestBlock["test TC#70 차량 간격이 홀수여도 정거장 철도 건물이 2칸 격자에 놓이고 정거장은 정거장 선로 끝 레일 옆이며 화차 인서터가 정거장에 선 열차의 화차에 맞는다"] = function()
   local input = F.production({ cars = 5, car_gap = 7 })
   local plan = assert(block.generate(input))
   local last_rail, first_rail = {}, {}
@@ -298,11 +305,11 @@ TestBlock["test TC#70 차량 간격이 홀수여도 정거장 철도 건물이 2
   lu.assertEquals(#stops, 2)
   for _, s in ipairs(stops) do
     if s.direction == "east" then
-      lu.assertEquals(s.x, last_rail[0] + 2)
+      lu.assertEquals(s.x, last_rail[0])
     else
       local south = 0
       for y in pairs(first_rail) do south = math.max(south, y) end
-      lu.assertEquals(s.x, first_rail[south] - 2)
+      lu.assertEquals(s.x, first_rail[south])
     end
   end
   for _, t in ipairs(plan.blocks[1].tracks) do
@@ -323,8 +330,8 @@ TestBlock["test TC#70 차량 간격이 홀수여도 정거장 철도 건물이 2
     end
     table.sort(list)
   end
-  lu.assertEquals(starts[2], { 23, 30, 37, 44 })
-  lu.assertEquals(starts[L - 3], { 29, 36, 43, 50 })
+  lu.assertEquals(starts[2], { 29, 36, 43, 50 })
+  lu.assertEquals(starts[L - 3], { 36, 43, 50, 57 })
 end
 
 TestBlock["test TC#55 피뢰침 후보 칸의 거리가 같으면 y·x 가 작은 칸을 고른다"] = function()
@@ -423,11 +430,12 @@ local function with_locked(names, overrides)
   return o
 end
 
-TestBlock["test TC#73 미해금 건물이 있으면 블록 생성이 레시피·선로·정거장·피뢰침 순으로 처음 걸린 해금 기술과 함께 거부된다"] = function()
+TestBlock["test TC#73 미해금 건물이 있으면 블록 생성이 레시피·선로·정거장·신호·피뢰침 순으로 처음 걸린 해금 기술과 함께 거부된다"] = function()
   local cases = {
     { F.production(with_locked({ "iron-gear-wheel", "straight-rail" })), "tech-iron-gear-wheel" },
     { F.production(with_locked({ "straight-rail", "train-stop" })), "tech-straight-rail" },
-    { F.production(with_locked({ "train-stop", "lightning-rod" }, { planet = "fulgora" })), "tech-train-stop" },
+    { F.production(with_locked({ "train-stop", "rail-signal" })), "tech-train-stop" },
+    { F.production(with_locked({ "rail-signal", "lightning-rod" }, { planet = "fulgora" })), "tech-rail-signal" },
     { F.production(with_locked({ "lightning-rod" }, { planet = "fulgora" })), "tech-lightning-rod" },
     { F.mining(with_locked({ "train-stop" })), "tech-train-stop" },
   }
@@ -437,4 +445,60 @@ TestBlock["test TC#73 미해금 건물이 있으면 블록 생성이 레시피·
     lu.assertEquals(err, { code = "locked", tech = c[2] }, "case " .. i)
   end
   lu.assertNotNil(block.generate(F.production(with_locked({ "lightning-rod" }))))
+end
+
+TestBlock["test TC#116 정거장마다 양 끝 분기 S자 조각과 분기점 신호 3개가 정해진 칸에 진행 방향 반대 방향 값으로 들어가고 다른 건물과 겹치지 않는다"] = function()
+  local plan = assert(block.generate(F.production()))
+  local got = {}
+  for _, e in ipairs(plan.blocks[1].entities) do
+    if BAND[e.name] then
+      got[#got + 1] = { e.name, e.x, e.y, e.w, e.h, e.direction }
+      lu.assertTrue(e.band, e.name)
+    else
+      lu.assertNil(e.band, e.name)
+    end
+  end
+  table.sort(got, function(a, b)
+    if a[1] ~= b[1] then return a[1] < b[1] end
+    if a[3] ~= b[3] then return a[3] < b[3] end
+    return a[2] < b[2]
+  end)
+  lu.assertEquals(got, {
+    { "curved-rail-a", 15, -4, 2, 2, 6 },
+    { "curved-rail-a", 75, -4, 2, 2, 12 },
+    { "curved-rail-a", 25, 0, 2, 2, 14 },
+    { "curved-rail-a", 65, 0, 2, 2, 4 },
+    { "curved-rail-a", 25, 88, 2, 2, 12 },
+    { "curved-rail-a", 65, 88, 2, 2, 6 },
+    { "curved-rail-a", 15, 92, 2, 2, 4 },
+    { "curved-rail-a", 75, 92, 2, 2, 14 },
+    { "half-diagonal-rail", 20, -2, 2, 2, 6 },
+    { "half-diagonal-rail", 70, -2, 2, 2, 4 },
+    { "half-diagonal-rail", 20, 90, 2, 2, 4 },
+    { "half-diagonal-rail", 70, 90, 2, 2, 6 },
+    { "rail-signal", 23, -2, 1, 1, 12 },
+    { "rail-signal", 68, 1, 1, 1, 11 },
+    { "rail-signal", 27, 2, 1, 1, 12 },
+    { "rail-signal", 64, 87, 1, 1, 4 },
+    { "rail-signal", 23, 88, 1, 1, 3 },
+    { "rail-signal", 68, 91, 1, 1, 4 },
+  })
+  local used = {}
+  for _, e in ipairs(plan.blocks[1].entities) do
+    for x = e.x, e.x + e.w - 1 do
+      for y = e.y, e.y + e.h - 1 do
+        local k = x .. "," .. y
+        lu.assertNil(used[k], e.name .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+        used[k] = e.name
+      end
+    end
+  end
+end
+
+TestBlock["test TC#117 신호가 해금되지 않았으면 정거장 블록 생성이 신호를 해금하는 기술과 함께 거부된다"] = function()
+  for _, input in ipairs({ F.production(with_locked({ "rail-signal" })), F.mining(with_locked({ "rail-signal" })) }) do
+    local plan, err = block.generate(input)
+    lu.assertNil(plan)
+    lu.assertEquals(err, { code = "locked", tech = "tech-rail-signal" })
+  end
 end

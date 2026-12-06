@@ -64,4 +64,10 @@ function M.cursor_result(plan, kind)
   return { type = "blueprint-book", pages = pages }
 end
 
+-- 곡선·반대각선 선로 조각은 4방위 이름이 아니라 16방위 숫자로 방향을 가진다.
+function M.direction(d, names)
+  if type(d) == "number" then return d end
+  return names[d]
+end
+
 return M

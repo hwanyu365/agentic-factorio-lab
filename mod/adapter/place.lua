@@ -18,7 +18,9 @@ local DIR = {
 }
 
 function M.bp_entity(i, e)
-  local b = { entity_number = i, name = e.name, position = e.position, direction = DIR[e.direction] }
+  local b = {
+    entity_number = i, name = e.name, position = e.position, direction = export.direction(e.direction, DIR),
+  }
   if e.recipe then b.recipe = e.recipe end
   if e.tags and e.tags.station then
     b.station = e.tags.station
@@ -96,19 +98,9 @@ function M.surface_busy(surface_index)
   return jobs.on_surface(storage.jobs, surface_index)
 end
 
--- 신호는 진행 방향 오른쪽, 선로 중심에서 1.5칸 옆 칸 가운데에 선다.
-local function signal_entity(sg, edge_dir)
-  local p = sg.position
-  local forward = (edge_dir == "h" and sg.track == 2) or (edge_dir == "v" and sg.track == 1)
+local function signal_entity(sg)
   local name = sg.type == "chain" and input.CHAIN_SIGNAL or input.SIGNAL
-  if edge_dir == "h" then
-    local side = forward and 1.5 or -1.5
-    local x = p.x + (p.x % 2 == 0 and 0.5 or -0.5)
-    return { name = name, position = { x = x, y = p.y + side }, direction = forward and "east" or "west" }
-  end
-  local side = forward and -1.5 or 1.5
-  local y = p.y + (p.y % 2 == 0 and 0.5 or -0.5)
-  return { name = name, position = { x = p.x + side, y = y }, direction = forward and "south" or "north" }
+  return { name = name, position = sg.position, direction = sg.direction }
 end
 
 local function edge_has_rail(surface, cfg, key)
@@ -150,13 +142,17 @@ function M.rails(player, surface, cfg, list)
   for _, b in ipairs(list) do ri.blocks[#ri.blocks + 1] = { b.bx, b.by } end
   ri.planet = input.planet(surface)
   for _, b in ipairs(rails.bands(ri)) do ri.existing[b.edge] = edge_has_rail(surface, cfg, b.edge) end
-  ri.blocked = band_blocked(surface, rails.bands(ri))
+  ri.station_length = cfg.cars * cfg.car_gap
+  local areas = rails.bands(ri)
+  for _, a in ipairs(rails.turn_areas(ri)) do areas[#areas + 1] = a end
+  ri.blocked = band_blocked(surface, areas)
   local plan, err = rails.generate(ri)
   if not plan then return nil, err end
   local items = rails.items(plan, {
     rail = input.RAIL, elevated = input.ELEVATED_RAIL, ramp = input.RAMP, support = input.SUPPORT,
+    curved_a = input.CURVED_A, curved_b = input.CURVED_B, half_diagonal = input.HALF_DIAGONAL,
   })
-  for _, sg in ipairs(plan.signals) do items[#items + 1] = signal_entity(sg, sg.edge:sub(1, 1)) end
+  for _, sg in ipairs(plan.signals) do items[#items + 1] = signal_entity(sg) end
   if #items > 0 then M.queue("rails", player, surface, items) end
   return #items, plan.skipped
 end
@@ -168,6 +164,7 @@ local function found_boxes(surface, force, area)
     local x, y = math.floor(bb.left_top.x), math.floor(bb.left_top.y)
     out[#out + 1] = {
       type = ent.type,
+      name = ent.name,
       ghost_name = ent.type == "entity-ghost" and ent.ghost_name or nil,
       x = x, y = y, w = math.ceil(bb.right_bottom.x) - x, h = math.ceil(bb.right_bottom.y) - y,
       direction = ent.direction,
@@ -179,16 +176,18 @@ end
 local function planned_boxes(entities, o)
   local out = {}
   for i, e in ipairs(entities) do
-    out[i] = { name = e.name, x = o.x + e.x, y = o.y + e.y, w = e.w, h = e.h, direction = DIR[e.direction] }
+    out[i] = {
+      name = e.name, x = o.x + e.x, y = o.y + e.y, w = e.w, h = e.h, direction = export.direction(e.direction, DIR),
+    }
   end
   return out
 end
 
 local function check_target(surface, force, cfg, t)
-  local area, o = input.interior_area(cfg, t.bx, t.by)
+  local area, o = input.block_area(cfg, t.bx, t.by)
   local found = found_boxes(surface, force, area)
   if #found == 0 then return { blocking = {}, skip = {} }, o end
-  return overlap.check(planned_boxes(t.entities, o), found), o
+  return overlap.check(planned_boxes(t.entities, o), found, input.TRACK), o
 end
 
 local function resolve_targets(surface, cfg, base, list)

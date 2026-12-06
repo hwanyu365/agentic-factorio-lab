@@ -111,15 +111,30 @@ local function index_of(entities)
   return index
 end
 
-function M.refresh(map, cfg, ev, is_built)
-  if ev.type == "entity-ghost" then return nil end
-  local bx, by = grid.block_of(cfg, ev.position.x, ev.position.y)
+local function planned_at(map, bx, by, ev)
   local entry = M.get(map, bx, by)
   if not entry or ev.force ~= entry.force then return nil end
   entry.index = entry.index or index_of(entry.entities)
   local o = entry.origin
   local planned = entry.index[cell(2 * (ev.position.x - o.x), 2 * (ev.position.y - o.y))]
-  if not planned then return nil end
+  if planned then return entry, planned end
+end
+
+-- 블록 칸 윗변의 가로 띠에는 그 블록의 하역 분기와 북쪽 이웃의 적재 분기가 함께 놓인다.
+local function in_band(cfg, by, y)
+  return y - cfg.origin.y - by * cfg.pitch < grid.CONST.B
+end
+
+function M.refresh(map, cfg, ev, is_built)
+  if ev.type == "entity-ghost" then return nil end
+  local bx, by = grid.block_of(cfg, ev.position.x, ev.position.y)
+  local entry, planned = planned_at(map, bx, by, ev)
+  if not entry and in_band(cfg, by, ev.position.y) then
+    by = by - 1
+    entry, planned = planned_at(map, bx, by, ev)
+  end
+  if not entry then return nil end
+  local o = entry.origin
   if planned == ev.name then
     local raw = entry.built + (ev.removed and -1 or 1)
     local built = math.max(0, math.min(entry.total, raw))

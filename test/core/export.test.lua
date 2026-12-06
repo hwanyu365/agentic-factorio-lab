@@ -84,3 +84,20 @@ TestExport["test TC#79 한 격자만 있으면 청사진 하나이고 2칸 격�
   lu.assertEquals(groups[1].anchor, { x = 2, y = 0 })
   lu.assertEquals(#export.blueprints({}, grid2), 0)
 end
+
+TestExport["test TC#120 4방위 이름은 게임 방향 값으로, 16방위 숫자 방향은 그 숫자 그대로 청사진 방향이 된다"] = function()
+  local dirs = { north = 0, east = 4, south = 8, west = 12 }
+  lu.assertEquals(export.direction("east", dirs), 4)
+  lu.assertEquals(export.direction("north", dirs), 0)
+  lu.assertEquals(export.direction(6, dirs), 6)
+  lu.assertEquals(export.direction(14, dirs), 14)
+  local plan = assert(block.generate(F.production()))
+  local seen = 0
+  for _, e in ipairs(export.blueprint_entities(plan.blocks[1].entities)) do
+    if e.name == "half-diagonal-rail" then
+      lu.assertEquals(type(e.direction), "number")
+      seen = seen + 1
+    end
+  end
+  lu.assertEquals(seen, 4)
+end

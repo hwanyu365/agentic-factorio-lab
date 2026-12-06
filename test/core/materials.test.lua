@@ -31,6 +31,14 @@ TestMaterials["test TC#90 블록 계획 건물 이름을 중복 없이 이름 �
   lu.assertEquals(materials.planned_names(list), { "assembling-machine-2", "inserter", "transport-belt" })
 end
 
+TestMaterials["test TC#90 띠 건물(분기 선로·신호)은 계획 이름에서 빠진다"] = function()
+  local list = {
+    { name = "straight-rail" }, { name = "curved-rail-a", band = true }, { name = "rail-signal", band = true },
+    { name = "inserter" },
+  }
+  lu.assertEquals(materials.planned_names(list), { "inserter", "straight-rail" })
+end
+
 TestMaterials["test TC#91 재료 세기는 한 번에 정한 블록 수만 세어 합치고 다 세면 끝을 알린다"] = function()
   local job = materials.new_count({ { bx = 0, by = 0 }, { bx = 1, by = 0 }, { bx = 2, by = 0 } })
   local seen = {}

@@ -19,6 +19,16 @@ local function same_ghost(p, f)
     and f.x == p.x and f.y == p.y and f.direction == p.direction
 end
 
+local function track_found(f, track)
+  if f.type == "entity-ghost" then return track[f.ghost_name] == true end
+  return track[f.name] == true
+end
+
+-- 블록 분기 선로·신호는 철도 띠에 놓여 테두리 철도의 선로·신호와 칸이 겹친다 → 선로끼리는 게임이 잇거나 합친다.
+local function passes(p, f, track)
+  return track ~= nil and track[p.name] == true and track_found(f, track)
+end
+
 local NONE = {}
 
 -- 맵 좌표 범위(±2^20)를 넘지 않으므로 두 좌표를 숫자 하나로 접는다 → 문자열 키를 만들지 않는다 (NFR#4).
@@ -63,7 +73,7 @@ local function touching(index, p)
   return list
 end
 
-function M.check(planned, found)
+function M.check(planned, found, track)
   local result = { blocking = {}, skip = {} }
   local index, box = cell_index(found)
   if not box then return result end
@@ -74,7 +84,7 @@ function M.check(planned, found)
       if intersects(p, f) then
         if same_ghost(p, f) then
           result.skip[i] = true
-        else
+        elseif not passes(p, f, track) then
           result.blocking[#result.blocking + 1] = { index = i, found = f }
         end
       end

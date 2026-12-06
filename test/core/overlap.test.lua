@@ -103,3 +103,27 @@ TestOverlap["test TC#75 발견 건물이 한쪽에 몰려 있어도 겹침 검�
     w = planned[1].w, h = planned[1].h, direction = "north" }
   lu.assertEquals(overlap.check(planned, found), brute(planned, found))
 end
+
+TestOverlap["test TC#121 계획 선로·신호와 이미 있는 선로·신호(유령 포함)는 겹침이 아니고 그 밖의 건물과는 겹침이다"] = function()
+  local track = {
+    ["straight-rail"] = true, ["curved-rail-a"] = true, ["curved-rail-b"] = true,
+    ["rail-signal"] = true, ["rail-chain-signal"] = true,
+  }
+  local planned = {
+    { name = "curved-rail-a", x = 0, y = 0, w = 2, h = 2, direction = 6 },
+    { name = "rail-signal", x = 5, y = 0, w = 1, h = 1, direction = 4 },
+    { name = "curved-rail-b", x = 10, y = 0, w = 2, h = 2, direction = 6 },
+    { name = "assembling-machine-2", x = 20, y = 0, w = 3, h = 3, direction = 0 },
+  }
+  local found = {
+    { type = "straight-rail", name = "straight-rail", x = 0, y = 0, w = 2, h = 2, direction = 4 },
+    { type = "entity-ghost", ghost_name = "rail-chain-signal", x = 5, y = 0, w = 1, h = 1, direction = 4 },
+    { type = "assembling-machine", name = "assembling-machine-2", x = 10, y = 0, w = 3, h = 3, direction = 0 },
+    { type = "straight-rail", name = "straight-rail", x = 20, y = 0, w = 2, h = 2, direction = 4 },
+  }
+  local result = overlap.check(planned, found, track)
+  local hit = {}
+  for _, b in ipairs(result.blocking) do hit[#hit + 1] = b.index end
+  lu.assertEquals(hit, { 3, 4 })
+  lu.assertEquals(result.skip, {})
+end

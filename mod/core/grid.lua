@@ -1,12 +1,12 @@
 local M = {}
 
-M.CONST = { B = 10, C = 14, D = 6, S = 8 }
+M.CONST = { B = 10, C = 14, D = 6, S = 14, J = 12 }
 
 local function ceil2(n) return math.ceil(n / 2) * 2 end
 
 function M.min_pitch(cars, car_gap)
   local c = M.CONST
-  return ceil2(cars * car_gap + 2 * c.S + 2 * c.C + c.B)
+  return ceil2(cars * car_gap + c.B + c.C + c.J + 2 * c.S)
 end
 
 function M.validate(cfg)
