@@ -6,6 +6,7 @@ local calc = require("core.calc")
 local purpose = require("core.purpose")
 local cursor = require("core.cursor")
 local station = require("core.station")
+local unlock = require("core.unlock")
 local notice = require("core.notice")
 local input = require("adapter.input")
 local place = require("adapter.place")
@@ -134,6 +135,77 @@ local function save_grid(player)
   gui.refresh(player)
 end
 
+local function is_built_on(surface, force)
+  return function(name, pos)
+    local found = surface.find_entity(name, pos)
+    return found ~= nil and found.force.name == force
+  end
+end
+
+local function upgrade_rows(player)
+  local map = storage.blocks[player.surface.index] or {}
+  return unlock.rows(map, player.force.name, input.upgrade_view(player.force))
+end
+
+local function show_upgrades(player)
+  if gui.upgrade_open(player) then gui.fill_upgrades(player, player.surface.index, upgrade_rows(player)) end
+end
+
+local function replace_ghost(surface, ghost, to, force, player, recipe)
+  local spec = {
+    name = "entity-ghost", inner_name = to, position = ghost.position, direction = ghost.direction,
+    force = force, player = player, recipe = recipe,
+  }
+  local old = { name = "entity-ghost", inner_name = ghost.ghost_name, position = ghost.position,
+    direction = ghost.direction, force = force, recipe = recipe }
+  ghost.destroy()
+  if surface.create_entity(spec) then return true end
+  surface.create_entity(old)
+  return false
+end
+
+local function apply_marks(player, surface, entry, marks)
+  local force = entry.force
+  local recipe = entry.kind == "production" and entry.request.recipe or nil
+  local marked, ghosts, failed = 0, 0, 0
+  for _, m in ipairs(marks) do
+    local pos = { x = entry.origin.x + m.position.x, y = entry.origin.y + m.position.y }
+    local e = surface.find_entity(m.from, pos)
+    if e and e.force.name == force then
+      if e.order_upgrade({ force = force, target = m.to, player = player }) then
+        marked = marked + 1
+      else
+        failed = failed + 1
+      end
+    else
+      local g = surface.find_entities_filtered({ position = pos, ghost_name = m.from, force = force, limit = 1 })[1]
+      if g then
+        if replace_ghost(surface, g, m.to, force, player, recipe) then ghosts = ghosts + 1 else failed = failed + 1 end
+      end
+    end
+  end
+  return marked, ghosts, failed
+end
+
+local function approve_upgrade(player, element)
+  local surface = game.get_surface(element.tags.surface)
+  if not surface then return notify(player, "upgrade_msg", { code = "no_upgrade" }) end
+  local cfg = storage.grids[surface.index]
+  local bx, by = element.tags.bx, element.tags.by
+  local entry = cfg and blocks.get(storage.blocks[surface.index] or {}, bx, by)
+  local candidates = entry and entry.force == player.force.name and input.upgrade_view(player.force)(entry) or {}
+  local refused = unlock.refusal(candidates, place.busy(surface.index)({ bx = bx, by = by }))
+  if refused then
+    notify(player, "upgrade_msg", refused)
+    return show_upgrades(player)
+  end
+  local marks = unlock.approve(entry, candidates, is_built_on(surface, entry.force))
+  local marked, ghosts, failed = apply_marks(player, surface, entry, marks)
+  render.cell(surface.index, cfg, bx, by)
+  notify(player, "upgrade_msg", { code = "upgrade_ordered", marked = marked, ghosts = ghosts, failed = failed })
+  show_upgrades(player)
+end
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -144,8 +216,34 @@ local CLICKS = {
 }
 
 script.on_event(defines.events.on_gui_click, function(e)
-  local handler = e.element.valid and CLICKS[e.element.name]
-  if handler then handler(game.get_player(e.player_index)) end
+  if not e.element.valid then return end
+  local player = game.get_player(e.player_index)
+  if e.element.tags.afl_upgrade then return approve_upgrade(player, e.element) end
+  local handler = CLICKS[e.element.name]
+  if handler then handler(player) end
+end)
+
+script.on_event(defines.events.on_gui_selected_tab_changed, function(e)
+  if e.element.valid and e.element.get_mod() == script.mod_name then show_upgrades(game.get_player(e.player_index)) end
+end)
+
+script.on_event(defines.events.on_research_finished, function(e)
+  local research = e.research
+  local force = research.force
+  local unlocked = input.unlocked_entities(research)
+  local count = 0
+  if next(unlocked) then
+    local view = input.upgrade_view(force)
+    local all = {}
+    for _, map in pairs(storage.blocks) do
+      for _, row in ipairs(unlock.rows(map, force.name, view)) do all[#all + 1] = row end
+    end
+    count = unlock.newly_upgradable(all, unlocked)
+  end
+  for _, player in pairs(force.connected_players) do
+    if count > 0 then notify(player, nil, { code = "upgrade_available", count = count }) end
+    show_upgrades(player)
+  end
 end)
 
 script.on_event(defines.events.on_gui_selection_state_changed, function(e)
@@ -163,7 +261,9 @@ script.on_event(defines.events.on_lua_shortcut, function(e)
 end)
 
 script.on_event(defines.events.on_player_changed_surface, function(e)
-  gui.refresh(game.get_player(e.player_index))
+  local player = game.get_player(e.player_index)
+  gui.refresh(player)
+  show_upgrades(player)
 end)
 
 local RUN = {}
@@ -256,10 +356,7 @@ local function refresh_state(entity, removed)
   if not (cfg and map) then return end
   local force = entity.force.name
   local ev = { name = entity.name, type = entity.type, force = force, position = entity.position, removed = removed }
-  local changed = blocks.refresh(map, cfg, ev, function(name, pos)
-    local found = surface.find_entity(name, pos)
-    return found ~= nil and found.force.name == force
-  end)
+  local changed = blocks.refresh(map, cfg, ev, is_built_on(surface, force))
   if changed then render.cell(surface.index, cfg, changed.bx, changed.by) end
 end
 

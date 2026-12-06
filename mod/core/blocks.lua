@@ -69,10 +69,20 @@ local function level_of(base)
   return { machine = machine.name, belt = base.belt.name, inserter = base.inserter, pole = base.pole.name }
 end
 
+function M.machine_count(entities, name)
+  local n = 0
+  for _, e in ipairs(entities) do
+    if e.name == name then n = n + 1 end
+  end
+  return n
+end
+
 function M.new_entry(base, request, force, origin, entities)
+  local level = level_of(base)
   return {
     kind = base.kind, request = request, state = "planned", force = force, origin = origin,
-    entities = entities, total = #entities, built = 0, level = level_of(base),
+    entities = entities, total = #entities, built = 0, machines = M.machine_count(entities, level.machine),
+    level = level,
   }
 end
 

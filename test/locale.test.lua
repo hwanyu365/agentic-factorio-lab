@@ -87,6 +87,8 @@ TestLocale["test TC#80 안내는 코드별 로캘 키와 정한 순서의 값으
     { "afl-notice.not_enough_capacity", 1000, 600, 1 })
   lu.assertEquals(notice.localise({ code = "blocked_tiles", tiles = { "1,2", "3,4" } }),
     { "afl-notice.blocked_tiles", 2 })
+  lu.assertEquals(notice.localise({ code = "upgrade_ordered", marked = 4, ghosts = 3, failed = 0 }),
+    { "afl-notice.upgrade_ordered", 4, 3, 0 })
   lu.assertEquals(notice.localise({ code = "does_not_fit", reason = "fluid" }), { "afl-notice.does_not_fit-fluid" })
   lu.assertEquals(notice.localise("no-grid"), { "afl-notice.no-grid" })
   for _, reason in ipairs({ "fluid", "too_many_ingredients", "machine_too_big", "no_resource" }) do

@@ -1,5 +1,7 @@
 local grid = require("core.grid")
 local unlock = require("core.unlock")
+local calc = require("core.calc")
+local blocks = require("core.blocks")
 
 local M = {}
 
@@ -232,6 +234,123 @@ function M.for_block(base, surface, cfg, bx, by)
     input.resource = { name = base.resource.name, mining_time = base.resource.mining_time, tiles = tiles }
   end
   return input
+end
+
+local function entry_of(p, score)
+  return {
+    name = p.name, type = p.type, group = p.fast_replaceable_group, w = p.tile_width, h = p.tile_height, score = score,
+  }
+end
+
+local function listed(filters, ok, score)
+  local out = {}
+  for _, p in pairs(prototypes.get_entity_filtered(filters)) do
+    if ok(p) then out[#out + 1] = entry_of(p, score(p)) end
+  end
+  return out
+end
+
+local function inserter_ok(e)
+  return electric(e) and near(e.inserter_pickup_position) and near(e.inserter_drop_position)
+end
+
+local function machine_list(entry)
+  if entry.kind == "mining" then
+    local res = prototypes.entity[entry.request.resource]
+    if not res then return {} end
+    local category = res.resource_category
+    return listed({ { filter = "type", type = "mining-drill" } },
+      function(e) return square(e) and electric(e) and e.resource_categories[category] end,
+      function(e) return e.mining_speed end)
+  end
+  local proto = prototypes.recipe[entry.request.recipe]
+  if not proto then return {} end
+  local filters = {}
+  for _, cat in pairs(proto.categories) do
+    filters[#filters + 1] = { filter = "crafting-category", crafting_category = cat }
+  end
+  return listed(filters, function(e) return square(e) and electric(e) end,
+    function(e) return e.get_crafting_speed() end)
+end
+
+local function machine_rate(force, entry, name)
+  local p = prototypes.entity[name]
+  if entry.kind == "mining" then
+    local res = prototypes.entity[entry.request.resource]
+    if not res then return nil end
+    return p.mining_speed * (1 + force.mining_drill_productivity_bonus) / res.mineable_properties.mining_time * 60
+  end
+  local er = p.effect_receiver
+  local prod = er and er.base_effect and er.base_effect.productivity or 0
+  local m = { speed = p.get_crafting_speed(), base_productivity = prod }
+  local recipe = prototypes.recipe[entry.request.recipe]
+  if not recipe then return nil end
+  return calc.machine_rate(recipe_table(recipe), m, force.recipes[recipe.name].productivity_bonus)
+end
+
+-- 같은 레시피·자원의 블록이 많으므로 역할별 건물 목록과 해금 여부를 한 번만 만든다.
+function M.upgrade_view(force)
+  local items = placeable_items(force)
+  local shared = {
+    belt = listed({ { filter = "type", type = "transport-belt" } }, function() return true end,
+      function(e) return e.belt_speed end),
+    inserter = listed({ { filter = "type", type = "inserter" } }, inserter_ok,
+      function(e) return e.get_inserter_rotation_speed() end),
+    pole = listed({ { filter = "type", type = "electric-pole" } }, function() return true end,
+      function(e) return e.get_supply_area_distance() end),
+  }
+  local machines, enabled, rates, tiers_of = {}, {}, {}, {}
+  local function is_enabled(name)
+    if enabled[name] == nil then
+      local p = prototypes.entity[name]
+      enabled[name] = p ~= nil and unlocked(p, items)
+    end
+    return enabled[name]
+  end
+  local function tiers_for(key, level)
+    local sig = key .. "|" .. tostring(level.machine) .. "|" .. tostring(level.belt) .. "|" .. tostring(level.inserter)
+      .. "|" .. tostring(level.pole)
+    if not tiers_of[sig] then
+      local tiers, on = {}, {}
+      for role, current in pairs(level) do
+        tiers[role] = unlock.tier(role == "machine" and machines[key] or shared[role] or {}, current)
+        for _, name in ipairs(tiers[role]) do on[name] = is_enabled(name) end
+      end
+      tiers_of[sig] = { tiers = tiers, on = on }
+    end
+    return tiers_of[sig].tiers, tiers_of[sig].on
+  end
+  return function(entry)
+    local key = entry.kind .. ":" .. tostring(entry.request.recipe or entry.request.resource)
+    machines[key] = machines[key] or machine_list(entry)
+    local tiers, on = tiers_for(key, entry.level)
+    rates[key] = rates[key] or {}
+    local r = rates[key]
+    for _, name in ipairs(tiers.machine or {}) do
+      if on[name] and r[name] == nil then r[name] = machine_rate(force, entry, name) end
+    end
+    local current = entry.level.machine
+    if current and r[current] == nil and prototypes.entity[current] then
+      r[current] = machine_rate(force, entry, current)
+    end
+    local count = entry.machines or blocks.machine_count(entry.entities, current)
+    return unlock.upgrade_candidates({ level = entry.level, rates = r, machines = count }, tiers, on)
+  end
+end
+
+function M.unlocked_entities(research)
+  local out = {}
+  for _, e in pairs(research.prototype.effects or {}) do
+    if e.type == "unlock-recipe" then
+      local recipe = prototypes.recipe[e.recipe]
+      for _, p in pairs(recipe and recipe.products or {}) do
+        local item = p.type == "item" and prototypes.item[p.name]
+        local place = item and item.place_result
+        if place then out[place.name] = true end
+      end
+    end
+  end
+  return out
 end
 
 return M
