@@ -145,15 +145,12 @@ local function place_button(player)
 end
 
 local function give_pending()
-  for _, d in ipairs(cursor.due(storage.cursor_pending, game.tick)) do
-    local player = game.get_player(d.player_index)
-    if player and player.valid and player.connected then
-      cursor.deliver(d.result, place.cursor_payload,
-        function(payload) give(player, "plan_msg", place.cursor_setter(player, payload)) end,
-        function(err) notify(player, "plan_msg", err) end,
-        function(r) cursor.defer(storage.cursor_pending, d.player_index, game.tick, r) end)
-    end
-  end
+  cursor.step(storage.cursor_pending, game.tick, place.cursor_payload, function(index)
+    local player = game.get_player(index)
+    if not (player and player.valid and player.connected) then return nil end
+    return function(payload) give(player, "plan_msg", place.cursor_setter(player, payload)) end,
+      function(err) notify(player, "plan_msg", err) end
+  end)
 end
 
 local function save_grid(player)

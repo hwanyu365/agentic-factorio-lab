@@ -34,4 +34,13 @@ function M.due(pending, tick)
   return out
 end
 
+function M.step(pending, tick, convert, on)
+  for _, d in ipairs(M.due(pending, tick)) do
+    local give, report = on(d.player_index)
+    if give then
+      M.deliver(d.result, convert, give, report, function(r) M.defer(pending, d.player_index, tick, r) end)
+    end
+  end
+end
+
 return M

@@ -71,3 +71,26 @@ TestCursor["test TC#130 변환 틱에는 변환 결과를 다시 넣고 다음 �
   lu.assertEquals(#requeued, 1)
   lu.assertEquals(reported, { { code = "too_many_pages" } })
 end
+
+TestCursor["test TC#130 처리 주기에 맞춰 변환 결과를 다시 넣고 다음 틱에 쥐여 주며, 받을 플레이어가 없으면 버린다"] = function()
+  local pending, given, reported = {}, {}, {}
+  local function convert(plan) return { from = plan.id } end
+  local function on(index)
+    if index == 3 then return nil end
+    return function(p) given[#given + 1] = { index, p } end, function(e) reported[#reported + 1] = { index, e } end
+  end
+  cursor.defer(pending, 1, 10, { plan = { id = 1 }, kind = "production" })
+  cursor.defer(pending, 3, 10, { plan = { id = 3 }, kind = "production" })
+  cursor.step(pending, 10, convert, on)
+  lu.assertEquals(given, {})
+  cursor.step(pending, 11, convert, on)
+  lu.assertEquals(given, {})
+  lu.assertEquals(pending[3], nil)
+  lu.assertEquals(pending[1].tick, 11)
+  cursor.step(pending, 11, convert, on)
+  lu.assertEquals(given, {})
+  cursor.step(pending, 12, convert, on)
+  lu.assertEquals(given, { { 1, { from = 1 } } })
+  lu.assertEquals(pending, {})
+  lu.assertEquals(reported, {})
+end
