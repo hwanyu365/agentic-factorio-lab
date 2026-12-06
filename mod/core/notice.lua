@@ -34,6 +34,7 @@ local PARAMS = {
   overlap = { "count" },
   blocks_queued = { "count" },
   blueprint_dropped = { "count" },
+  ghosts_blocked = { "count" },
   blocks_cleared = { "count" },
   no_recipe = {},
   no_resource_selected = {},
