@@ -14,10 +14,11 @@ function M.cancel(pending, player_index)
   pending[player_index] = nil
 end
 
-function M.deliver(result, convert, give, report)
+function M.deliver(result, convert, give, report, requeue)
+  if result.payload then return give(result.payload) end
   local payload, err = convert(result.plan, result.kind)
   if payload then
-    give(payload)
+    requeue({ payload = payload })
   else
     report(err)
   end

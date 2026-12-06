@@ -150,7 +150,8 @@ local function give_pending()
     if player and player.valid and player.connected then
       cursor.deliver(d.result, place.cursor_payload,
         function(payload) give(player, "plan_msg", place.cursor_setter(player, payload)) end,
-        function(err) notify(player, "plan_msg", err) end)
+        function(err) notify(player, "plan_msg", err) end,
+        function(r) cursor.defer(storage.cursor_pending, d.player_index, game.tick, r) end)
     end
   end
 end

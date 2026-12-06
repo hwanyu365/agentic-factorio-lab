@@ -45,21 +45,29 @@ TestCursor["test TC#76 지우기를 부르면 그 플레이어의 결과만 사�
   lu.assertEquals(cursor.due(pending, 11), { { player_index = 2, result = "b" } })
 end
 
-TestCursor["test TC#130 쥐여 주는 틱에 생성 결과를 변환하고, 변환이 실패하면 쥐여 주지 않고 사유를 알린다"] = function()
+TestCursor["test TC#130 변환 틱에는 변환 결과를 다시 넣고 다음 처리 때 쥐여 주며, 변환이 실패하면 쥐여 주지 않고 사유를 알린다"] = function()
   local result = { plan = { id = 1 }, kind = "production" }
-  local got, reported = {}, {}
+  local got, given, reported, requeued = {}, {}, {}, {}
   local function convert(plan, kind)
     got[#got + 1] = { plan = plan, kind = kind }
     return { pages = 1 }
   end
-  cursor.deliver(result, convert, function(p) got.payload = p end, function(e) reported[#reported + 1] = e end)
-  lu.assertEquals(got[1], { plan = { id = 1 }, kind = "production" })
-  lu.assertEquals(got.payload, { pages = 1 })
+  local function give(p) given[#given + 1] = p end
+  local function report(e) reported[#reported + 1] = e end
+  local function requeue(r) requeued[#requeued + 1] = r end
+  cursor.deliver(result, convert, give, report, requeue)
+  lu.assertEquals(got, { { plan = { id = 1 }, kind = "production" } })
+  lu.assertEquals(given, {})
   lu.assertEquals(reported, {})
+  lu.assertEquals(requeued, { { payload = { pages = 1 } } })
 
-  local given = false
-  cursor.deliver(result, function() return nil, { code = "too_many_pages" } end,
-    function() given = true end, function(e) reported[#reported + 1] = e end)
-  lu.assertFalse(given)
+  cursor.deliver(requeued[1], convert, give, report, requeue)
+  lu.assertEquals(#got, 1)
+  lu.assertEquals(given, { { pages = 1 } })
+  lu.assertEquals(#requeued, 1)
+
+  cursor.deliver(result, function() return nil, { code = "too_many_pages" } end, give, report, requeue)
+  lu.assertEquals(#given, 1)
+  lu.assertEquals(#requeued, 1)
   lu.assertEquals(reported, { { code = "too_many_pages" } })
 end
