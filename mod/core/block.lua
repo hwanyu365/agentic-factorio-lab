@@ -273,6 +273,31 @@ local function production_shape(input, f)
   return s
 end
 
+-- 설치본 2.1.25 측정(터보 벨트, 한 종류 품목): 회전 속도마다 손 크기별 초당 처리량 (D#57).
+local HAND = {
+  [0.014] = {
+    pick = { 0.93, 1.87, 2.2, 3.2 },
+    drop = { 0.87, 1.73, 2.5, 3.2 },
+  },
+  [0.04] = {
+    pick = { 2.73, 5.47, 6.7, 10, 10, 12, 14, 13.33, 15, 16.67, 15.77, 17.2, 18.63, 17.27, 18.5, 19.73 },
+    drop = { 2.5, 4.8, 6.9, 8.67, 10, 11.2, 12.37, 13.37, 14.1, 15, 15.77, 16.37, 16.9, 17.5, 18, 18.37 },
+  },
+}
+
+local function by_hand(list, hand) return list[math.min(hand, #list)] end
+
+local function inserter_limit(input, recipe, per_output)
+  local t = HAND[input.inserter_rotation]
+  if not (t and input.inserter_hand) then return nil end
+  local lane = input.belt.speed * 240
+  local pick = math.min(by_hand(t.pick, input.inserter_hand), #recipe.ingredients == 1 and 2 * lane or lane)
+  local drop = input.inserter_belt_stack and math.huge or math.min(by_hand(t.drop, input.inserter_hand), lane)
+  local need = 0
+  for _, ing in ipairs(recipe.ingredients) do need = need + ing.amount end
+  return math.min(drop, pick * per_output / need) * 60
+end
+
 local function production_limits(input, f, s, per_machine)
   local recipe = input.recipe
   local prod = calc.productivity(input.machine, input.research_prod)
@@ -282,10 +307,13 @@ local function production_limits(input, f, s, per_machine)
   for _, ing in ipairs(recipe.ingredients) do
     limit_in = math.min(limit_in, lane * per_output / ing.amount)
   end
+  local machines = s.pairs * 2 * s.per_row
+  local per_inserter = inserter_limit(input, recipe, per_output)
   return {
-    machine = s.pairs * 2 * s.per_row * per_machine,
+    machine = machines * per_machine,
     output = f.P,
     input = limit_in,
+    inserter = per_inserter and machines * per_inserter,
   }
 end
 
@@ -352,7 +380,7 @@ local function production(input, f)
   if not s then return nil, err end
   local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
   local limits = production_limits(input, f, s, per_machine)
-  local capacity = math.min(limits.machine, limits.output, limits.input)
+  local capacity = math.min(limits.machine, limits.output, limits.input, limits.inserter or math.huge)
   local count = math.ceil(input.target / capacity)
   local full = math.ceil(capacity / per_machine)
   local blocks = {}

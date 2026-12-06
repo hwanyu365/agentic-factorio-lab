@@ -235,6 +235,11 @@ function M.production(force, surface, cfg, request)
   input.target = request.target
   input.machine = m
   input.research_prod = r.productivity_bonus
+  local ins = prototypes.entity[input.inserter]
+  local bonus = ins.bulk and force.bulk_inserter_capacity_bonus or force.inserter_stack_size_bonus
+  input.inserter_rotation = ins.get_inserter_rotation_speed()
+  input.inserter_hand = 1 + ins.inserter_stack_size_bonus + bonus
+  input.inserter_belt_stack = force.belt_stack_size_bonus > 0 and (ins.inserter_max_belt_stack_size or 1) > 1
   input.enabled[proto.name] = r.enabled
   if not r.enabled then input.unlocked_by[proto.name] = unlocking_tech(proto.name) end
   return input
