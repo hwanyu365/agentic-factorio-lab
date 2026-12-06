@@ -14,7 +14,34 @@ TestMaterials["test TC#15 재료 목록의 부족량은 max(필요량 − 보유
   })
 end
 
-TestMaterials["test TC#15 유령 목록에서 품목별 필요량을 센다"] = function()
-  lu.assertEquals(materials.required({ { name = "inserter" }, { name = "inserter" }, { name = "pipe" } }),
-    { inserter = 2, pipe = 1 })
+TestMaterials["test TC#87 유령 건물 수를 놓는 아이템과 그 수로 바꾸고 놓는 아이템이 없는 건물은 뺀다"] = function()
+  local place = {
+    ["straight-rail"] = { name = "rail", count = 1 },
+    ["assembling-machine-2"] = { name = "assembling-machine-2", count = 1 },
+    ["half-rail"] = { name = "rail", count = 2 },
+  }
+  local counts = { ["straight-rail"] = 3, ["half-rail"] = 2, ["assembling-machine-2"] = 4, ["no-item"] = 5 }
+  lu.assertEquals(materials.items(counts, place), { rail = 7, ["assembling-machine-2"] = 4 })
+end
+
+TestMaterials["test TC#90 블록 계획 건물 이름을 중복 없이 이름 순으로 낸다"] = function()
+  local list = {
+    { name = "transport-belt" }, { name = "inserter" }, { name = "transport-belt" }, { name = "assembling-machine-2" },
+  }
+  lu.assertEquals(materials.planned_names(list), { "assembling-machine-2", "inserter", "transport-belt" })
+end
+
+TestMaterials["test TC#91 재료 세기는 한 번에 정한 블록 수만 세어 합치고 다 세면 끝을 알린다"] = function()
+  local job = materials.new_count({ { bx = 0, by = 0 }, { bx = 1, by = 0 }, { bx = 2, by = 0 } })
+  local seen = {}
+  local function count_block(cell)
+    seen[#seen + 1] = cell.bx
+    return { inserter = 2, ["transport-belt"] = cell.bx }
+  end
+  lu.assertFalse(materials.step_count(job, 2, count_block))
+  lu.assertEquals(seen, { 0, 1 })
+  lu.assertTrue(materials.step_count(job, 2, count_block))
+  lu.assertEquals(seen, { 0, 1, 2 })
+  lu.assertEquals(job.counts, { inserter = 6, ["transport-belt"] = 3 })
+  lu.assertTrue(materials.step_count(materials.new_count({}), 2, count_block))
 end

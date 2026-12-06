@@ -7,6 +7,8 @@ local purpose = require("core.purpose")
 local cursor = require("core.cursor")
 local station = require("core.station")
 local unlock = require("core.unlock")
+local materials = require("core.materials")
+local handplace = require("core.handplace")
 local notice = require("core.notice")
 local input = require("adapter.input")
 local place = require("adapter.place")
@@ -23,6 +25,7 @@ local function init()
   storage.players = storage.players or {}
   storage.renders = storage.renders or {}
   storage.cursor_pending = storage.cursor_pending or {}
+  storage.material_jobs = storage.material_jobs or {}
 end
 
 script.on_init(init)
@@ -206,6 +209,159 @@ local function approve_upgrade(player, element)
   show_upgrades(player)
 end
 
+local function block_ghosts(surface, force, filter)
+  local cfg = storage.grids[surface.index]
+  local map = storage.blocks[surface.index]
+  if not (cfg and map) then return {} end
+  filter.type, filter.force = "entity-ghost", force
+  return handplace.in_blocks(surface.find_entities_filtered(filter), cfg, map, force.name)
+end
+
+local function place_item(name)
+  local p = prototypes.entity[name]
+  local it = p and p.items_to_place_this and p.items_to_place_this[1]
+  return it and { name = it.name, count = it.count }
+end
+
+local MATERIAL_BLOCKS = 8
+
+local function finish_materials(player, job)
+  local items = {}
+  for name in pairs(job.counts) do items[name] = place_item(name) end
+  local required = materials.items(job.counts, items)
+  local inv = player.get_main_inventory()
+  local have = {}
+  for name in pairs(required) do have[name] = inv and inv.get_item_count(name) or 0 end
+  gui.fill_materials(player, materials.shortage(required, have))
+end
+
+-- 유령을 하나씩 읽지 않고 블록·계획 이름별로 엔진이 센다. 블록이 많으면 한 틱 비용을 넘으므로 여러 틱에 나눈다.
+local function show_materials(player)
+  if not gui.materials_open(player) then return end
+  local surface, force = player.surface, player.force
+  local cfg = storage.grids[surface.index]
+  local cells = {}
+  for bx, column in pairs(cfg and storage.blocks[surface.index] or {}) do
+    for by, entry in pairs(column) do
+      if entry.force == force.name then cells[#cells + 1] = { bx = bx, by = by } end
+    end
+  end
+  local job = materials.new_count(cells)
+  job.surface = surface.index
+  storage.material_jobs[player.index] = job
+  gui.materials_counting(player)
+end
+
+-- 계획 이름 목록은 결과에 영향이 없는 계산 캐시라 storage 밖에 둔다.
+local planned_names = setmetatable({}, { __mode = "k" })
+
+local function count_block(surface, cfg, force)
+  return function(cell)
+    local entry = blocks.get(storage.blocks[surface.index] or {}, cell.bx, cell.by)
+    if not entry then return {} end
+    local names = planned_names[entry.entities] or materials.planned_names(entry.entities)
+    planned_names[entry.entities] = names
+    -- 영역 조회는 상자 교차로 고르므로, 띠에 놓여 경계에 닿기만 한 유령을 빼려고 안쪽으로 줄인다.
+    local area = input.interior_area(cfg, cell.bx, cell.by)
+    area.left_top.x, area.left_top.y = area.left_top.x + 0.1, area.left_top.y + 0.1
+    area.right_bottom.x, area.right_bottom.y = area.right_bottom.x - 0.1, area.right_bottom.y - 0.1
+    local out = {}
+    for _, name in ipairs(names) do
+      local n = surface.count_entities_filtered({ area = area, ghost_name = name, force = force })
+      if n > 0 then out[name] = n end
+    end
+    return out
+  end
+end
+
+local function step_materials()
+  for index, job in pairs(storage.material_jobs) do
+    local player = game.get_player(index)
+    local surface = game.get_surface(job.surface)
+    local cfg = surface and storage.grids[surface.index]
+    if not (player and player.valid and cfg) then
+      storage.material_jobs[index] = nil
+    elseif materials.step_count(job, MATERIAL_BLOCKS, count_block(surface, cfg, player.force)) then
+      storage.material_jobs[index] = nil
+      finish_materials(player, job)
+    end
+  end
+end
+
+local GUIDE_RADIUS = 32
+local GUIDE_COLOR = { r = 1, g = 0.6, b = 0, a = 1 }
+
+local function guide_of(player)
+  storage.players[player.index] = storage.players[player.index] or {}
+  local p = storage.players[player.index]
+  p.guide = p.guide or { on = false, renders = {} }
+  return p.guide
+end
+
+local function clear_guide(guide)
+  for _, r in ipairs(guide.renders) do
+    if r.valid then r.destroy() end
+  end
+  guide.renders, guide.target = {}, nil
+end
+
+local function guide_status(player, guide)
+  if not guide.on then return gui.guide_state(player, false, "") end
+  local t = guide.target
+  if t and t.valid then
+    return gui.guide_state(player, true,
+      { "afl-gui.guide-target", "[entity=" .. t.ghost_name .. "]", t.position.x, t.position.y })
+  end
+  gui.guide_state(player, true, { "afl-gui.guide-none" })
+end
+
+local function in_own_block(force)
+  return function(g)
+    local cfg, map = storage.grids[g.surface_index], storage.blocks[g.surface_index]
+    return cfg and map and #handplace.in_blocks({ g }, cfg, map, force.name) > 0
+  end
+end
+
+local function guide_step(player, guide)
+  local surface = player.physical_surface
+  local here = { surface_index = surface.index, position = player.physical_position }
+  if handplace.keep(guide.target, here, GUIDE_RADIUS, in_own_block(player.force)) then return end
+  clear_guide(guide)
+  local near = block_ghosts(surface, player.force, { position = here.position, radius = GUIDE_RADIUS })
+  local g = handplace.next_ghost(near, here.position)
+  if g then
+    local box = g.selection_box
+    guide.target = g
+    guide.renders[1] = rendering.draw_rectangle({
+      color = GUIDE_COLOR, width = 3, filled = false, left_top = box.left_top, right_bottom = box.right_bottom,
+      surface = surface, players = { player },
+    })
+    if player.character then
+      guide.renders[2] = rendering.draw_line({
+        color = GUIDE_COLOR, width = 2, from = player.character, to = g, surface = surface, players = { player },
+      })
+    end
+  end
+  guide_status(player, guide)
+end
+
+local function toggle_guide(player)
+  local guide = guide_of(player)
+  guide.on = not guide.on
+  clear_guide(guide)
+  if guide.on then return guide_step(player, guide) end
+  guide_status(player, guide)
+end
+
+script.on_nth_tick(30, function()
+  for index, p in pairs(storage.players) do
+    if p.guide and p.guide.on then
+      local player = game.get_player(index)
+      if player and player.valid and player.connected then guide_step(player, p.guide) end
+    end
+  end
+end)
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -213,6 +369,8 @@ local CLICKS = {
   ["afl-calc"] = calculate,
   ["afl-place"] = place_button,
   ["afl-pick-clear"] = function(player) give_tool(player, "plan_msg", "clear") end,
+  ["afl-materials-refresh"] = show_materials,
+  ["afl-guide-toggle"] = toggle_guide,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)
@@ -224,7 +382,10 @@ script.on_event(defines.events.on_gui_click, function(e)
 end)
 
 script.on_event(defines.events.on_gui_selected_tab_changed, function(e)
-  if e.element.valid and e.element.get_mod() == script.mod_name then show_upgrades(game.get_player(e.player_index)) end
+  if not (e.element.valid and e.element.get_mod() == script.mod_name) then return end
+  local player = game.get_player(e.player_index)
+  show_upgrades(player)
+  show_materials(player)
 end)
 
 script.on_event(defines.events.on_research_finished, function(e)
@@ -253,6 +414,8 @@ end)
 local function toggle(e)
   local player = game.get_player(e.player_index)
   gui.toggle(player)
+  local p = storage.players[player.index]
+  if p and p.guide then guide_status(player, p.guide) end
 end
 
 script.on_event(WINDOW, toggle)
@@ -334,6 +497,7 @@ end
 
 script.on_event(defines.events.on_tick, function()
   if next(storage.cursor_pending) then give_pending() end
+  if next(storage.material_jobs) then step_materials() end
   local job, done = place.step(game.tick)
   if not job then return end
   if done and job.dropped then

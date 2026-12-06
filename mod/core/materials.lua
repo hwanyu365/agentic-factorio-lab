@@ -1,11 +1,5 @@
 local M = {}
 
-function M.required(ghosts)
-  local out = {}
-  for _, g in ipairs(ghosts) do out[g.name] = (out[g.name] or 0) + 1 end
-  return out
-end
-
 function M.shortage(required, inventory)
   local rows = {}
   for name, n in pairs(required) do
@@ -14,6 +8,40 @@ function M.shortage(required, inventory)
   end
   table.sort(rows, function(a, b) return a.name < b.name end)
   return rows
+end
+
+function M.items(counts, place)
+  local out = {}
+  for name, n in pairs(counts) do
+    local it = place[name]
+    if it then out[it.name] = (out[it.name] or 0) + n * it.count end
+  end
+  return out
+end
+
+function M.planned_names(entities)
+  local seen, out = {}, {}
+  for _, e in ipairs(entities) do
+    if not seen[e.name] then
+      seen[e.name] = true
+      out[#out + 1] = e.name
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+function M.new_count(cells)
+  return { cells = cells, at = 1, counts = {} }
+end
+
+function M.step_count(job, budget, count_block)
+  local last = math.min(#job.cells, job.at + budget - 1)
+  for i = job.at, last do
+    for name, n in pairs(count_block(job.cells[i])) do job.counts[name] = (job.counts[name] or 0) + n end
+  end
+  job.at = last + 1
+  return job.at > #job.cells
 end
 
 return M

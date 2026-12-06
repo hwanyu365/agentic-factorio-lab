@@ -1,3 +1,5 @@
+local grid = require("core.grid")
+
 local M = {}
 
 function M.next_ghost(ghosts, pos)
@@ -12,6 +14,26 @@ function M.next_ghost(ghosts, pos)
     end
   end
   return best
+end
+
+function M.in_blocks(ghosts, cfg, map, force)
+  local out = {}
+  for _, g in ipairs(ghosts) do
+    local bx, by = grid.block_of(cfg, g.position.x, g.position.y)
+    local entry = map[bx] and map[bx][by]
+    if entry and entry.force == force then
+      local o = grid.interior_origin(cfg, bx, by)
+      if g.position.x >= o.x and g.position.y >= o.y then out[#out + 1] = g end
+    end
+  end
+  return out
+end
+
+function M.keep(target, here, radius, in_block)
+  if not (target and target.valid) or target.surface_index ~= here.surface_index then return false end
+  local dx, dy = target.position.x - here.position.x, target.position.y - here.position.y
+  if dx * dx + dy * dy > radius * radius then return false end
+  return in_block(target) and true or false
 end
 
 return M
