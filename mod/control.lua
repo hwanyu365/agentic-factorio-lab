@@ -36,6 +36,7 @@ local function init()
   storage.material_jobs = storage.material_jobs or {}
   storage.recounts = storage.recounts or blocks.new_queue()
   storage.plan_epoch = storage.plan_epoch or {}
+  blocks.drop_index(storage.blocks)
   for name, n in pairs(storage.plan_epoch) do storage.plan_epoch[name] = n + 1 end
 end
 

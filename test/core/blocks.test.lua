@@ -421,3 +421,34 @@ TestBlocks["test TC#127 대기열은 틱마다 하나만 다시 세고 이미 �
   lu.assertEquals(#rq.items, 0)
   lu.assertEquals(blocks.get(map, 3, 0).state, "building")
 end
+
+TestBlocks["test TC#139 건설 대조는 블록 항목에 위치 색인을 남기지 않고, 계획 목록을 함께 쓰는 블록도 같은 결과를 낸다"] = function()
+  local map = {}
+  blocks.put(map, 1, 0, entry(PLANNED, "planned"))
+  local second = entry(PLANNED, "planned")
+  second.origin = { x = ORIGIN.x + CFG.pitch, y = ORIGIN.y }
+  blocks.put(map, 2, 0, second)
+  lu.assertIs(blocks.get(map, 1, 0).entities, blocks.get(map, 2, 0).entities)
+  local built = { ["inserter@111.5,13.5"] = true }
+  lu.assertEquals(blocks.refresh(map, CFG, INSERTER, world(built)), { bx = 1, by = 0, state = "building" })
+  local other = { name = "inserter", type = "inserter", force = "player" }
+  other.position = { x = 111.5 + CFG.pitch, y = 13.5 }
+  built["inserter@" .. other.position.x .. ",13.5"] = true
+  lu.assertEquals(blocks.refresh(map, CFG, other, world(built)), { bx = 2, by = 0, state = "building" })
+  for _, bx in ipairs({ 1, 2 }) do
+    lu.assertNil(blocks.get(map, bx, 0).index)
+    lu.assertEquals(blocks.get(map, bx, 0).built, 1)
+  end
+end
+
+TestBlocks["test TC#139 저장된 블록 항목의 위치 색인을 지운다"] = function()
+  local all = { [1] = {}, [3] = {} }
+  blocks.put(all[1], 1, 0, entry(PLANNED, "planned"))
+  blocks.put(all[3], 0, 2, entry(PLANNED, "done"))
+  blocks.get(all[1], 1, 0).index = { [1] = "inserter" }
+  blocks.get(all[3], 0, 2).index = { [2] = "inserter" }
+  blocks.drop_index(all)
+  lu.assertNil(blocks.get(all[1], 1, 0).index)
+  lu.assertNil(blocks.get(all[3], 0, 2).index)
+  lu.assertEquals(blocks.get(all[3], 0, 2).state, "done")
+end
