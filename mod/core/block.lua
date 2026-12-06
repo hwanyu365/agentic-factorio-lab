@@ -164,7 +164,7 @@ function Layout:station(role, item)
   local first, last = spans[1][1], spans[#spans][2]
   for _, s in ipairs(spans) do
     for x = s[1], s[2] do
-      self:add(input.inserter, x, ins_y, 1, 1, north and "south" or "north")
+      self:add(input.inserter, x, ins_y, 1, 1, "north")
     end
   end
   if north then
@@ -350,9 +350,10 @@ local function build_production(input, f, s, machines)
   local first_pole_y, last_pole_y
   for k = 0, used_pairs - 1 do
     local y0 = s.top + k * s.unit
+    -- 인서터 방향은 집는 쪽을 가리킨다 (설치본 관측).
     local rows = {
-      { machine_y = y0 + 2, out_y = y0 + 1, in_y = y0 + 2 + w, drop = "north", pick = "north" },
-      { machine_y = y0 + 5 + w, out_y = y0 + 5 + 2 * w, in_y = y0 + 4 + w, drop = "south", pick = "south" },
+      { machine_y = y0 + 2, out_y = y0 + 1, in_y = y0 + 2 + w, from = "south" },
+      { machine_y = y0 + 5 + w, out_y = y0 + 5 + 2 * w, in_y = y0 + 4 + w, from = "north" },
     }
     for x = f.C + 1, trunk_out - 1 do
       lay:belt(x, y0, "east")
@@ -366,8 +367,8 @@ local function build_production(input, f, s, machines)
           local x0 = f.C + 1 + i * w
           local mid = x0 + math.floor(w / 2)
           lay:add(input.machine.name, x0, r.machine_y, w, w, "north", { recipe = recipe.name })
-          lay:add(input.inserter, mid, r.out_y, 1, 1, r.drop)
-          lay:add(input.inserter, mid, r.in_y, 1, 1, r.pick)
+          lay:add(input.inserter, mid, r.out_y, 1, 1, r.from)
+          lay:add(input.inserter, mid, r.in_y, 1, 1, r.from)
           lay:pole(x0, r.out_y)
           lay:pole(x0, r.in_y)
           placed = placed + 1
