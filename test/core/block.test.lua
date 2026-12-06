@@ -502,3 +502,67 @@ TestBlock["test TC#117 신호가 해금되지 않았으면 정거장 블록 생�
     lu.assertEquals(err, { code = "locked", tech = "tech-rail-signal" })
   end
 end
+
+local function cable()
+  return {
+    name = "copper-cable", energy = 0.5,
+    ingredients = { { type = "item", name = "copper-plate", amount = 1 } },
+    results = { { type = "item", name = "copper-cable", amount = 2 } },
+  }
+end
+
+local function fast_turbo(overrides)
+  local input = F.production({
+    machine = { name = "assembling-machine-3", w = 3, speed = 1.25, base_productivity = 0 },
+    belt = { name = "turbo-transport-belt", speed = 0.125 },
+    inserter = "bulk-inserter", inserter_rotation = 0.04, inserter_hand = 1,
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
+TestBlock["test TC#140 인서터 한도는 기계 수 × 기계 하나의 넣기·빼기 한도이고 가장 작은 제약이 용량이다"] = function()
+  local plan = assert(block.generate(fast_turbo()))
+  local machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 2.73 / 2 * 60, 1e-6)
+  local l = plan.limits
+  lu.assertEquals(plan.capacity, math.min(l.machine, l.output, l.input, l.inserter))
+
+  plan = assert(block.generate(fast_turbo({ recipe = cable() })))
+  machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 2.5 * 60, 1e-6)
+
+  plan = assert(block.generate(fast_turbo({ pitch = 60 })))
+  l = plan.limits
+  lu.assertTrue(l.inserter < math.min(l.machine, l.output, l.input))
+  lu.assertEquals(plan.capacity, l.inserter)
+end
+
+TestBlock["test TC#140 손 크기가 크면 측정 표의 값을, 표보다 크면 마지막 값을 쓴다"] = function()
+  local plan = assert(block.generate(fast_turbo({ inserter_hand = 4 })))
+  local machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * math.min(10 / 2, 8.67) * 60, 1e-6)
+  plan = assert(block.generate(fast_turbo({ inserter_hand = 20, recipe = cable() })))
+  lu.assertAlmostEquals(plan.limits.inserter, machines * math.min(19.73 * 2, 18.37) * 60, 1e-6)
+  plan = assert(block.generate(fast_turbo({ inserter = "inserter", inserter_rotation = 0.014, inserter_hand = 2 })))
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 1.87 / 2 * 60, 1e-6)
+end
+
+TestBlock["test TC#140 느린 벨트에서는 벨트 줄 처리량이 넣기·빼기를 막는다"] = function()
+  local yellow = { name = "transport-belt", speed = 0.03125 }
+  local plan = assert(block.generate(fast_turbo({ belt = yellow, inserter_hand = 12, recipe = cable() })))
+  local machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 7.5 * 60, 1e-6)
+  plan = assert(block.generate(fast_turbo({ belt = yellow, inserter_hand = 12 })))
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 15 / 2 * 60, 1e-6)
+end
+
+TestBlock["test TC#140 표에 없는 회전 속도는 인서터 한도가 없고, 쌓아 놓는 인서터는 놓기 한도가 없다"] = function()
+  local plan = assert(block.generate(fast_turbo({ inserter_rotation = 0.02 })))
+  lu.assertNil(plan.limits.inserter)
+  plan = assert(block.generate(F.production()))
+  lu.assertNil(plan.limits.inserter)
+  plan = assert(block.generate(fast_turbo({ recipe = cable(), inserter_hand = 5, inserter_belt_stack = true })))
+  local machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 10 * 2 * 60, 1e-6)
+end
