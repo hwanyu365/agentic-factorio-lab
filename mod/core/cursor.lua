@@ -14,10 +14,11 @@ function M.cancel(pending, player_index)
   pending[player_index] = nil
 end
 
-function M.deliver(result, convert, give, report)
+function M.deliver(result, convert, give, report, requeue)
+  if result.payload then return give(result.payload) end
   local payload, err = convert(result.plan, result.kind)
   if payload then
-    give(payload)
+    requeue({ payload = payload })
   else
     report(err)
   end
@@ -31,6 +32,15 @@ function M.due(pending, tick)
   table.sort(out, function(a, b) return a.player_index < b.player_index end)
   for _, d in ipairs(out) do pending[d.player_index] = nil end
   return out
+end
+
+function M.step(pending, tick, convert, on)
+  for _, d in ipairs(M.due(pending, tick)) do
+    local give, report = on(d.player_index)
+    if give then
+      M.deliver(d.result, convert, give, report, function(r) M.defer(pending, d.player_index, tick, r) end)
+    end
+  end
 end
 
 return M
