@@ -148,12 +148,9 @@ local function give_pending()
   for _, d in ipairs(cursor.due(storage.cursor_pending, game.tick)) do
     local player = game.get_player(d.player_index)
     if player and player.valid and player.connected then
-      local payload, err = place.cursor_payload(d.result.plan, d.result.kind)
-      if payload then
-        give(player, "plan_msg", place.cursor_setter(player, payload))
-      else
-        notify(player, "plan_msg", err)
-      end
+      cursor.deliver(d.result, place.cursor_payload,
+        function(payload) give(player, "plan_msg", place.cursor_setter(player, payload)) end,
+        function(err) notify(player, "plan_msg", err) end)
     end
   end
 end
