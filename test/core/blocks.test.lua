@@ -185,7 +185,7 @@ TestBlocks["test TC#61 배치 작업을 넣을 때 만든 블록 항목은 지�
   local e = blocks.new_entry(base, { recipe = "x" }, "player", ORIGIN, PLANNED)
   lu.assertEquals(e, {
     kind = "production", request = { recipe = "x" }, state = "planned", force = "player", origin = ORIGIN,
-    entities = PLANNED, total = 2, built = 0,
+    entities = PLANNED, total = 2, built = 0, machines = 0,
     level = {
       machine = "assembling-machine-3", belt = "turbo-transport-belt", inserter = "bulk-inserter",
       pole = "medium-electric-pole",
@@ -196,6 +196,19 @@ TestBlocks["test TC#61 배치 작업을 넣을 때 만든 블록 항목은 지�
   lu.assertEquals(blocks.new_entry(mining, {}, "player", ORIGIN, PLANNED).level, {
     machine = "big-mining-drill", belt = "turbo-transport-belt", inserter = "inserter", pole = "medium-electric-pole",
   })
+end
+
+TestBlocks["test TC#84 블록 항목은 기계 역할 건물 수를 담는다"] = function()
+  local base = {
+    kind = "production", machine = { name = "assembling-machine-2" }, belt = { name = "transport-belt" },
+    inserter = "inserter", pole = { name = "small-electric-pole" },
+  }
+  local planned = {
+    { name = "assembling-machine-2", x = 0, y = 0, w = 3, h = 3 },
+    { name = "inserter", x = 1, y = 3, w = 1, h = 1 },
+    { name = "assembling-machine-2", x = 3, y = 0, w = 3, h = 3 },
+  }
+  lu.assertEquals(blocks.new_entry(base, {}, "player", ORIGIN, planned).machines, 2)
 end
 
 TestBlocks["test TC#78 다시 세는 계기가 아닌 이벤트는 블록 전체를 다시 세지 않는다"] = function()

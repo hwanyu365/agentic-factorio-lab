@@ -38,6 +38,9 @@ local PARAMS = {
   no_machine = {},
   calculated = { "machines", "per_machine", "capacity", "blocks" },
   mining_calculated = { "per_machine" },
+  upgrade_available = { "count" },
+  upgrade_ordered = { "marked", "ghosts", "failed" },
+  no_upgrade = {},
 }
 
 M.KEYS = {}

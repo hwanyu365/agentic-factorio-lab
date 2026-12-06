@@ -43,6 +43,60 @@ function M.upgrade_candidates(rec, tiers, enabled, fits)
   return out
 end
 
+-- 같은 성능 값끼리는 이름이 앞선 것을 높은 등급으로 둔다 → 생성 때 고르는 규칙과 같은 건물이 가장 높다.
+function M.tier(list, current)
+  local cur
+  for _, c in ipairs(list) do if c.name == current then cur = c end end
+  if not (cur and cur.group) then return { current } end
+  local same = {}
+  for _, c in ipairs(list) do
+    local fits = c.type == cur.type and c.group == cur.group and c.w == cur.w and c.h == cur.h
+    if fits and (c == cur or c.score ~= cur.score) then same[#same + 1] = c end
+  end
+  table.sort(same, function(a, b)
+    if a.score ~= b.score then return a.score < b.score end
+    return a.name > b.name
+  end)
+  local out = {}
+  for i, c in ipairs(same) do out[i] = c.name end
+  return out
+end
+
+function M.refusal(candidates, busy)
+  if #candidates == 0 then return { code = "no_upgrade" } end
+  if busy then return { code = "job_running" } end
+end
+
+function M.newly_upgradable(rows, unlocked)
+  local n = 0
+  for _, r in ipairs(rows) do
+    for _, c in ipairs(r.candidates) do
+      if unlocked[c.to] then
+        n = n + 1
+        break
+      end
+    end
+  end
+  return n
+end
+
+function M.rows(map, force, candidates_of)
+  local out = {}
+  for bx, column in pairs(map) do
+    for by, entry in pairs(column) do
+      if entry.force == force then
+        local c = candidates_of(entry)
+        if #c > 0 then out[#out + 1] = { bx = bx, by = by, candidates = c } end
+      end
+    end
+  end
+  table.sort(out, function(a, b)
+    if a.by ~= b.by then return a.by < b.by end
+    return a.bx < b.bx
+  end)
+  return out
+end
+
 function M.marks(rec)
   return rec.marks or {}
 end

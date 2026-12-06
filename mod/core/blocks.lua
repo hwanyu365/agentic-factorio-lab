@@ -70,9 +70,14 @@ local function level_of(base)
 end
 
 function M.new_entry(base, request, force, origin, entities)
+  local level = level_of(base)
+  local machines = 0
+  for _, e in ipairs(entities) do
+    if e.name == level.machine then machines = machines + 1 end
+  end
   return {
     kind = base.kind, request = request, state = "planned", force = force, origin = origin,
-    entities = entities, total = #entities, built = 0, level = level_of(base),
+    entities = entities, total = #entities, built = 0, machines = machines, level = level,
   }
 end
 

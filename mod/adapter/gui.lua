@@ -2,6 +2,8 @@ local M = {}
 
 M.WINDOW = "afl-window"
 
+local function alive(e) return e and e.valid end
+
 local function refs(player_index)
   storage.players[player_index] = storage.players[player_index] or {}
   local p = storage.players[player_index]
@@ -68,6 +70,51 @@ local function plan_tab(pane, r)
   r.plan_msg.style.single_line = false
 end
 
+local function upgrade_tab(pane, r)
+  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-upgrade" } })
+  local scroll = pane.add({ type = "scroll-pane", vertical_scroll_policy = "auto" })
+  scroll.style.maximal_height = 400
+  pane.add_tab(tab, scroll)
+  r.upgrades = scroll.add({ type = "table", column_count = 2 })
+end
+
+M.UPGRADE_TAB = 3
+
+local function fmt(v) return v and string.format("%.1f", v) or "-" end
+
+local function row_caption(row)
+  local out = { "", { "afl-gui.upgrade-block", row.bx, row.by } }
+  for _, c in ipairs(row.candidates) do
+    out[#out + 1] = "  [entity=" .. c.from .. "]→[entity=" .. c.to .. "]"
+    if c.rate_before or c.rate_after then
+      out[#out + 1] = { "", " ", { "afl-gui.upgrade-rate", fmt(c.rate_before), fmt(c.rate_after) } }
+    end
+  end
+  return out
+end
+
+function M.upgrade_open(player)
+  local r = refs(player.index)
+  return alive(r.pane) and r.pane.selected_tab_index == M.UPGRADE_TAB
+end
+
+function M.fill_upgrades(player, rows)
+  local r = refs(player.index)
+  if not alive(r.upgrades) then return end
+  r.upgrades.clear()
+  if #rows == 0 then
+    r.upgrades.add({ type = "label", caption = { "afl-gui.upgrade-none" } })
+    return
+  end
+  for _, row in ipairs(rows) do
+    r.upgrades.add({ type = "label", caption = row_caption(row) })
+    r.upgrades.add({
+      type = "button", name = "afl-upgrade-" .. row.bx .. "_" .. row.by, caption = { "afl-gui.upgrade-approve" },
+      tags = { afl_upgrade = true, bx = row.bx, by = row.by },
+    })
+  end
+end
+
 local function restore(r, last)
   if not last then return end
   r.kind.selected_index = last.kind == "mining" and 2 or 1
@@ -91,13 +138,14 @@ function M.toggle(player)
   local pane = frame.add({ type = "tabbed-pane" })
   grid_tab(pane, r)
   plan_tab(pane, r)
+  upgrade_tab(pane, r)
+  r.pane = pane
   pane.selected_tab_index = 1
   restore(r, p.last_input)
   r.progress = frame.add({ type = "label" })
   M.refresh(player)
 end
 
-local function alive(e) return e and e.valid end
 
 function M.refresh(player)
   local r, p = refs(player.index)

@@ -122,3 +122,74 @@ TestUnlock["test TC#17 전주 업그레이드 후보는 1×1 전주끼리만 비
   lu.assertEquals(#c, 1)
   lu.assertEquals(c[1].to, "medium-electric-pole")
 end
+
+local function proto(name, kind, group, size, score)
+  return { name = name, type = kind, group = group, w = size, h = size, score = score }
+end
+
+local CANDIDATES = {
+  proto("assembling-machine-3", "assembling-machine", "assembling-machine", 3, 1.25),
+  proto("chem-lookalike", "furnace", "assembling-machine", 3, 5),
+  proto("electromagnetic-plant", "assembling-machine", "electromagnetic-plant", 4, 2),
+  proto("assembling-machine-1", "assembling-machine", "assembling-machine", 3, 0.5),
+  proto("big-assembler", "assembling-machine", "assembling-machine", 5, 3),
+  proto("assembling-machine-2", "assembling-machine", "assembling-machine", 3, 0.75),
+  proto("lone-machine", "assembling-machine", nil, 3, 9),
+}
+
+TestUnlock["test TC#81 등급 목록은 type·그룹·칸 크기가 같은 건물만 성능 값 오름차순으로 담는다"] = function()
+  lu.assertEquals(unlock.tier(CANDIDATES, "assembling-machine-2"),
+    { "assembling-machine-1", "assembling-machine-2", "assembling-machine-3" })
+end
+
+TestUnlock["test TC#81 성능 값이 현재 건물과 같은 다른 건물은 빼고 같은 값끼리는 이름이 앞선 것을 높은 등급으로 둔다"] = function()
+  local list = {
+    { name = "bulk-inserter", type = "inserter", group = "inserter", w = 1, h = 1, score = 0.04 },
+    { name = "stack-inserter", type = "inserter", group = "inserter", w = 1, h = 1, score = 0.04 },
+    { name = "fast-inserter", type = "inserter", group = "inserter", w = 1, h = 1, score = 0.04 },
+    { name = "inserter", type = "inserter", group = "inserter", w = 1, h = 1, score = 0.014 },
+    { name = "zz-inserter", type = "inserter", group = "inserter", w = 1, h = 1, score = 0.08 },
+    { name = "aa-inserter", type = "inserter", group = "inserter", w = 1, h = 1, score = 0.08 },
+  }
+  lu.assertEquals(unlock.tier(list, "bulk-inserter"), { "inserter", "bulk-inserter", "zz-inserter", "aa-inserter" })
+end
+
+TestUnlock["test TC#86 승인은 후보가 없으면 no_upgrade, 진행 중 작업 블록이면 job_running 으로 거부한다"] = function()
+  lu.assertEquals(unlock.refusal({}, false), { code = "no_upgrade" })
+  lu.assertEquals(unlock.refusal({}, true), { code = "no_upgrade" })
+  lu.assertEquals(unlock.refusal({ { role = "machine" } }, true), { code = "job_running" })
+  lu.assertNil(unlock.refusal({ { role = "machine" } }, false))
+end
+
+TestUnlock["test TC#81 그룹이 없는 현재 건물은 자기 하나만 담는다"] = function()
+  lu.assertEquals(unlock.tier(CANDIDATES, "lone-machine"), { "lone-machine" })
+end
+
+TestUnlock["test TC#82 연구가 해금한 건물이 후보 상위 건물인 블록만 센다"] = function()
+  local rows = {
+    { bx = 0, by = 0, candidates = { { role = "machine", to = "assembling-machine-3" } } },
+    { bx = 1, by = 0, candidates = { { role = "belt", to = "fast-transport-belt" } } },
+    { bx = 2, by = 0, candidates = {
+      { role = "belt", to = "fast-transport-belt" }, { role = "machine", to = "assembling-machine-3" },
+    } },
+  }
+  lu.assertEquals(unlock.newly_upgradable(rows, { ["assembling-machine-3"] = true }), 2)
+  lu.assertEquals(unlock.newly_upgradable(rows, { ["bulk-inserter"] = true }), 0)
+end
+
+TestUnlock["test TC#83 업그레이드 목록은 플레이어 세력의 후보 있는 블록만 좌표 순으로 담는다"] = function()
+  local map = {
+    [2] = { [0] = { force = "player", id = "a" }, [1] = { force = "player", id = "b" } },
+    [0] = { [1] = { force = "player", id = "c" }, [0] = { force = "enemy", id = "d" } },
+    [1] = { [0] = { force = "player", id = "e" } },
+  }
+  local has = { a = true, b = true, c = true, d = true }
+  local function candidates_of(entry)
+    return has[entry.id] and { { role = "machine", to = "x" } } or {}
+  end
+  local rows = unlock.rows(map, "player", candidates_of)
+  local got = {}
+  for i, r in ipairs(rows) do got[i] = r.bx .. "," .. r.by end
+  lu.assertEquals(got, { "2,0", "0,1", "2,1" })
+  lu.assertEquals(rows[1].candidates, { { role = "machine", to = "x" } })
+end
