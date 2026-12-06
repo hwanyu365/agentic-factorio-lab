@@ -111,13 +111,28 @@ local function index_of(entities)
   return index
 end
 
+-- 계획 목록에서 다시 만들 수 있으므로 storage 에 두지 않는다 → 세이브에 블록마다 색인이 쌓이지 않는다.
+local indexes = setmetatable({}, { __mode = "k" })
+
 local function planned_at(map, bx, by, ev)
   local entry = M.get(map, bx, by)
   if not entry or ev.force ~= entry.force then return nil end
-  entry.index = entry.index or index_of(entry.entities)
+  local index = indexes[entry.entities]
+  if not index then
+    index = index_of(entry.entities)
+    indexes[entry.entities] = index
+  end
   local o = entry.origin
-  local planned = entry.index[cell(2 * (ev.position.x - o.x), 2 * (ev.position.y - o.y))]
+  local planned = index[cell(2 * (ev.position.x - o.x), 2 * (ev.position.y - o.y))]
   if planned then return entry, planned end
+end
+
+function M.drop_index(all)
+  for _, map in pairs(all) do
+    for _, column in pairs(map) do
+      for _, entry in pairs(column) do entry.index = nil end
+    end
+  end
 end
 
 -- 블록 칸 윗변의 가로 띠에는 그 블록의 하역 분기와 북쪽 이웃의 적재 분기가 함께 놓인다.
