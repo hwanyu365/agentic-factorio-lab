@@ -156,10 +156,10 @@ local function heading_of(dir, track)
 end
 
 -- 설치본 관측: 선로 끝점의 신호는 진행 방향 오른쪽 칸 가운데에 서고, 방향 값이 진행 방향의 반대여야 선로에 붙는다.
--- 대각선 쪽 끝(3·11)은 관측한 자리만 쓴다.
+-- 대각선 쪽 끝(3·11·15)은 관측한 자리만 쓴다.
 local SIGNAL_OFFSET = {
   [0] = { 1.5, 0.5 }, [3] = { -0.5, 1.5 }, [4] = { -0.5, 1.5 },
-  [8] = { -1.5, -0.5 }, [11] = { 0.5, -1.5 }, [12] = { 0.5, -1.5 },
+  [8] = { -1.5, -0.5 }, [11] = { 0.5, -1.5 }, [12] = { 0.5, -1.5 }, [15] = { 1.5, 0.5 },
 }
 
 function M.signal_at(e, heading)
@@ -167,7 +167,10 @@ function M.signal_at(e, heading)
   return { x = e.x + o[1], y = e.y + o[2] }, (heading + 8) % 16
 end
 
-local function crossing_signals(key, area, input)
+-- 본선 신호를 갈라짐 바로 뒤에 두면 분기 선로와 겹친다 (설치본 관측).
+M.MAIN_SIGNAL = 10
+
+local function crossing_signals(key, area, input, elevated)
   local c, out = grid.CONST, {}
   local nodes = M.edge_nodes(key)
   for track, off in ipairs(M.TRACK_OFFSETS) do
@@ -178,10 +181,18 @@ local function crossing_signals(key, area, input)
       local position, direction = M.signal_at({ x = x, y = y }, heading)
       out[#out + 1] = {
         node = node, edge = key, track = track,
-        type = (enters or area.dir == "h") and "chain" or "rail",
+        type = (enters or area.dir == "h" or track == 2) and "chain" or "rail",
         position = position, direction = direction,
       }
     end
+  end
+  -- 세로 변 북행 선로는 진출 신호가 연쇄라, 서쪽 정거장 분기가 없는 변에도 분기점 본선 신호 자리에 일반 신호를 둬 연쇄를 끊는다.
+  local t = input.pitch - c.C - M.MAIN_SIGNAL
+  local ramped = elevated and t >= elevated.e1 - RAMP - 1 and t <= elevated.e2 + RAMP + 1
+  if area.dir == "v" and not ramped then
+    local x, y = at(area, t, M.TRACK_OFFSETS[2])
+    local position, direction = M.signal_at({ x = x, y = y }, heading_of("v", 2))
+    out[#out + 1] = { main = true, edge = key, track = 2, type = "rail", position = position, direction = direction }
   end
   return out
 end
@@ -287,7 +298,7 @@ function M.generate(input)
         end
         plan.segments[#plan.segments + 1] = { edge = key, track = track, a = a, b = b, elevated = span }
       end
-      for _, sg in ipairs(crossing_signals(key, area, input)) do plan.signals[#plan.signals + 1] = sg end
+      for _, sg in ipairs(crossing_signals(key, area, input, elevated)) do plan.signals[#plan.signals + 1] = sg end
     end
   end
   local skipped = {}

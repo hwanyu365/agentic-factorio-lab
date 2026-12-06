@@ -94,36 +94,7 @@ function Layout:north_pole_span()
   return self.f.C + 1, self.f.C + self.f.S + self.f.T
 end
 
--- 인서터는 벨트의 먼 줄에 놓는다 → 두 재료를 반대로 흐르는 벨트에 내린 뒤 한 칸에 양옆에서 넣어 줄마다 한 종으로 합친다.
-function Layout:split_unload(spans, na, y, stop_x)
-  local c = self.f.C
-  for x = c + 1, spans[na][2] do self:belt(x, y, "west") end
-  local pole_at = {}
-  for _, x in ipairs(self:row_xs(self:north_pole_span())) do pole_at[x] = true end
-  local down
-  for x = spans[#spans][2] + 1, stop_x - 1 do
-    if not pole_at[x] and self:free(x, y, 1, 3) then down = x break end
-  end
-  down = assert(down, "no free column for the second ingredient belt")
-  for x = spans[na + 1][1], down - 1 do self:belt(x, y, "east") end
-  self:belt(down, y, "south")
-  self:belt(down, y + 1, "south")
-  self:belt(down, y + 2, "west")
-  for x = c + 3, down - 1 do self:belt(x, y + 2, "west") end
-  self:belt(c, y, "south")
-  self:belt(c, y + 1, "south")
-  self:belt(c, y + 2, "east")
-  self:belt(c + 1, y + 2, "east")
-  self:belt(c + 2, y + 2, "south")
-  self:belt(c + 2, y + 3, "south")
-  self:belt(c + 2, y + 4, "west")
-  self:belt(c + 1, y + 4, "west")
-  self:belt(c, y + 4, "south")
-  self.trunk_top = y + 5
-end
-
--- 본선 신호를 갈라짐 바로 뒤에 두면 분기 선로와 겹친다 (설치본 관측).
-local MAIN_SIGNAL = 10
+local MAIN_SIGNAL = rails.MAIN_SIGNAL
 
 local BAND = { band = true }
 
@@ -154,8 +125,47 @@ local function wagon_spans(f, xs, run, mirrored)
   return spans
 end
 
-function Layout:station(role, item, second)
+local IDENTITY = {
+  point = function(x, y) return x, y end,
+  cell = function(x, y, w, h) return x, y, w, h end,
+  dir = function(d) return d end,
+  heading = function(h) return h end,
+}
+
+local TURN = { east = "north", north = "west", west = "south", south = "east" }
+
+-- 서쪽 정거장 띠는 북쪽 하역 띠를 블록 안 좌표 (x, y) → (y, L − x) 로 돌린 것이다.
+local function west_of(L)
+  return {
+    point = function(x, y) return y, L - x end,
+    cell = function(x, y, w, h) return y, L - x - w, h, w end,
+    dir = function(d) return TURN[d] end,
+    heading = function(h) return (h + 12) % 16 end,
+  }
+end
+
+function Layout:station(role, item, opts)
+  opts = opts or {}
   local f, input = self.f, self.input
+  local tf = opts.west and west_of(f.L) or IDENTITY
+  local function at(x, y)
+    local px, py = tf.point(x, y)
+    return { x = px, y = py }
+  end
+  local function put(name, x, y, w, h, direction, extra)
+    local cx, cy, cw, ch = tf.cell(x, y, w, h)
+    return self:add(name, cx, cy, cw, ch, tf.dir(direction), extra)
+  end
+  local function turn(list)
+    local out = {}
+    for k, h in ipairs(list) do out[k] = tf.heading(h) end
+    return out
+  end
+  local function from(x, y, heading)
+    local p = at(x, y)
+    p.heading = tf.heading(heading)
+    return p
+  end
   local xs = f.C + f.S
   local north = role == "unload"
   local track_y = north and 0 or f.L - 2
@@ -164,23 +174,24 @@ function Layout:station(role, item, second)
   local pole_y = north and 4 or f.L - 5
   local run = math.ceil(f.T / 2) * 2
   for x = xs, xs + run - 1, 2 do
-    self:add(input.rail, x, track_y, 2, 2, "east")
+    put(input.rail, x, track_y, 2, 2, "east")
   end
   local outer_y = north and (rails.TRACK_OFFSETS[2] - grid.CONST.B) or (f.L + rails.TRACK_OFFSETS[1])
   local line_y = track_y + 1
   local east = xs + run + f.S
-  self.tracks[#self.tracks + 1] = { a = { x = xs, y = line_y }, b = { x = xs + run, y = line_y } }
-  self.tracks[#self.tracks + 1] = { branch = true, inner = { x = xs, y = line_y }, outer = { x = f.C, y = outer_y } }
+  local west = opts.west or nil
+  self.tracks[#self.tracks + 1] = { a = at(xs, line_y), b = at(xs + run, line_y), west = west }
+  self.tracks[#self.tracks + 1] = { branch = true, west = west, inner = at(xs, line_y), outer = at(f.C, outer_y) }
   self.tracks[#self.tracks + 1] = {
-    branch = true, inner = { x = xs + run, y = line_y }, outer = { x = east, y = outer_y },
+    branch = true, west = west, inner = at(xs + run, line_y), outer = at(east, outer_y),
   }
   -- 정거장 선로 끝의 출구 신호 자리는 정거장과 겹쳐 놓이지 않는다 → 합쳐지는 첫 조각 끝에 둔다 (설치본 관측).
   if north then
-    self:branch({ x = f.C, y = outer_y, heading = 4 }, { 5, 5, 4 })
-    local merge = self:branch({ x = xs + run, y = line_y, heading = 4 }, { 3, 3, 4 })
-    self:signal({ x = f.C + MAIN_SIGNAL, y = outer_y }, 4)
-    self:signal({ x = xs, y = line_y }, 4)
-    self:signal(merge, 3)
+    self:branch(from(f.C, outer_y, 4), turn({ 5, 5, 4 }))
+    local merge = self:branch(from(xs + run, line_y, 4), turn({ 3, 3, 4 }))
+    self:signal(at(f.C + MAIN_SIGNAL, outer_y), tf.heading(4))
+    self:signal(at(xs, line_y), tf.heading(4))
+    self:signal(merge, tf.heading(3))
   else
     self:branch({ x = east, y = outer_y, heading = 12 }, { 13, 13, 12 })
     local merge = self:branch({ x = xs, y = line_y, heading = 12 }, { 11, 11, 12 })
@@ -191,28 +202,44 @@ function Layout:station(role, item, second)
   local tags = { station = station.name(role, item), limit = station.LIMIT }
   local spans
   if north then
-    self:add(input.stop, xs + run - 2, ins_y, 2, 2, "east", { tags = tags })
+    put(input.stop, xs + run - 2, ins_y, 2, 2, "east", { tags = tags })
     spans = wagon_spans(f, xs, run, false)
   else
     self:add(input.stop, xs, belt_y, 2, 2, "west", { tags = tags })
     spans = wagon_spans(f, xs, run, true)
   end
   local first, last = spans[1][1], spans[#spans][2]
-  local split = north and second and math.ceil(#spans / 2)
-  for k, s in ipairs(spans) do
-    local extra = split and { filter = k <= split and item or second } or nil
+  local extra = opts.filter and { filter = opts.filter } or nil
+  for _, s in ipairs(spans) do
     for x = s[1], s[2] do
-      self:add(input.inserter, x, ins_y, 1, 1, "north", extra)
+      put(input.inserter, x, ins_y, 1, 1, "north", extra)
     end
   end
-  if split then
-    self:split_unload(spans, split, belt_y, xs + run - 2)
+  if opts.west then
+    return pole_y, first, last, xs + run
   elseif north then
     for x = f.C + 1, last do self:belt(x, belt_y, "west") end
   else
     for x = first, f.L - f.C - 2 do self:belt(x, belt_y, "west") end
   end
   return pole_y, first, last
+end
+
+-- 둘째 재료는 서쪽 띠 x = 3 열을 북쪽으로 흘러 정거장(x = 2·3) 바로 남쪽 행에서 x = 4 로 비키고, y = C 행에서 재료 간선에 서쪽 옆으로 들어간다.
+function Layout:west_unload(item, first_pole_y)
+  local f = self.f
+  local L, C = f.L, f.C
+  local _, first, _, stop_end = self:station("unload", item, { west = true, filter = item })
+  local jog = L - stop_end + 2
+  for y = jog + 1, L - first - 1 do self:belt(3, y, "north") end
+  self:belt(3, jog, "east")
+  for y = C + 1, jog do self:belt(4, y, "north") end
+  self:belt(4, C, "east")
+  for x = 5, C - 1 do self:belt(x, C, "east") end
+  local wire_y = jog + 1
+  for _, y in ipairs(self:row_xs(wire_y, L - C - 1)) do self:pole(4, y) end
+  self:pole_row(wire_y, 4, C - 1)
+  self:connect_column(C - 1, wire_y, first_pole_y)
 end
 
 function M.nearest_tile(cands, ex, ey, range2)
@@ -228,7 +255,7 @@ function M.nearest_tile(cands, ex, ey, range2)
   return best
 end
 
-function Layout:rods(rod_rows)
+function Layout:rods(rod_rows, rod_x)
   local input, f = self.input, self.f
   local range2 = input.rod.range ^ 2
   local rods = {}
@@ -247,6 +274,11 @@ function Layout:rods(rod_rows)
   for _, y in ipairs(rod_rows) do
     for x = f.C, f.L - f.C - 1 do
       if self:free(x, y, 1, 1) then cands[#cands + 1] = { x, y } end
+    end
+  end
+  if rod_x then
+    for y = f.C, f.L - f.C - 1 do
+      if self:free(rod_x, y, 1, 1) then cands[#cands + 1] = { rod_x, y } end
     end
   end
   for _, e in ipairs(targets) do
@@ -382,7 +414,8 @@ local function build_production(input, f, s, machines)
   lay.poles = {}
   local recipe = input.recipe
   local second = recipe.ingredients[2]
-  local north_pole_y = lay:station("unload", recipe.ingredients[1].name, second and second.name)
+  local first_item = recipe.ingredients[1].name
+  local north_pole_y = lay:station("unload", first_item, { filter = second and first_item })
   local south_pole_y = lay:station("load", recipe.results[1].name)
   local w = s.w
   local trunk_in, trunk_out = f.C, f.L - f.C - 1
@@ -424,7 +457,8 @@ local function build_production(input, f, s, machines)
     end
   end
   local last_material = s.top + (used_pairs - 1) * s.unit + 3 + w
-  for y = lay.trunk_top or 3, last_material do
+  if second then lay:belt(trunk_in, 2, "south") end
+  for y = 3, last_material do
     if lay:free(trunk_in, y, 1, 1) then lay:belt(trunk_in, y, y == last_material and "east" or "south") end
   end
   for y = s.top, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
@@ -433,10 +467,11 @@ local function build_production(input, f, s, machines)
   lay:connect_column(px, north_pole_y, first_pole_y)
   lay:connect_column(px, last_pole_y, south_pole_y)
   lay:pole_row(south_pole_y, px, f.L - f.C - 2)
+  if second then lay:west_unload(second.name, first_pole_y) end
   if f.fulgora then
     local rows = { 5, f.L - 6 }
     for k = 0, s.pairs do rows[#rows + 1] = f.C + k * s.unit end
-    lay:rods(rows)
+    lay:rods(rows, second and 5)
   end
   return { entities = lay.entities, tracks = lay.tracks }
 end

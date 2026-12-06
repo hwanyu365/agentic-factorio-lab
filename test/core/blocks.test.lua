@@ -347,6 +347,18 @@ TestBlocks["test TC#118 가로 띠에 지어진 건물은 자기 칸 다음 북�
   lu.assertEquals(blocks.get(map, 1, 0).built, 0)
 end
 
+TestBlocks["test TC#118 세로 띠의 서쪽 분기 건물은 자기 칸 블록의 계획 건물이라 그 블록을 갱신한다"] = function()
+  local map = {}
+  blocks.put(map, 1, 1, at({ x = 110, y = 110 }, {
+    { name = "rail-signal", x = -2, y = 66, w = 1, h = 1 },
+    { name = "inserter", x = 5, y = 5, w = 1, h = 1 },
+  }))
+  local signal = { name = "rail-signal", type = "rail-signal", force = "player", position = { x = 108.5, y = 176.5 } }
+  local r = blocks.refresh(map, CFG, signal, world({ ["rail-signal@108.5,176.5"] = true }))
+  lu.assertEquals(r, { bx = 1, by = 1, state = "building" })
+  lu.assertEquals(blocks.get(map, 1, 1).built, 1)
+end
+
 local function inserter_at(x)
   return { name = "inserter", type = "inserter", force = "player", position = { x = x, y = 13.5 } }
 end
