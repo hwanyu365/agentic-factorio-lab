@@ -121,11 +121,6 @@ local function best(filters, items, ok, score)
   return chosen
 end
 
-local function amount(p)
-  local a = p.amount or ((p.amount_min + p.amount_max) / 2)
-  return a * (p.probability or 1)
-end
-
 local function spoils(p)
   return p.type == "item" and prototypes.item[p.name].get_spoil_ticks() > 0
 end
@@ -136,7 +131,7 @@ local function recipe_table(proto)
     ingredients[#ingredients + 1] = { type = i.type, name = i.name, amount = i.amount, spoils = spoils(i) }
   end
   for _, p in pairs(proto.products) do
-    results[#results + 1] = { type = p.type, name = p.name, amount = amount(p), spoils = spoils(p) }
+    results[#results + 1] = { type = p.type, name = p.name, amount = calc.product_amount(p), spoils = spoils(p) }
   end
   return { name = proto.name, energy = proto.energy, ingredients = ingredients, results = results }
 end
