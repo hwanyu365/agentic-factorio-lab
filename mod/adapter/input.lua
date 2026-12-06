@@ -7,6 +7,9 @@ local M = {}
 
 M.CARS = 5
 M.RAIL = "straight-rail"
+M.ELEVATED_RAIL = "elevated-straight-rail"
+M.RAMP = "rail-ramp"
+M.SUPPORT = "rail-support"
 M.STOP = "train-stop"
 M.CHAIN_SIGNAL = "rail-chain-signal"
 M.SIGNAL = "rail-signal"
@@ -78,7 +81,12 @@ end
 
 function M.rail_input(force)
   local input = { rail = M.RAIL, chain_signal = M.CHAIN_SIGNAL, signal = M.SIGNAL, enabled = {}, unlocked_by = {} }
-  add_buildings(input, { M.RAIL, M.CHAIN_SIGNAL, M.SIGNAL }, placeable_items(force))
+  add_buildings(input, { M.RAIL, M.CHAIN_SIGNAL, M.SIGNAL, M.RAMP, M.SUPPORT }, placeable_items(force))
+  local ramp, support = prototypes.entity[M.RAMP], prototypes.entity[M.SUPPORT]
+  input.elevated_unlocked = ramp ~= nil and support ~= nil and input.enabled[M.RAMP] and input.enabled[M.SUPPORT]
+  input.foundations_unlocked = force.rail_support_on_deep_oil_ocean
+  input.ramp_range = ramp and ramp.support_range or 0
+  input.support_range = support and support.support_range or 0
   return input
 end
 
@@ -172,6 +180,18 @@ function M.water_tiles(surface, area, origin)
   local out = {}
   for _, t in pairs(surface.find_tiles_filtered({ area = area, collision_mask = "water_tile" })) do
     out[(t.position.x - origin.x) .. "," .. (t.position.y - origin.y)] = "water"
+  end
+  return out
+end
+
+-- 용암도 물 충돌 층을 가져 물로 잡히지만, 지지대는 용암에 놓이지 않고 깊은 원유 바다는 기술 뒤에만 놓인다.
+function M.rail_tiles(surface, area)
+  local out = M.water_tiles(surface, area, { x = 0, y = 0 })
+  for _, t in pairs(surface.find_tiles_filtered({ area = area, name = "oil-ocean-deep" })) do
+    out[t.position.x .. "," .. t.position.y] = "deep"
+  end
+  for _, t in pairs(surface.find_tiles_filtered({ area = area, collision_mask = "lava_tile" })) do
+    out[t.position.x .. "," .. t.position.y] = "lava"
   end
   return out
 end

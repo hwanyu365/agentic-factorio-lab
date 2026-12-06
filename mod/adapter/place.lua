@@ -126,9 +126,12 @@ end
 
 local function band_blocked(surface, bands)
   local blocked = {}
-  for _, b in ipairs(bands) do
-    local area = { left_top = { x = b.x, y = b.y }, right_bottom = { x = b.x + b.w, y = b.y + b.h } }
-    for k, v in pairs(input.water_tiles(surface, area, { x = 0, y = 0 })) do blocked[k] = v end
+  local areas = {}
+  for i, b in ipairs(bands) do
+    areas[i] = { left_top = { x = b.x, y = b.y }, right_bottom = { x = b.x + b.w, y = b.y + b.h } }
+    for k, v in pairs(input.rail_tiles(surface, areas[i])) do blocked[k] = v end
+  end
+  for _, area in ipairs(areas) do
     for _, c in pairs(surface.find_entities_filtered({ area = area, type = "cliff" })) do
       local bb = c.bounding_box
       for x = math.floor(bb.left_top.x), math.ceil(bb.right_bottom.x) - 1 do
@@ -144,23 +147,14 @@ function M.rails(player, surface, cfg, list)
   ri.origin, ri.pitch, ri.existing = cfg.origin, cfg.pitch, {}
   ri.blocks = {}
   for _, b in ipairs(list) do ri.blocks[#ri.blocks + 1] = { b.bx, b.by } end
-  ri.planet, ri.elevated_unlocked, ri.foundations_unlocked = input.planet(surface), false, false
+  ri.planet = input.planet(surface)
   for _, b in ipairs(rails.bands(ri)) do ri.existing[b.edge] = edge_has_rail(surface, cfg, b.edge) end
   ri.blocked = band_blocked(surface, rails.bands(ri))
   local plan, err = rails.generate(ri)
   if not plan then return nil, err end
-  local items = {}
-  for _, s in ipairs(plan.segments) do
-    if s.a.y == s.b.y then
-      for x = s.a.x + 1, s.b.x - 1, 2 do
-        items[#items + 1] = { name = input.RAIL, position = { x = x, y = s.a.y }, direction = "east", w = 2, h = 2 }
-      end
-    else
-      for y = s.a.y + 1, s.b.y - 1, 2 do
-        items[#items + 1] = { name = input.RAIL, position = { x = s.a.x, y = y }, direction = "north", w = 2, h = 2 }
-      end
-    end
-  end
+  local items = rails.items(plan, {
+    rail = input.RAIL, elevated = input.ELEVATED_RAIL, ramp = input.RAMP, support = input.SUPPORT,
+  })
   for _, sg in ipairs(plan.signals) do items[#items + 1] = signal_entity(sg, sg.edge:sub(1, 1)) end
   if #items > 0 then M.queue("rails", player, surface, items) end
   return #items, plan.skipped

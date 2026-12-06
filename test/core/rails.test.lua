@@ -89,67 +89,181 @@ TestRails["test TC#5 배치 불가 칸이 있는 구간은 건너뛰고 사유�
   lu.assertEquals(plan.skipped, { { edge = "h:1,0", reason = "blocked", tiles = { "150,5" } } })
 end
 
-local function sea(kind)
+local function sea_with(kind, from, to, rows)
   local b = {}
-  for x = 130, 170 do
-    for y = 0, 9 do b[x .. "," .. y] = kind end
+  for x = from, to do
+    for y = 0, rows or 9 do b[x .. "," .. y] = kind end
   end
   return b
 end
 
-TestRails["test TC#21 풀고라 바다 구간은 조건이 맞으면 고가 철도·경사로·지지대로 놓인다"] = function()
-  local plan = rails.generate(input({
-    planet = "fulgora", elevated_unlocked = true,
-    blocked = { ["140,5"] = "water", ["141,5"] = "water", ["150,2"] = "water" },
-  }))
-  local found = false
-  for _, s in ipairs(plan.segments) do
-    if s.edge == "h:1,0" then
-      lu.assertTrue(s.elevated)
-      found = true
-    elseif s.edge == "h:0,0" then
-      lu.assertFalse(s.elevated)
+local function fulgora(extra)
+  local e = { planet = "fulgora", elevated_unlocked = true }
+  for k, v in pairs(extra) do e[k] = v end
+  return input(e)
+end
+
+local function of_edge(list, edge)
+  local out = {}
+  for _, x in ipairs(list) do if x.edge == edge then out[#out + 1] = x end end
+  return out
+end
+
+local function assert_supported(plan, edge, from, to)
+  for _, track_y in ipairs({ 3, 7 }) do
+    local spans = { { from, from + 8 }, { to - 8, to } }
+    for _, sp in ipairs(of_edge(plan.supports, edge)) do
+      if sp.y == track_y then spans[#spans + 1] = { sp.x - 10, sp.x + 10 } end
     end
-  end
-  lu.assertTrue(found)
-  lu.assertEquals(#plan.ramps, 2)
-  lu.assertTrue(#plan.supports > 0)
-  local xs = { 100 }
-  for _, sp in ipairs(plan.supports) do
-    if sp.edge == "h:1,0" then
-      lu.assertNil(({ ["140,5"] = 1, ["141,5"] = 1 })[sp.x .. "," .. sp.y])
-      xs[#xs + 1] = sp.x
+    table.sort(spans, function(a, b) return a[1] < b[1] end)
+    local reach = from
+    for _, sp in ipairs(spans) do
+      lu.assertTrue(sp[1] <= reach, edge .. " track " .. track_y .. " unsupported from " .. reach)
+      reach = math.max(reach, sp[2])
     end
+    lu.assertTrue(reach >= to)
   end
-  xs[#xs + 1] = 199
-  table.sort(xs)
-  for i = 2, #xs do lu.assertTrue(xs[i] - xs[i - 1] <= 11) end
-  lu.assertTrue(xs[2] - xs[1] <= 9, "first support is beyond the ramp range")
-  lu.assertTrue(xs[#xs] - xs[#xs - 1] <= 9, "last support is beyond the ramp range")
+end
+
+TestRails["test TC#21 풀고라 바다 구간은 두 선로 모두 경사로·지지대로 받친 고가 철도로 놓인다"] = function()
+  local plan = rails.generate(fulgora({ blocked = sea_with("water", 130, 170) }))
   lu.assertEquals(plan.skipped, {})
+  local seg = of_edge(plan.segments, "h:1,0")
+  lu.assertEquals(#seg, 2)
+  for _, s in ipairs(seg) do lu.assertEquals(s.elevated, { from = 130, to = 172 }) end
+  for _, s in ipairs(of_edge(plan.segments, "h:0,0")) do lu.assertNil(s.elevated) end
+  local ramps = of_edge(plan.ramps, "h:1,0")
+  table.sort(ramps, function(a, b) return a.y * 1000 + a.x < b.y * 1000 + b.x end)
+  lu.assertEquals(ramps, {
+    { edge = "h:1,0", track = 1, x = 122, y = 3, dir = "east" },
+    { edge = "h:1,0", track = 1, x = 180, y = 3, dir = "west" },
+    { edge = "h:1,0", track = 2, x = 122, y = 7, dir = "east" },
+    { edge = "h:1,0", track = 2, x = 180, y = 7, dir = "west" },
+  })
+  for _, sp in ipairs(of_edge(plan.supports, "h:1,0")) do
+    lu.assertEquals(sp.x % 2, 0)
+    lu.assertTrue(sp.y == 3 or sp.y == 7)
+    lu.assertTrue(sp.x >= 132 and sp.x <= 170)
+  end
+  assert_supported(plan, "h:1,0", 130, 172)
+end
+
+TestRails["test TC#21 세로 변은 경사로가 남북 방향이고 같은 규칙으로 받친다"] = function()
+  local blocked = {}
+  for y = 130, 170 do for x = 100, 109 do blocked[x .. "," .. y] = "water" end end
+  local plan = rails.generate(fulgora({ blocked = blocked }))
+  lu.assertEquals(plan.skipped, {})
+  local ramps = of_edge(plan.ramps, "v:1,1")
+  table.sort(ramps, function(a, b) return a.x * 1000 + a.y < b.x * 1000 + b.y end)
+  lu.assertEquals(ramps, {
+    { edge = "v:1,1", track = 1, x = 103, y = 122, dir = "south" },
+    { edge = "v:1,1", track = 1, x = 103, y = 180, dir = "north" },
+    { edge = "v:1,1", track = 2, x = 107, y = 122, dir = "south" },
+    { edge = "v:1,1", track = 2, x = 107, y = 180, dir = "north" },
+  })
+  for _, sp in ipairs(of_edge(plan.supports, "v:1,1")) do
+    lu.assertTrue(sp.x == 103 or sp.x == 107)
+    lu.assertEquals(sp.y % 2, 0)
+  end
 end
 
 TestRails["test TC#21 바다를 건널 수 없으면 사유와 함께 건너뛴다"] = function()
+  local mixed = sea_with("deep", 130, 170, 4)
+  for x = 130, 170 do for y = 5, 9 do mixed[x .. "," .. y] = "cliff" end end
   local cases = {
-    {
-      extra = { planet = "fulgora", elevated_unlocked = false, blocked = { ["150,2"] = "water" } },
-      reason = "elevated_locked",
-    },
-    { extra = { planet = "fulgora", elevated_unlocked = true, blocked = sea("deep") }, reason = "foundations_locked" },
-    { extra = { planet = "fulgora", elevated_unlocked = true, blocked = sea("water") }, reason = "support_gap" },
-    { extra = { planet = "nauvis", elevated_unlocked = true, blocked = { ["150,2"] = "water" } }, reason = "blocked" },
+    { extra = { elevated_unlocked = false, blocked = sea_with("water", 130, 170) }, reason = "elevated_locked" },
+    { extra = { blocked = sea_with("water", 115, 120) }, reason = "ramp_room" },
+    { extra = { blocked = sea_with("water", 170, 185) }, reason = "ramp_room" },
+    { extra = { blocked = sea_with("cliff", 130, 170) }, reason = "support_gap" },
+    { extra = { blocked = sea_with("deep", 130, 170) }, reason = "foundations_locked" },
+    { extra = { planet = "nauvis", blocked = { ["150,2"] = "water" } }, reason = "blocked" },
+    { extra = { blocked = sea_with("water", 126, 140) }, reason = "ramp_room" },
+    { extra = { blocked = sea_with("water", 160, 183) }, reason = "ramp_room" },
+    { extra = { blocked = mixed }, reason = "support_gap" },
   }
   for _, c in ipairs(cases) do
-    local plan = rails.generate(input(c.extra))
+    local plan = rails.generate(fulgora(c.extra))
     lu.assertNil(edges_of(plan)["h:1,0"], c.reason)
     local reason
     for _, s in ipairs(plan.skipped) do if s.edge == "h:1,0" then reason = s.reason end end
     lu.assertEquals(reason, c.reason)
+    lu.assertEquals(#of_edge(plan.ramps, "h:1,0"), 0)
+    lu.assertEquals(#of_edge(plan.supports, "h:1,0"), 0)
   end
-  local plan = rails.generate(input({
-    planet = "fulgora", elevated_unlocked = true, foundations_unlocked = true, blocked = sea("deep"),
-  }))
+  local plan = rails.generate(fulgora({ foundations_unlocked = true, blocked = sea_with("deep", 130, 170) }))
   lu.assertTrue(edges_of(plan)["h:1,0"])
+  assert_supported(plan, "h:1,0", 130, 172)
+end
+
+TestRails["test TC#21 경사로 자리는 교차 구간·신호 칸 바로 바깥까지 쓰고, 짧은 바다는 지지대 없이 경사로로 받친다"] = function()
+  local plan = rails.generate(fulgora({ blocked = sea_with("water", 128, 140) }))
+  lu.assertEquals(plan.skipped, {})
+  lu.assertEquals(of_edge(plan.segments, "h:1,0")[1].elevated, { from = 128, to = 142 })
+  plan = rails.generate(fulgora({ blocked = sea_with("water", 160, 181) }))
+  lu.assertEquals(plan.skipped, {})
+  lu.assertEquals(of_edge(plan.segments, "h:1,0")[1].elevated, { from = 160, to = 182 })
+  plan = rails.generate(fulgora({ blocked = sea_with("water", 131, 145) }))
+  lu.assertEquals(of_edge(plan.segments, "h:1,0")[1].elevated, { from = 130, to = 146 })
+  lu.assertEquals(#of_edge(plan.supports, "h:1,0"), 0)
+  assert_supported(plan, "h:1,0", 130, 146)
+end
+
+TestRails["test TC#93 지지대는 물 칸에 놓이고 깊은 원유 바다는 해금 뒤에만, 용암·절벽은 쓰지 않는다"] = function()
+  local blocked = sea_with("deep", 130, 170)
+  for k, v in pairs(sea_with("water", 146, 161)) do blocked[k] = v end
+  local plan = rails.generate(fulgora({ blocked = blocked }))
+  lu.assertEquals(plan.skipped, {})
+  assert_supported(plan, "h:1,0", 130, 172)
+  for _, sp in ipairs(of_edge(plan.supports, "h:1,0")) do
+    for x = sp.x - 2, sp.x + 1 do
+      for y = sp.y - 2, sp.y + 1 do lu.assertNotEquals(blocked[x .. "," .. y], "deep") end
+    end
+  end
+  lu.assertEquals(rails.generate(fulgora({ blocked = sea_with("lava", 130, 170) })).skipped[1].reason, "support_gap")
+end
+
+TestRails["test TC#94 고가 변의 건물 목록은 지상 선로를 경사로 바깥에만, 고가 선로를 고가 구간에 놓는다"] = function()
+  local plan = rails.generate(fulgora({ blocks = { { 1, 0 } }, blocked = sea_with("water", 130, 170) }))
+  local names = {
+    rail = "straight-rail", elevated = "elevated-straight-rail", ramp = "rail-ramp", support = "rail-support",
+  }
+  local ground, high, ramps, supports = {}, {}, {}, {}
+  for _, it in ipairs(rails.items(plan, names)) do
+    if it.direction == "east" and it.position.y == 3 and it.position.x >= 100 and it.position.x < 200 then
+      if it.name == "straight-rail" then ground[#ground + 1] = it.position.x end
+      if it.name == "elevated-straight-rail" then high[#high + 1] = it.position.x end
+    end
+    if it.name == "rail-ramp" then ramps[#ramps + 1] = it end
+    if it.name == "rail-support" then supports[#supports + 1] = it end
+  end
+  for _, x in ipairs(ground) do
+    lu.assertEquals(x % 2, 1)
+    lu.assertTrue(x < 114 or x > 188, "ground rail " .. x .. " under a ramp or the sea")
+  end
+  lu.assertEquals(#ground, 7 + 6)
+  table.sort(high)
+  lu.assertEquals(#high, 21)
+  lu.assertEquals(high[1], 131)
+  lu.assertEquals(high[#high], 171)
+  lu.assertEquals(#ramps, 4)
+  for _, r in ipairs(ramps) do
+    lu.assertEquals(r.direction, r.position.x == 122 and "east" or "west")
+  end
+  lu.assertEquals(#supports, #plan.supports)
+  for _, sp in ipairs(supports) do lu.assertEquals(sp.direction, "east") end
+  local blocked = {}
+  for y = 130, 170 do for x = 100, 109 do blocked[x .. "," .. y] = "water" end end
+  for _, it in ipairs(rails.items(rails.generate(fulgora({ blocks = { { 1, 1 } }, blocked = blocked })), names)) do
+    if it.name == "rail-ramp" then
+      lu.assertEquals({ it.w, it.h }, { 2, 16 })
+      lu.assertEquals(it.direction, it.position.y == 122 and "south" or "north")
+    elseif it.name == "rail-support" then
+      lu.assertEquals(it.direction, "north")
+    end
+  end
+  for _, it in ipairs(rails.items(rails.generate(input({ blocks = { { 1, 0 } } })), names)) do
+    lu.assertEquals(it.name, "straight-rail")
+  end
 end
 
 TestRails["test TC#4 교차로 신호는 교차 구간 밖 테두리 철도 띠 위에 놓인다"] = function()

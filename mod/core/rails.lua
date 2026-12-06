@@ -3,7 +3,6 @@ local grid = require("core.grid")
 local M = {}
 
 M.TRACK_OFFSETS = { 3, 7 }
-local SUPPORT_OFFSET = 5
 
 function M.node_position(input, i, j)
   return { x = input.origin.x + i * input.pitch, y = input.origin.y + j * input.pitch }
@@ -83,45 +82,64 @@ function M.bands(input)
   return out
 end
 
-local function support_plan(input, area)
-  local function at(t)
-    if area.dir == "h" then return area.x + t, area.y + SUPPORT_OFFSET end
-    return area.x + SUPPORT_OFFSET, area.y + t
+local RAMP = 16
+
+-- 받침 거리는 설치본 관측값이다: 프로토타입 범위에서 1을 뺀 뒤 선로 2칸 격자로 내린다.
+local function reach(range) return 2 * math.floor((range - 1) / 2) end
+
+local function at(area, t, off)
+  if area.dir == "h" then return area.x + t, area.y + off end
+  return area.x + off, area.y + t
+end
+
+local function support_ok(input, area, off, t, deep_ok)
+  for dt = -2, 1 do
+    for dc = -2, 1 do
+      local kind = input.blocked[tile_key(at(area, t + dt, off + dc))]
+      if not (kind == nil or kind == "water" or (kind == "deep" and deep_ok)) then return false end
+    end
   end
-  local function usable(t)
-    local kind = input.blocked[tile_key(at(t))]
-    return kind == nil or (kind == "deep" and input.foundations_unlocked)
-  end
-  local last = input.pitch - 1
-  if not usable(0) or not usable(last) then return nil end
-  local supports, pos = {}, 0
-  while last - pos > input.ramp_range do
-    local reach = pos == 0 and input.ramp_range or input.support_range
+  return true
+end
+
+local function supports_for(input, area, off, e1, e2, deep_ok)
+  local sr = reach(input.support_range)
+  local covered, out = e1 + reach(input.ramp_range), {}
+  while covered < e2 - reach(input.ramp_range) do
     local pick
-    for t = math.min(pos + reach, last - 1), pos + 1, -1 do
-      if usable(t) then pick = t break end
+    for c = math.min(covered + sr, e2 - 2), math.max(covered - sr + 2, e1 + 2), -2 do
+      if support_ok(input, area, off, c, deep_ok) then pick = c break end
     end
     if not pick then return nil end
-    local x, y = at(pick)
-    supports[#supports + 1] = { x = x, y = y }
-    pos = pick
+    out[#out + 1] = pick
+    covered = pick + sr
   end
-  local ax, ay = at(0)
-  local bx, by = at(last)
-  return supports, { { x = ax, y = ay }, { x = bx, y = by } }
+  return out
 end
 
 local function crossing(input, area, tiles)
   if input.planet ~= "fulgora" then return nil, "blocked" end
   if not input.elevated_unlocked then return nil, "elevated_locked" end
-  if not input.foundations_unlocked then
-    for _, k in ipairs(tiles) do
-      if input.blocked[k] == "deep" then return nil, "foundations_locked" end
+  local w1, w2
+  for _, k in ipairs(tiles) do
+    local x, y = k:match("^(-?%d+),(-?%d+)$")
+    local t = area.dir == "h" and tonumber(x) - area.x or tonumber(y) - area.y
+    w1, w2 = math.min(w1 or t, t), math.max(w2 or t, t)
+  end
+  local e1, e2 = w1 - w1 % 2, w2 + 1 + (w2 + 1) % 2
+  if e1 - RAMP < grid.CONST.B + 2 or e2 + RAMP > input.pitch - 2 then return nil, "ramp_room" end
+  local supports, reason = {}, nil
+  for track, off in ipairs(M.TRACK_OFFSETS) do
+    supports[track] = supports_for(input, area, off, e1, e2, input.foundations_unlocked)
+    if not supports[track] then
+      if input.foundations_unlocked or not supports_for(input, area, off, e1, e2, true) then
+        return nil, "support_gap"
+      end
+      reason = "foundations_locked"
     end
   end
-  local supports, ramps = support_plan(input, area)
-  if not supports then return nil, "support_gap" end
-  return { supports = supports, ramps = ramps }
+  if reason then return nil, reason end
+  return { e1 = e1, e2 = e2, supports = supports }
 end
 
 local function signal_position(area, track, node_at_start)
@@ -151,12 +169,21 @@ function M.generate(input)
         if reason == "blocked" then skip.tiles = tiles end
         plan.skipped[#plan.skipped + 1] = skip
       else
+        local span
         if elevated then
-          for _, s in ipairs(elevated.supports) do
-            plan.supports[#plan.supports + 1] = { edge = key, x = s.x, y = s.y }
-          end
-          for _, r in ipairs(elevated.ramps) do
-            plan.ramps[#plan.ramps + 1] = { edge = key, x = r.x, y = r.y }
+          local x1, y1 = at(area, elevated.e1, 0)
+          local x2, y2 = at(area, elevated.e2, 0)
+          span = area.dir == "h" and { from = x1, to = x2 } or { from = y1, to = y2 }
+          local up, down = area.dir == "h" and "east" or "south", area.dir == "h" and "west" or "north"
+          for track, off in ipairs(M.TRACK_OFFSETS) do
+            local ux, uy = at(area, elevated.e1 - RAMP / 2, off)
+            local dx, dy = at(area, elevated.e2 + RAMP / 2, off)
+            plan.ramps[#plan.ramps + 1] = { edge = key, track = track, x = ux, y = uy, dir = up }
+            plan.ramps[#plan.ramps + 1] = { edge = key, track = track, x = dx, y = dy, dir = down }
+            for _, c in ipairs(elevated.supports[track]) do
+              local sx, sy = at(area, c, off)
+              plan.supports[#plan.supports + 1] = { edge = key, track = track, x = sx, y = sy }
+            end
           end
         end
         local nodes = M.edge_nodes(key)
@@ -167,7 +194,7 @@ function M.generate(input)
           else
             a, b = { x = area.x + off, y = area.y }, { x = area.x + off, y = area.y + area.h }
           end
-          plan.segments[#plan.segments + 1] = { edge = key, track = track, a = a, b = b, elevated = elevated ~= nil }
+          plan.segments[#plan.segments + 1] = { edge = key, track = track, a = a, b = b, elevated = span }
           for n, node in ipairs(nodes) do
             plan.signals[#plan.signals + 1] = {
               node = node, edge = key, track = track,
@@ -180,6 +207,40 @@ function M.generate(input)
     end
   end
   return plan
+end
+
+local function ground(x, span)
+  return not span or x + 1 <= span.from - RAMP or x - 1 >= span.to + RAMP
+end
+
+local function high(x, span)
+  return span and x - 1 >= span.from and x + 1 <= span.to
+end
+
+function M.items(plan, names)
+  local out = {}
+  local function add(name, x, y, dir, w, h)
+    out[#out + 1] = { name = name, position = { x = x, y = y }, direction = dir, w = w, h = h }
+  end
+  for _, s in ipairs(plan.segments) do
+    local h = s.a.y == s.b.y
+    local from, to = h and s.a.x or s.a.y, h and s.b.x or s.b.y
+    for v = from + 1, to - 1, 2 do
+      local x, y = h and v or s.a.x, h and s.a.y or v
+      local dir = h and "east" or "north"
+      if ground(v, s.elevated) then add(names.rail, x, y, dir, 2, 2) end
+      if high(v, s.elevated) then add(names.elevated, x, y, dir, 2, 2) end
+    end
+  end
+  for _, r in ipairs(plan.ramps) do
+    local h = r.dir == "east" or r.dir == "west"
+    add(names.ramp, r.x, r.y, r.dir, h and RAMP or 2, h and 2 or RAMP)
+  end
+  for _, sp in ipairs(plan.supports) do
+    local h = sp.edge:sub(1, 1) == "h"
+    add(names.support, sp.x, sp.y, h and "east" or "north", 3, 3)
+  end
+  return out
 end
 
 return M
