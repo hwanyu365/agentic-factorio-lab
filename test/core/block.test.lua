@@ -244,6 +244,70 @@ TestBlock["test TC#51 모든 전력 소비 건물이 전주 공급 범위 안에
   assert_powered(F.production({ target = 2000, pole = { name = "medium-electric-pole", supply = 3.5, wire = 9 } }))
 end
 
+local PICK = { north = { 0, -1 }, south = { 0, 1 }, east = { 1, 0 }, west = { -1, 0 } }
+
+local function covering(entities, x, y)
+  for _, e in ipairs(entities) do
+    if x >= e.x and x < e.x + e.w and y >= e.y and y < e.y + e.h then return e end
+  end
+end
+
+local function inserter_moves(input)
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local function kind(e)
+    if not e then return "none" end
+    if e.name == input.belt.name then return "belt" end
+    if e.name == input.rail then return "rail" end
+    if input.machine and e.name == input.machine.name then return "machine" end
+    return e.name
+  end
+  local moves, belt_rows = {}, {}
+  for _, e in ipairs(entities) do
+    if e.name == input.belt.name and e.direction == "east" then belt_rows[e.y] = true end
+  end
+  for _, e in ipairs(entities) do
+    if e.name == input.inserter then
+      local d = PICK[e.direction]
+      local from = covering(entities, e.x + d[1], e.y + d[2])
+      local to = covering(entities, e.x - d[1], e.y - d[2])
+      moves[#moves + 1] = { from = kind(from), to = kind(to), from_y = from and from.y, to_y = to and to.y }
+    end
+  end
+  local rows = {}
+  for y in pairs(belt_rows) do rows[#rows + 1] = y end
+  table.sort(rows)
+  return moves, rows, entities
+end
+
+TestBlock["test TC#148 생산 블록 인서터는 가운데 재료 벨트에서 기계로, 기계에서 바깥 결과 벨트로, 하역 화차에서 벨트로, 벨트에서 적재 화차로 옮긴다"] = function()
+  for _, target in ipairs({ 400, 2000 }) do
+    local input = F.production({ target = target })
+    local moves, rows, entities = inserter_moves(input)
+    local middle = {}
+    lu.assertEquals(#rows % 3, 0)
+    for k = 2, #rows, 3 do middle[rows[k]] = true end
+    local machines = count(entities, input.machine.name)
+    local n = {}
+    for _, m in ipairs(moves) do
+      local key = m.from .. ">" .. m.to
+      n[key] = (n[key] or 0) + 1
+      if key == "belt>machine" then lu.assertTrue(middle[m.from_y], "재료는 가운데 벨트에서 집는다") end
+      if key == "machine>belt" then lu.assertNil(middle[m.to_y], "결과는 바깥 벨트에 놓는다") end
+    end
+    lu.assertEquals(n["belt>machine"], machines)
+    lu.assertEquals(n["machine>belt"], machines)
+    lu.assertTrue(n["rail>belt"] > 0)
+    lu.assertEquals(n["rail>belt"], n["belt>rail"])
+    lu.assertEquals(#moves, 2 * machines + 2 * n["rail>belt"])
+  end
+end
+
+TestBlock["test TC#148 채굴 블록 인서터는 벨트에서 적재 화차로 옮긴다"] = function()
+  local moves = inserter_moves(F.mining())
+  lu.assertTrue(#moves > 0)
+  for _, m in ipairs(moves) do lu.assertEquals(m.from .. ">" .. m.to, "belt>rail") end
+end
+
 TestBlock["test TC#52 지원 행성이 아닌 표면에서는 unsupported_planet 으로 생성하지 않는다"] = function()
   for _, planet in ipairs({ "aquilo" }) do
     local plan, err = block.generate(F.production({ planet = planet }))
