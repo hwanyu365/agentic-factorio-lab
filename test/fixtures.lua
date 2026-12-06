@@ -31,6 +31,10 @@ function F.production(overrides)
     pole = { name = "small-electric-pole", supply = 2.5, wire = 7.5 },
     rail = "straight-rail",
     stop = "train-stop",
+    signal = "rail-signal",
+    curved_a = "curved-rail-a",
+    curved_b = "curved-rail-b",
+    half_diagonal = "half-diagonal-rail",
     rod = { name = "lightning-rod", range = 15 },
   }
   for k, v in pairs(overrides or {}) do input[k] = v end

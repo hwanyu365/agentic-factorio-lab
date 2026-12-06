@@ -622,7 +622,7 @@ function RUN.rails(player, surface, _, list)
   notify(player, "grid_msg", { code = "rails_placed", count = count })
   if #skipped > 0 then
     notify(player, nil, { code = "rails_skipped", count = #skipped })
-    for _, s in ipairs(skipped) do notify(player, nil, { code = s.reason, edge = s.edge }) end
+    for _, s in ipairs(skipped) do notify(player, nil, { code = s.reason, edge = s.edge, node = s.node }) end
   end
 end
 

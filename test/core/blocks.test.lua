@@ -302,3 +302,37 @@ TestBlocks["test TC#73 채굴 배치는 블록과 무관한 생성 오류를 그
   lu.assertEquals(err, { code = "locked", tech = "railway" })
   lu.assertEquals(calls, 1)
 end
+
+local function at(origin, entities, state)
+  return {
+    kind = "production", state = state or "planned", force = "player", origin = origin,
+    entities = entities, total = #entities, built = 0,
+  }
+end
+
+TestBlocks["test TC#118 가로 띠에 지어진 건물은 자기 칸 다음 북쪽 이웃 블록의 계획 건물이면 그 블록을 갱신한다"] = function()
+  local north = {
+    { name = "rail-signal", x = 68, y = 91, w = 1, h = 1 },
+    { name = "inserter", x = 68, y = 101, w = 1, h = 1 },
+    { name = "inserter", x = 1, y = 3, w = 1, h = 1 },
+  }
+  local signal = { name = "rail-signal", type = "rail-signal", force = "player", position = { x = 178.5, y = 101.5 } }
+  local built = { ["rail-signal@178.5,101.5"] = true }
+  local map = {}
+  blocks.put(map, 1, 0, at({ x = 110, y = 10 }, north))
+  blocks.put(map, 1, 1, at({ x = 110, y = 110 }, { { name = "inserter", x = 5, y = 5, w = 1, h = 1 } }))
+  lu.assertEquals(blocks.refresh(map, CFG, signal, world(built)), { bx = 1, by = 0, state = "building" })
+  lu.assertEquals(blocks.get(map, 1, 0).built, 1)
+
+  map = {}
+  blocks.put(map, 1, 0, at({ x = 110, y = 10 }, north))
+  blocks.put(map, 1, 1, at({ x = 110, y = 110 }, { { name = "rail-signal", x = 68, y = -9, w = 1, h = 1 } }))
+  lu.assertEquals(blocks.refresh(map, CFG, signal, world(built)), { bx = 1, by = 1, state = "done" })
+  lu.assertEquals(blocks.get(map, 1, 0).built, 0)
+
+  map = {}
+  blocks.put(map, 1, 0, at({ x = 110, y = 10 }, north))
+  local inside = { name = "inserter", type = "inserter", force = "player", position = { x = 178.5, y = 111.5 } }
+  lu.assertNil(blocks.refresh(map, CFG, inside, world({ ["inserter@178.5,111.5"] = true })))
+  lu.assertEquals(blocks.get(map, 1, 0).built, 0)
+end

@@ -1,6 +1,7 @@
 local grid = require("core.grid")
 local calc = require("core.calc")
 local rails = require("core.rails")
+local railpath = require("core.railpath")
 local station = require("core.station")
 
 local M = {}
@@ -85,17 +86,35 @@ function Layout:pole_row(y, x_from, x_to)
   end
 end
 
--- 기관차는 정거장 쪽 끝에 두고 화차만 인서터를 받는다.
-local function wagon_spans(f, x0, loco_first)
-  local spans = {}
-  local cars = f.T / f.gap
-  for k = 1, cars do
-    local is_loco = (loco_first and k == 1) or (not loco_first and k == cars)
-    if not is_loco then
-      local start = x0 + (k - 1) * f.gap
-      spans[#spans + 1] = { start, start + 5 }
-    end
+-- 본선 신호를 갈라짐 바로 뒤에 두면 분기 선로와 겹친다 (설치본 관측).
+local MAIN_SIGNAL = 10
+
+local BAND = { band = true }
+
+function Layout:branch(start, headings)
+  for _, p in ipairs(railpath.path(start, headings)) do
+    self:add(self.input[p.kind], p.x - 1, p.y - 1, 2, 2, p.direction, BAND)
   end
+  local _, first = railpath.path(start, { headings[1] })
+  return first
+end
+
+function Layout:signal(rail_end, heading)
+  local c, direction = rails.signal_at(rail_end, heading)
+  self:add(self.input.signal, math.floor(c.x), math.floor(c.y), 1, 1, direction, BAND)
+end
+
+-- 기관차는 정거장 쪽 끝에 두고 화차만 인서터를 받는다.
+-- 설치본 관측: 정거장 선로 끝 레일 옆 정거장에 선 열차는 하역과 적재가 정거장 선로 가운데를 두고 거울 위치다.
+local function wagon_spans(f, xs, run, mirrored)
+  local spans = {}
+  local x0 = xs + run - f.T
+  for k = 1, f.T / f.gap - 1 do
+    local a = x0 + (k - 1) * f.gap
+    if mirrored then a = 2 * xs + run - 1 - (a + 5) end
+    spans[#spans + 1] = { a, a + 5 }
+  end
+  table.sort(spans, function(p, q) return p[1] < q[1] end)
   return spans
 end
 
@@ -113,17 +132,34 @@ function Layout:station(role, item)
   end
   local outer_y = north and (rails.TRACK_OFFSETS[2] - grid.CONST.B) or (f.L + rails.TRACK_OFFSETS[1])
   local line_y = track_y + 1
+  local east = xs + run + f.S
   self.tracks[#self.tracks + 1] = { a = { x = xs, y = line_y }, b = { x = xs + run, y = line_y } }
   self.tracks[#self.tracks + 1] = { branch = true, inner = { x = xs, y = line_y }, outer = { x = f.C, y = outer_y } }
   self.tracks[#self.tracks + 1] = {
-    branch = true, inner = { x = xs + run, y = line_y }, outer = { x = f.L - f.C, y = outer_y },
+    branch = true, inner = { x = xs + run, y = line_y }, outer = { x = east, y = outer_y },
   }
-  local tags = { station = station.name(role, item), limit = station.LIMIT }
-  local spans = wagon_spans(f, north and xs + run - f.T or xs, not north)
+  -- 정거장 선로 끝의 출구 신호 자리는 정거장과 겹쳐 놓이지 않는다 → 합쳐지는 첫 조각 끝에 둔다 (설치본 관측).
   if north then
-    self:add(input.stop, xs + run, ins_y, 2, 2, "east", { tags = tags })
+    self:branch({ x = f.C, y = outer_y, heading = 4 }, { 5, 5, 4 })
+    local merge = self:branch({ x = xs + run, y = line_y, heading = 4 }, { 3, 3, 4 })
+    self:signal({ x = f.C + MAIN_SIGNAL, y = outer_y }, 4)
+    self:signal({ x = xs, y = line_y }, 4)
+    self:signal(merge, 3)
   else
-    self:add(input.stop, xs - 2, belt_y, 2, 2, "west", { tags = tags })
+    self:branch({ x = east, y = outer_y, heading = 12 }, { 13, 13, 12 })
+    local merge = self:branch({ x = xs, y = line_y, heading = 12 }, { 11, 11, 12 })
+    self:signal({ x = east - MAIN_SIGNAL, y = outer_y }, 12)
+    self:signal({ x = xs + run, y = line_y }, 12)
+    self:signal(merge, 11)
+  end
+  local tags = { station = station.name(role, item), limit = station.LIMIT }
+  local spans
+  if north then
+    self:add(input.stop, xs + run - 2, ins_y, 2, 2, "east", { tags = tags })
+    spans = wagon_spans(f, xs, run, false)
+  else
+    self:add(input.stop, xs, belt_y, 2, 2, "west", { tags = tags })
+    spans = wagon_spans(f, xs, run, true)
   end
   local first, last = spans[1][1], spans[#spans][2]
   for _, s in ipairs(spans) do
@@ -415,6 +451,7 @@ function M.generate(input)
   if input.kind ~= "mining" then needs[#needs + 1] = input.recipe.name end
   needs[#needs + 1] = input.rail
   needs[#needs + 1] = input.stop
+  needs[#needs + 1] = input.signal
   if input.planet == "fulgora" and input.rod then needs[#needs + 1] = input.rod.name end
   for _, name in ipairs(needs) do
     if not input.enabled[name] then return nil, { code = "locked", tech = input.unlocked_by[name] } end

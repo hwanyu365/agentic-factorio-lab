@@ -13,6 +13,14 @@ M.SUPPORT = "rail-support"
 M.STOP = "train-stop"
 M.CHAIN_SIGNAL = "rail-chain-signal"
 M.SIGNAL = "rail-signal"
+M.CURVED_A = "curved-rail-a"
+M.CURVED_B = "curved-rail-b"
+M.HALF_DIAGONAL = "half-diagonal-rail"
+
+M.TRACK = {
+  [M.RAIL] = true, [M.CURVED_A] = true, [M.CURVED_B] = true, [M.HALF_DIAGONAL] = true,
+  [M.SIGNAL] = true, [M.CHAIN_SIGNAL] = true,
+}
 
 function M.car_gap()
   local wagon = prototypes.entity["cargo-wagon"]
@@ -168,11 +176,15 @@ local function common(surface, cfg, items)
     pole = { name = pole.name, supply = pole.supply, wire = pole.wire },
     rail = M.RAIL,
     stop = M.STOP,
+    signal = M.SIGNAL,
+    curved_a = M.CURVED_A,
+    curved_b = M.CURVED_B,
+    half_diagonal = M.HALF_DIAGONAL,
     rod = rod and { name = rod.name, range = rod.get_attraction_range_elongation() },
     enabled = {},
     unlocked_by = {},
   }
-  add_buildings(out, { M.RAIL, M.STOP, rod and rod.name }, items)
+  add_buildings(out, { M.RAIL, M.STOP, M.SIGNAL, rod and rod.name }, items)
   return out
 end
 
@@ -200,6 +212,14 @@ function M.interior_area(cfg, bx, by)
   local o = grid.interior_origin(cfg, bx, by)
   local L = cfg.pitch - grid.CONST.B
   return { left_top = { x = o.x, y = o.y }, right_bottom = { x = o.x + L, y = o.y + L } }, o
+end
+
+-- 정거장 분기 선로·신호는 블록 위아래 철도 띠에 놓인다.
+function M.block_area(cfg, bx, by)
+  local area, o = M.interior_area(cfg, bx, by)
+  local B = grid.CONST.B
+  area.left_top.y, area.right_bottom.y = area.left_top.y - B, area.right_bottom.y + B
+  return area, o
 end
 
 function M.production(force, surface, cfg, request)
@@ -245,7 +265,7 @@ function M.for_block(base, surface, cfg, bx, by)
   local area, o = M.interior_area(cfg, bx, by)
   local input = {}
   for k, v in pairs(base) do input[k] = v end
-  input.blocked_tiles = M.water_tiles(surface, area, o)
+  input.blocked_tiles = M.water_tiles(surface, M.block_area(cfg, bx, by), o)
   if base.kind == "mining" then
     local tiles = {}
     for _, e in pairs(surface.find_entities_filtered({ area = area, type = "resource", name = base.resource.name })) do

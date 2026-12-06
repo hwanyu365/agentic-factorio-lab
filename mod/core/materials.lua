@@ -22,7 +22,7 @@ end
 function M.planned_names(entities)
   local seen, out = {}, {}
   for _, e in ipairs(entities) do
-    if not seen[e.name] then
+    if not (seen[e.name] or e.band) then
       seen[e.name] = true
       out[#out + 1] = e.name
     end

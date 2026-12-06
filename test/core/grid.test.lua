@@ -7,28 +7,28 @@ TestGrid["test TC#1 격자 설정이 표면 인덱스별로 저장되고 다른 
   local store = {}
   assert(grid.set(store, 1, { origin = { x = 0, y = 0 }, pitch = 100, cars = 5, car_gap = 7 }))
   assert(grid.set(store, 2, { origin = { x = 10, y = -20 }, pitch = 120, cars = 5, car_gap = 7 }))
-  assert(grid.set(store, 1, { origin = { x = 2, y = 2 }, pitch = 96, cars = 5, car_gap = 7 }))
-  lu.assertEquals(store[1].pitch, 96)
+  assert(grid.set(store, 1, { origin = { x = 2, y = 2 }, pitch = 104, cars = 5, car_gap = 7 }))
+  lu.assertEquals(store[1].pitch, 104)
   lu.assertEquals(store[1].origin, { x = 2, y = 2 })
   lu.assertEquals(store[2].pitch, 120)
   lu.assertEquals(store[2].origin, { x = 10, y = -20 })
 end
 
-TestGrid["test TC#2 2칸 단위가 아니거나 최소 피치보다 작은 피치는 거부되고 최소 피치 90 은 받아들여진다"] = function()
-  lu.assertEquals(grid.min_pitch(5, 7), 90)
+TestGrid["test TC#2 2칸 단위가 아니거나 최소 피치보다 작은 피치는 거부되고 최소 피치 100 은 받아들여진다"] = function()
+  lu.assertEquals(grid.min_pitch(5, 7), 100)
   local store = {}
   local ok, err = grid.set(store, 1, { origin = { x = 0, y = 0 }, pitch = 101, cars = 5, car_gap = 7 })
   lu.assertNil(ok)
   lu.assertEquals(err.code, "invalid_pitch")
-  lu.assertEquals(err.min, 90)
-  ok, err = grid.set(store, 1, { origin = { x = 0, y = 0 }, pitch = 88, cars = 5, car_gap = 7 })
+  lu.assertEquals(err.min, 100)
+  ok, err = grid.set(store, 1, { origin = { x = 0, y = 0 }, pitch = 98, cars = 5, car_gap = 7 })
   lu.assertNil(ok)
   lu.assertEquals(err.code, "invalid_pitch")
   ok, err = grid.set(store, 1, { origin = { x = 1, y = 0 }, pitch = 100, cars = 5, car_gap = 7 })
   lu.assertNil(ok)
   lu.assertEquals(err.code, "invalid_origin")
   lu.assertNil(store[1])
-  lu.assertTrue(grid.set(store, 1, { origin = { x = 0, y = 0 }, pitch = 90, cars = 5, car_gap = 7 }))
+  lu.assertTrue(grid.set(store, 1, { origin = { x = 0, y = 0 }, pitch = 100, cars = 5, car_gap = 7 }))
 end
 
 TestGrid["test TC#1 블록 좌표는 원점과 피치로 내림 계산한다"] = function()

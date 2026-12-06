@@ -1,4 +1,5 @@
 local grid = require("core.grid")
+local railpath = require("core.railpath")
 
 local M = {}
 
@@ -117,6 +118,14 @@ local function supports_for(input, area, off, e1, e2, deep_ok)
   return out
 end
 
+-- 교차로 이음과 정거장 분기 이음(분기점에서 본선 신호까지 10칸)은 지상 조각이라 경사로를 그 바깥에 둔다.
+local function ramp_bounds(input, dir)
+  local c = grid.CONST
+  if dir == "v" then return c.B + c.J + 2, input.pitch - c.J - 2 end
+  local run = math.ceil(input.station_length / 2) * 2
+  return c.B + c.C + 12, c.B + c.C + 2 * c.S + run - 12
+end
+
 local function crossing(input, area, tiles)
   if input.planet ~= "fulgora" then return nil, "blocked" end
   if not input.elevated_unlocked then return nil, "elevated_locked" end
@@ -127,7 +136,8 @@ local function crossing(input, area, tiles)
     w1, w2 = math.min(w1 or t, t), math.max(w2 or t, t)
   end
   local e1, e2 = w1 - w1 % 2, w2 + 1 + (w2 + 1) % 2
-  if e1 - RAMP < grid.CONST.B + 2 or e2 + RAMP > input.pitch - 2 then return nil, "ramp_room" end
+  local lo, hi = ramp_bounds(input, area.dir)
+  if e1 - RAMP < lo or e2 + RAMP > hi then return nil, "ramp_room" end
   local supports, reason = {}, nil
   for track, off in ipairs(M.TRACK_OFFSETS) do
     supports[track] = supports_for(input, area, off, e1, e2, input.foundations_unlocked)
@@ -142,19 +152,104 @@ local function crossing(input, area, tiles)
   return { e1 = e1, e2 = e2, supports = supports }
 end
 
-local function signal_position(area, track, node_at_start)
-  local off, B = M.TRACK_OFFSETS[track], grid.CONST.B
-  if area.dir == "h" then
-    return { x = node_at_start and area.x + B or area.x + area.w - 1, y = area.y + off }
+local function heading_of(dir, track)
+  if dir == "h" then return track == 2 and 4 or 12 end
+  return track == 1 and 8 or 0
+end
+
+-- 설치본 관측: 선로 끝점의 신호는 진행 방향 오른쪽 칸 가운데에 서고, 방향 값이 진행 방향의 반대여야 선로에 붙는다.
+-- 대각선 쪽 끝(3·11)은 관측한 자리만 쓴다.
+local SIGNAL_OFFSET = {
+  [0] = { 1.5, 0.5 }, [3] = { -0.5, 1.5 }, [4] = { -0.5, 1.5 },
+  [8] = { -1.5, -0.5 }, [11] = { 0.5, -1.5 }, [12] = { 0.5, -1.5 },
+}
+
+function M.signal_at(e, heading)
+  local o = assert(SIGNAL_OFFSET[heading], "no observed signal place for heading " .. heading)
+  return { x = e.x + o[1], y = e.y + o[2] }, (heading + 8) % 16
+end
+
+local function crossing_signals(key, area, input)
+  local c, out = grid.CONST, {}
+  local nodes = M.edge_nodes(key)
+  for track, off in ipairs(M.TRACK_OFFSETS) do
+    local heading = heading_of(area.dir, track)
+    for n, node in ipairs(nodes) do
+      local x, y = at(area, n == 1 and c.B + c.J or input.pitch - c.J, off)
+      local enters = M.enters(key, track, node)
+      local position, direction = M.signal_at({ x = x, y = y }, heading)
+      out[#out + 1] = {
+        node = node, edge = key, track = track,
+        type = (enters or area.dir == "h") and "chain" or "rail",
+        position = position, direction = direction,
+      }
+    end
   end
-  return { x = area.x + off, y = node_at_start and area.y + B or area.y + area.h - 1 }
+  return out
+end
+
+local TURN = 10
+
+local function block_turns(input, bx, by)
+  local B, near, far = grid.CONST.B, M.TRACK_OFFSETS[1], M.TRACK_OFFSETS[2]
+  local ne, se = M.node_position(input, bx + 1, by), M.node_position(input, bx + 1, by + 1)
+  local sw, nw = M.node_position(input, bx, by + 1), M.node_position(input, bx, by)
+  local list = {
+    { node = (bx + 1) .. "," .. by, from = "h:" .. bx .. "," .. by, to = "v:" .. (bx + 1) .. "," .. by,
+      start = { x = ne.x - TURN, y = ne.y + far, heading = 4 } },
+    { node = (bx + 1) .. "," .. (by + 1), from = "v:" .. (bx + 1) .. "," .. by, to = "h:" .. bx .. "," .. (by + 1),
+      start = { x = se.x + near, y = se.y - TURN, heading = 8 } },
+    { node = bx .. "," .. (by + 1), from = "h:" .. bx .. "," .. (by + 1), to = "v:" .. bx .. "," .. by,
+      start = { x = sw.x + B + TURN, y = sw.y + near, heading = 12 } },
+    { node = bx .. "," .. by, from = "v:" .. bx .. "," .. by, to = "h:" .. bx .. "," .. by,
+      start = { x = nw.x + far, y = nw.y + B + TURN, heading = 0 } },
+  }
+  for _, t in ipairs(list) do
+    local h = t.start.heading
+    t.pieces = railpath.path(t.start, { (h + 1) % 16, (h + 2) % 16, (h + 3) % 16, (h + 4) % 16 })
+  end
+  return list
+end
+
+local function all_turns(input)
+  local out = {}
+  for _, b in ipairs(input.blocks) do
+    for _, t in ipairs(block_turns(input, b[1], b[2])) do out[#out + 1] = t end
+  end
+  return out
+end
+
+local REACH = 3
+
+local function turn_blocked(input, t)
+  for _, p in ipairs(t.pieces) do
+    for x = p.x - REACH, p.x + REACH - 1 do
+      for y = p.y - REACH, p.y + REACH - 1 do
+        if input.blocked[tile_key(x, y)] then return true end
+      end
+    end
+  end
+  return false
+end
+
+function M.turn_areas(input)
+  local out = {}
+  for _, t in ipairs(all_turns(input)) do
+    local x1, y1, x2, y2
+    for _, p in ipairs(t.pieces) do
+      x1, y1 = math.min(x1 or p.x, p.x), math.min(y1 or p.y, p.y)
+      x2, y2 = math.max(x2 or p.x, p.x), math.max(y2 or p.y, p.y)
+    end
+    out[#out + 1] = { node = t.node, x = x1 - REACH, y = y1 - REACH, w = x2 - x1 + 2 * REACH, h = y2 - y1 + 2 * REACH }
+  end
+  return out
 end
 
 function M.generate(input)
   for _, name in ipairs({ input.rail, input.chain_signal, input.signal }) do
     if not input.enabled[name] then return nil, { code = "locked", tech = input.unlocked_by[name] } end
   end
-  local plan = { segments = {}, signals = {}, supports = {}, ramps = {}, skipped = {} }
+  local plan = { segments = {}, signals = {}, supports = {}, ramps = {}, skipped = {}, turns = {} }
   local by_edge = blocked_by_edge(input)
   for _, key in ipairs(edges_for(input.blocks)) do
     if not input.existing[key] then
@@ -186,7 +281,6 @@ function M.generate(input)
             end
           end
         end
-        local nodes = M.edge_nodes(key)
         for track, off in ipairs(M.TRACK_OFFSETS) do
           local a, b
           if area.dir == "h" then
@@ -195,14 +289,19 @@ function M.generate(input)
             a, b = { x = area.x + off, y = area.y }, { x = area.x + off, y = area.y + area.h }
           end
           plan.segments[#plan.segments + 1] = { edge = key, track = track, a = a, b = b, elevated = span }
-          for n, node in ipairs(nodes) do
-            plan.signals[#plan.signals + 1] = {
-              node = node, edge = key, track = track,
-              type = M.enters(key, track, node) and "chain" or "rail",
-              position = signal_position(area, track, n == 1),
-            }
-          end
         end
+        for _, sg in ipairs(crossing_signals(key, area, input)) do plan.signals[#plan.signals + 1] = sg end
+      end
+    end
+  end
+  local skipped = {}
+  for _, s in ipairs(plan.skipped) do skipped[s.edge] = true end
+  for _, t in ipairs(all_turns(input)) do
+    if not (skipped[t.from] or skipped[t.to]) then
+      if turn_blocked(input, t) then
+        plan.skipped[#plan.skipped + 1] = { node = t.node, reason = "turn_blocked" }
+      else
+        plan.turns[#plan.turns + 1] = t
       end
     end
   end
@@ -240,7 +339,11 @@ function M.items(plan, names)
     local h = sp.edge:sub(1, 1) == "h"
     add(names.support, sp.x, sp.y, h and "east" or "north", 3, 3)
   end
+  for _, t in ipairs(plan.turns) do
+    for _, p in ipairs(t.pieces) do add(names[p.kind], p.x, p.y, p.direction, 2, 2) end
+  end
   return out
 end
+
 
 return M

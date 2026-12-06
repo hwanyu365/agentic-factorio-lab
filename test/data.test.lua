@@ -38,7 +38,8 @@ TestData["test TC#24 생성 결과에는 입력으로 받은 기본 게임 건�
   for _, input in ipairs(cases) do
     local names = {
       [input.belt.name] = true, [input.inserter] = true, [input.pole.name] = true,
-      [input.rail] = true, [input.stop] = true, [input.rod.name] = true,
+      [input.rail] = true, [input.stop] = true, [input.rod.name] = true, [input.signal] = true,
+      [input.curved_a] = true, [input.curved_b] = true, [input.half_diagonal] = true,
     }
     if input.machine then names[input.machine.name] = true end
     if input.drill then names[input.drill.name] = true end
