@@ -488,8 +488,11 @@ local function step_materials()
     local player = game.get_player(index)
     local surface = game.get_surface(job.surface)
     local cfg = surface and storage.grids[surface.index]
-    if not (player and player.valid and cfg) then
+    if not (player and player.valid) then
       storage.material_jobs[index] = nil
+    elseif not cfg then
+      storage.material_jobs[index] = nil
+      finish_materials(player, job)
     elseif materials.step_count(job, MATERIAL_BLOCKS, count_block(surface, cfg, player.force)) then
       storage.material_jobs[index] = nil
       finish_materials(player, job)
@@ -648,6 +651,8 @@ script.on_event(defines.events.on_player_changed_surface, function(e)
   local player = game.get_player(e.player_index)
   gui.refresh(player)
   show_upgrades(player)
+  storage.material_jobs[player.index] = nil
+  show_materials(player)
 end)
 
 local RUN = {}
