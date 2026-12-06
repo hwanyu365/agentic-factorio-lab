@@ -11,6 +11,7 @@ local materials = require("core.materials")
 local handplace = require("core.handplace")
 local notice = require("core.notice")
 local placement = require("core.placement")
+local memo = require("core.memo")
 local input = require("adapter.input")
 local place = require("adapter.place")
 local render = require("adapter.render")
@@ -33,6 +34,18 @@ local function init()
   storage.renders = storage.renders or {}
   storage.cursor_pending = storage.cursor_pending or {}
   storage.material_jobs = storage.material_jobs or {}
+  storage.recounts = storage.recounts or blocks.new_queue()
+  storage.plan_epoch = storage.plan_epoch or {}
+  for name, n in pairs(storage.plan_epoch) do storage.plan_epoch[name] = n + 1 end
+end
+
+-- 생성 결과 재사용은 storage 밖에 둔다 → 생성이 결정적이라 참여·불러오기 뒤 다시 생성해도 같다.
+local plan_cache = {}
+
+-- 다른 모드의 구성 변경 처리가 이 모드의 init 보다 먼저 연구를 끝내 이 이벤트를 낼 수 있다.
+local function bump_epoch(force)
+  storage.plan_epoch = storage.plan_epoch or {}
+  storage.plan_epoch[force.name] = (storage.plan_epoch[force.name] or 0) + 1
 end
 
 script.on_init(init)
@@ -77,6 +90,15 @@ local function base_input(player, request, surface)
   return input.production(player.force, surface, cfg, request)
 end
 
+local function production_plan(player, request, base)
+  local surface = player.surface
+  local key = memo.key({
+    kind = request.kind, recipe = request.recipe, target = request.target, surface = surface.index,
+    force = player.force.name, epoch = storage.plan_epoch[player.force.name] or 0, grid = storage.grids[surface.index],
+  })
+  return memo.get(plan_cache, key, function() return block.generate(base) end)
+end
+
 local function calculate(player)
   local request = gui.request(player)
   local base, err = base_input(player, request)
@@ -86,7 +108,7 @@ local function calculate(player)
     return gui.message(player, "plan_msg", notice.localise({ code = "mining_calculated", per_machine = fmt(per) }))
   end
   local plan
-  plan, err = block.generate(base)
+  plan, err = production_plan(player, request, base)
   if not plan then return notify(player, "plan_msg", err) end
   local lines = {}
   local rates = calc.ingredient_rates(base.recipe, base.machine, base.research_prod, base.target)
@@ -106,25 +128,32 @@ local function place_button(player)
   if not request.cursor then
     storage.players[player.index] = storage.players[player.index] or {}
     storage.players[player.index].request = request
+    -- 선택 틱이 생성 결과를 재사용하도록 버튼 틱에 미리 만든다 → 두 틱을 각각 4ms 안에 둔다 (NFR#4).
+    if request.kind ~= "mining" then
+      local base = base_input(player, request)
+      if base then production_plan(player, request, base) end
+    end
     return give_tool(player, "plan_msg", "place")
   end
   if request.kind == "mining" then return notify(player, "plan_msg", { code = "no_cursor_for_mining" }) end
   local base, err = base_input(player, request)
   if not base then return notify(player, "plan_msg", err) end
   local plan
-  plan, err = block.generate(base)
+  plan, err = production_plan(player, request, base)
   if not plan then return notify(player, "plan_msg", err) end
-  local payload
-  payload, err = place.cursor_payload(plan, request.kind)
-  if not payload then return notify(player, "plan_msg", err) end
-  cursor.defer(storage.cursor_pending, player.index, game.tick, payload)
+  cursor.defer(storage.cursor_pending, player.index, game.tick, { plan = plan, kind = request.kind })
 end
 
 local function give_pending()
   for _, d in ipairs(cursor.due(storage.cursor_pending, game.tick)) do
     local player = game.get_player(d.player_index)
     if player and player.valid and player.connected then
-      give(player, "plan_msg", place.cursor_setter(player, d.result))
+      local payload, err = place.cursor_payload(d.result.plan, d.result.kind)
+      if payload then
+        give(player, "plan_msg", place.cursor_setter(player, payload))
+      else
+        notify(player, "plan_msg", err)
+      end
     end
   end
 end
@@ -568,6 +597,7 @@ end)
 script.on_event(defines.events.on_research_finished, function(e)
   local research = e.research
   local force = research.force
+  bump_epoch(force)
   local unlocked = input.unlocked_entities(research)
   local count = 0
   if next(unlocked) then
@@ -583,6 +613,12 @@ script.on_event(defines.events.on_research_finished, function(e)
     show_upgrades(player)
   end
 end)
+
+script.on_event(defines.events.on_research_reversed, function(e) bump_epoch(e.research.force) end)
+script.on_event({ defines.events.on_technology_effects_reset, defines.events.on_force_reset }, function(e)
+  bump_epoch(e.force)
+end)
+script.on_event(defines.events.on_forces_merged, function(e) bump_epoch(e.destination) end)
 
 script.on_event(defines.events.on_gui_selection_state_changed, function(e)
   if e.element.name == "afl-delivery" then gui.update_place(game.get_player(e.player_index)) end
@@ -635,7 +671,12 @@ function RUN.place(player, surface, _, list)
   local p = storage.players[player.index]
   local cells
   local confirmed = placement.confirmed(p.territory, surface.index, cfg)
-  cells, err = place.blocks(player, surface, cfg, base, request, list, confirmed)
+  local plan
+  if base.kind ~= "mining" then
+    plan, err = production_plan(player, request, base)
+    if not plan then return notify(player, "plan_msg", err) end
+  end
+  cells, err = place.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   p.territory = placement.settle(p.territory, surface.index, cfg, err)
   if not cells then
     for _, box in ipairs(err.boxes or {}) do render.marker(surface.index, box) end
@@ -676,9 +717,22 @@ local function each_player_progress(text)
   for _, player in pairs(game.players) do gui.progress(player, text) end
 end
 
+local function recount_queued(item)
+  local surface = game.surfaces[item.surface]
+  local cfg = storage.grids[item.surface]
+  local map = storage.blocks[item.surface]
+  if not (surface and surface.valid and cfg and map) then return false end
+  local entry = blocks.get(map, item.bx, item.by)
+  if not entry then return false end
+  local counted, changed = blocks.recount(map, item.bx, item.by, is_built_on(surface, entry.force))
+  if changed then render.cell(item.surface, cfg, changed.bx, changed.by) end
+  return counted
+end
+
 script.on_event(defines.events.on_tick, function()
   if next(storage.cursor_pending) then give_pending() end
   if next(storage.material_jobs) then step_materials() end
+  if storage.recounts.items[1] then blocks.drain(storage.recounts, game.tick, recount_queued) end
   local job, done = place.step(game.tick)
   if not job then return end
   if done and job.dropped then
@@ -707,7 +761,9 @@ local function refresh_state(entity, removed)
   if not (cfg and map) then return end
   local force = entity.force.name
   local ev = { name = entity.name, type = entity.type, force = force, position = entity.position, removed = removed }
-  local changed = blocks.refresh(map, cfg, ev, is_built_on(surface, force))
+  storage.recounts = storage.recounts or blocks.new_queue()
+  local ctx = { rq = storage.recounts, tick = game.tick, surface = surface.index }
+  local changed = blocks.refresh(map, cfg, ev, is_built_on(surface, force), ctx)
   if changed then render.cell(surface.index, cfg, changed.bx, changed.by) end
 end
 

@@ -125,7 +125,16 @@ local function in_band(cfg, by, y)
   return y - cfg.origin.y - by * cfg.pitch < grid.CONST.B
 end
 
-function M.refresh(map, cfg, ev, is_built)
+local function recount_entry(entry, bx, by, counted)
+  entry.pending = nil
+  local state
+  state, entry.built = grid.block_state(entry.entities, entry.origin, counted)
+  if state == entry.state then return nil end
+  entry.state = state
+  return { bx = bx, by = by, state = state }
+end
+
+function M.refresh(map, cfg, ev, is_built, ctx)
   if ev.type == "entity-ghost" then return nil end
   local bx, by = grid.block_of(cfg, ev.position.x, ev.position.y)
   local entry, planned = planned_at(map, bx, by, ev)
@@ -134,7 +143,6 @@ function M.refresh(map, cfg, ev, is_built)
     entry, planned = planned_at(map, bx, by, ev)
   end
   if not entry then return nil end
-  local o = entry.origin
   if planned == ev.name then
     local raw = entry.built + (ev.removed and -1 or 1)
     local built = math.max(0, math.min(entry.total, raw))
@@ -146,11 +154,34 @@ function M.refresh(map, cfg, ev, is_built)
     if ev.removed and name == ev.name and pos.x == ev.position.x and pos.y == ev.position.y then return false end
     return is_built(name, pos)
   end
-  local state
-  state, entry.built = grid.block_state(entry.entities, o, counted)
-  if state == entry.state then return nil end
-  entry.state = state
-  return { bx = bx, by = by, state = state }
+  if ctx and ctx.rq.tick == ctx.tick then
+    if not entry.pending then
+      entry.pending = true
+      ctx.rq.items[#ctx.rq.items + 1] = { surface = ctx.surface, bx = bx, by = by }
+    end
+    return nil
+  end
+  if ctx then ctx.rq.tick = ctx.tick end
+  return recount_entry(entry, bx, by, counted)
+end
+
+function M.new_queue() return { items = {} } end
+
+function M.recount(map, bx, by, is_built)
+  local entry = M.get(map, bx, by)
+  if not (entry and entry.pending) then return false end
+  return true, recount_entry(entry, bx, by, is_built)
+end
+
+function M.drain(rq, tick, recount)
+  if rq.tick == tick then return end
+  while #rq.items > 0 do
+    local item = table.remove(rq.items, 1)
+    if recount(item) then
+      rq.tick = tick
+      return
+    end
+  end
 end
 
 function M.marks(map, cfg)
