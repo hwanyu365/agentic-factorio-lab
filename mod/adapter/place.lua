@@ -203,6 +203,7 @@ local function box(ent)
     name = ent.name,
     ghost_name = ent.type == "entity-ghost" and ent.ghost_name or nil,
     x = x, y = y, w = math.ceil(bb.right_bottom.x) - x, h = math.ceil(bb.right_bottom.y) - y,
+    cx = ent.position.x, cy = ent.position.y,
     direction = ent.direction,
   }
 end
@@ -262,11 +263,14 @@ local function planned_boxes(entities, o)
   return out
 end
 
-local function check_target(surface, force, cfg, t)
-  local area, o = input.block_area(cfg, t.bx, t.by)
-  local found = found_boxes(surface, force, area)
-  if #found == 0 then return { blocking = {}, skip = {} }, o end
-  return overlap.check(planned_boxes(t.entities, o), found, input.TRACK), o
+local function check_targets(surface, force, cfg, targets)
+  local list = {}
+  for k, t in ipairs(targets) do
+    local area, o = input.block_area(cfg, t.bx, t.by)
+    t.origin = o
+    list[k] = { planned = planned_boxes(t.entities, o), found = found_boxes(surface, force, area) }
+  end
+  return overlap.check_all(list, input.TRACK)
 end
 
 local function resolve_targets(surface, cfg, base, list, plan)
@@ -315,11 +319,7 @@ function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
     end
     return nil, { code = "demolisher_territory", count = #warned, boxes = boxes, blocks = warned }
   end
-  local results = {}
-  for k, t in ipairs(targets) do
-    local result, o = check_target(surface, player.force, cfg, t)
-    results[k], t.origin = result, o
-  end
+  local results = check_targets(surface, player.force, cfg, targets)
   local blocking = overlap.blockers(results)
   if #blocking > 0 then return nil, { code = "overlap", count = #blocking, boxes = blocking } end
   local map = storage.blocks[surface.index]

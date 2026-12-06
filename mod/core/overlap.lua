@@ -25,11 +25,6 @@ local function intersects(a, b)
   return a.x < b.x + b.w and a.x + a.w > b.x and a.y < b.y + b.h and a.y + a.h > b.y
 end
 
-local function same_ghost(p, f)
-  return f.type == "entity-ghost" and f.ghost_name == p.name
-    and f.x == p.x and f.y == p.y and f.direction == p.direction
-end
-
 local function track_found(f, track)
   if f.type == "entity-ghost" then return track[f.ghost_name] == true end
   return track[f.name] == true
@@ -84,10 +79,49 @@ local function touching(index, p)
   return list
 end
 
-function M.check(planned, found, track)
+-- 계획 건물끼리는 처음 배치에서 함께 놓였으므로, 남은 같은 계획 유령의 경계 상자가 다른 계획 건물과 겹쳐도 막지 않는다 (D#53).
+-- 곡선 선로는 계획 상자(중심 2×2)와 유령 경계 상자가 달라 위치는 중심으로 맞춘다.
+local function center_cell(b)
+  local x, y = (b.cx or b.x + b.w / 2) * 2, (b.cy or b.y + b.h / 2) * 2
+  return (x + 2097152) * 4194304 + (y + 2097152)
+end
+
+local function same_ghost(p, f)
+  return f.type == "entity-ghost" and not f.foreign and f.ghost_name == p.name and f.direction == p.direction
+    and center_cell(f) == center_cell(p)
+end
+
+local function plan_index(plan)
+  if not plan.at then
+    local at = {}
+    for _, p in ipairs(plan.list) do
+      local k = center_cell(p)
+      at[k] = at[k] or {}
+      at[k][#at[k] + 1] = p
+    end
+    plan.at = at
+  end
+  return plan.at
+end
+
+local function planned_ghosts(found, plan)
+  local own, at = {}, nil
+  for n, f in ipairs(found) do
+    if f.type == "entity-ghost" and not f.foreign then
+      at = at or plan_index(plan)
+      for _, p in ipairs(at[center_cell(f)] or NONE) do
+        if p.name == f.ghost_name and p.direction == f.direction then own[n] = true end
+      end
+    end
+  end
+  return own
+end
+
+local function check(planned, found, track, plan)
   local result = { blocking = {}, skip = {} }
   local index, box = cell_index(found)
   if not box then return result end
+  local own = planned_ghosts(found, plan)
   for i, p in ipairs(planned) do
     local near = p.x < box.x2 and p.x + p.w > box.x1 and p.y < box.y2 and p.y + p.h > box.y1
     for _, n in ipairs(near and touching(index, p) or NONE) do
@@ -95,13 +129,28 @@ function M.check(planned, found, track)
       if intersects(p, f) then
         if same_ghost(p, f) then
           result.skip[i] = true
-        elseif not passes(p, f, track) then
+        elseif not own[n] and not passes(p, f, track) then
           result.blocking[#result.blocking + 1] = { index = i, found = f }
         end
       end
     end
   end
   return result
+end
+
+function M.check(planned, found, track)
+  return check(planned, found, track, { list = planned })
+end
+
+-- 블록마다 { planned, found } 를 받아 선택 전체 계획을 한 번만 색인한다.
+function M.check_all(targets, track)
+  local all = {}
+  for _, t in ipairs(targets) do
+    for _, p in ipairs(t.planned) do all[#all + 1] = p end
+  end
+  local plan, results = { list = all }, {}
+  for k, t in ipairs(targets) do results[k] = check(t.planned, t.found, track, plan) end
+  return results
 end
 
 -- 이웃 블록의 검사 영역은 띠만큼 겹친다 → 같은 건물이 다른 표로 다시 나온다.
