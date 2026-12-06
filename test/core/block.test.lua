@@ -531,6 +531,11 @@ TestBlock["test TC#140 인서터 한도는 기계 수 × 기계 하나의 넣기
   plan = assert(block.generate(fast_turbo({ recipe = cable() })))
   machines = plan.limits.machine / plan.per_machine
   lu.assertAlmostEquals(plan.limits.inserter, machines * 2.5 * 60, 1e-6)
+
+  plan = assert(block.generate(fast_turbo({ pitch = 60 })))
+  l = plan.limits
+  lu.assertTrue(l.inserter < math.min(l.machine, l.output, l.input))
+  lu.assertEquals(plan.capacity, l.inserter)
 end
 
 TestBlock["test TC#140 손 크기가 크면 측정 표의 값을, 표보다 크면 마지막 값을 쓴다"] = function()
