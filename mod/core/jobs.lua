@@ -2,7 +2,7 @@ local export = require("core.export")
 
 local M = {}
 
-M.DEFAULT_PER_TICK = 30
+M.DEFAULT_PER_TICK = 20
 
 function M.new(items, per_tick)
   return { items = items, next = 1, per_tick = per_tick or M.DEFAULT_PER_TICK }

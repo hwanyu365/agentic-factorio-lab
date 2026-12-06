@@ -14,6 +14,15 @@ function M.cancel(pending, player_index)
   pending[player_index] = nil
 end
 
+function M.deliver(result, convert, give, report)
+  local payload, err = convert(result.plan, result.kind)
+  if payload then
+    give(payload)
+  else
+    report(err)
+  end
+end
+
 function M.due(pending, tick)
   local out = {}
   for index, p in pairs(pending) do

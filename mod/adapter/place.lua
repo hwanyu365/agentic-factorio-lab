@@ -269,7 +269,7 @@ local function check_target(surface, force, cfg, t)
   return overlap.check(planned_boxes(t.entities, o), found, input.TRACK), o
 end
 
-local function resolve_targets(surface, cfg, base, list)
+local function resolve_targets(surface, cfg, base, list, plan)
   local map = storage.blocks[surface.index]
   if base.kind == "mining" then
     local picked, err = blocks.pick_mining(map, list, base.target, function(b, remaining)
@@ -282,8 +282,11 @@ local function resolve_targets(surface, cfg, base, list)
     for k, p in ipairs(picked) do out[k] = { bx = p.bx, by = p.by, entities = p.plan.blocks[1].entities } end
     return out
   end
-  local plan, err = block.generate(base)
-  if not plan then return nil, err end
+  local err
+  if not plan then
+    plan, err = block.generate(base)
+    if not plan then return nil, err end
+  end
   local picked
   picked, err = blocks.pick_production(map, list, plan.blocks_needed)
   if not picked then return nil, err end
@@ -297,9 +300,9 @@ local function resolve_targets(surface, cfg, base, list)
   return out
 end
 
-function M.blocks(player, surface, cfg, base, request, list, confirmed)
+function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   storage.blocks[surface.index] = storage.blocks[surface.index] or {}
-  local targets, err = resolve_targets(surface, cfg, base, list)
+  local targets, err = resolve_targets(surface, cfg, base, list, plan)
   if not targets then return nil, err end
   local judge = placement.in_territory(cfg.origin, cfg.pitch, function(c) return surface.get_territory_for_chunk(c) end,
     function(t) return #t.get_segmented_units() > 0 end)

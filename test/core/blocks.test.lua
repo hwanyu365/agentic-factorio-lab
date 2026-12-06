@@ -336,3 +336,88 @@ TestBlocks["test TC#118 가로 띠에 지어진 건물은 자기 칸 다음 북�
   lu.assertNil(blocks.refresh(map, CFG, inside, world({ ["inserter@178.5,111.5"] = true })))
   lu.assertEquals(blocks.get(map, 1, 0).built, 0)
 end
+
+local function inserter_at(x)
+  return { name = "inserter", type = "inserter", force = "player", position = { x = x, y = 13.5 } }
+end
+
+local function machine_at(x)
+  return {
+    name = "assembling-machine-2", type = "assembling-machine", force = "player", position = { x = x, y = 11.5 },
+  }
+end
+
+local function two_blocks()
+  local map = {}
+  blocks.put(map, 1, 0, entry(PLANNED, "planned"))
+  local second = entry(PLANNED, "planned")
+  second.origin = { x = 210, y = 10 }
+  blocks.put(map, 2, 0, second)
+  return map
+end
+
+TestBlocks["test TC#126 한 틱에 두 블록이 다시 세는 계기를 만나면 둘째 블록은 상태를 그대로 두고 대기열에 한 번만 들어간다"] = function()
+  local map = two_blocks()
+  local built = { ["inserter@111.5,13.5"] = true, ["inserter@211.5,13.5"] = true }
+  local rq = blocks.new_queue()
+  local ctx = { rq = rq, tick = 5, surface = 1 }
+  lu.assertEquals(blocks.refresh(map, CFG, inserter_at(111.5), world(built), ctx),
+    { bx = 1, by = 0, state = "building" })
+  lu.assertNil(blocks.refresh(map, CFG, inserter_at(211.5), world(built), ctx))
+  local second = blocks.get(map, 2, 0)
+  lu.assertEquals(second.state, "planned")
+  lu.assertEquals(second.built, 1)
+  lu.assertEquals(rq.items, { { surface = 1, bx = 2, by = 0 } })
+  built["assembling-machine-2@211.5,11.5"] = true
+  lu.assertNil(blocks.refresh(map, CFG, machine_at(211.5), world(built), ctx))
+  lu.assertEquals(second.built, 2)
+  lu.assertEquals(#rq.items, 1)
+end
+
+TestBlocks["test TC#126 대기 중인 블록이 다음 틱에 계기를 만나면 바로 다시 세어 대기에서 빠진다"] = function()
+  local map = two_blocks()
+  local built = { ["inserter@111.5,13.5"] = true, ["inserter@211.5,13.5"] = true }
+  local rq = blocks.new_queue()
+  blocks.refresh(map, CFG, inserter_at(111.5), world(built), { rq = rq, tick = 5, surface = 1 })
+  blocks.refresh(map, CFG, inserter_at(211.5), world(built), { rq = rq, tick = 5, surface = 1 })
+  built["assembling-machine-2@211.5,11.5"] = true
+  lu.assertEquals(blocks.refresh(map, CFG, machine_at(211.5), world(built), { rq = rq, tick = 6, surface = 1 }),
+    { bx = 2, by = 0, state = "done" })
+  local second = blocks.get(map, 2, 0)
+  lu.assertEquals(second.built, 2)
+  lu.assertNil(second.pending)
+  lu.assertEquals(rq.tick, 6)
+end
+
+TestBlocks["test TC#127 대기열은 틱마다 하나만 다시 세고 이미 다시 센 틱에는 처리하지 않으며 없어진 블록은 건너뛴다"] = function()
+  local map = two_blocks()
+  local third = entry(PLANNED, "planned")
+  third.origin = { x = 310, y = 10 }
+  blocks.put(map, 3, 0, third)
+  local built = { ["inserter@211.5,13.5"] = true, ["inserter@311.5,13.5"] = true }
+  local rq = blocks.new_queue()
+  rq.tick = 10
+  blocks.get(map, 2, 0).pending = true
+  blocks.get(map, 3, 0).pending = true
+  rq.items = { { surface = 1, bx = 9, by = 9 }, { surface = 1, bx = 1, by = 0 }, { surface = 1, bx = 2, by = 0 },
+    { surface = 1, bx = 3, by = 0 } }
+  local changes = {}
+  local function recount(item)
+    local counted, change = blocks.recount(map, item.bx, item.by, world(built))
+    if change then changes[#changes + 1] = change end
+    return counted
+  end
+  blocks.drain(rq, 10, recount)
+  lu.assertEquals(#rq.items, 4)
+  blocks.drain(rq, 11, recount)
+  lu.assertEquals(changes, { { bx = 2, by = 0, state = "building" } })
+  lu.assertEquals(rq.items, { { surface = 1, bx = 3, by = 0 } })
+  lu.assertEquals(rq.tick, 11)
+  lu.assertNil(blocks.get(map, 2, 0).pending)
+  lu.assertEquals(blocks.get(map, 3, 0).state, "planned")
+  blocks.drain(rq, 11, recount)
+  lu.assertEquals(#rq.items, 1)
+  blocks.drain(rq, 12, recount)
+  lu.assertEquals(#rq.items, 0)
+  lu.assertEquals(blocks.get(map, 3, 0).state, "building")
+end

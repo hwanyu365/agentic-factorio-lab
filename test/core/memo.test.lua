@@ -1,0 +1,47 @@
+local lu = require("luaunit")
+local memo = require("core.memo")
+
+TestMemo = {}
+
+local function parts(over)
+  local p = {
+    kind = "production", recipe = "iron-gear-wheel", target = 4000, surface = 1, force = "player", epoch = 3,
+    grid = { origin = { x = 0, y = 0 }, pitch = 100, cars = 4, car_gap = 7 },
+  }
+  for k, v in pairs(over or {}) do p[k] = v end
+  return p
+end
+
+TestMemo["test TC#128 요청·표면·세력·격자·해금 번호가 모두 같으면 직전 생성 결과를 다시 쓴다"] = function()
+  local cache, calls = {}, 0
+  local function make() calls = calls + 1 return { n = calls } end
+  local a = memo.get(cache, memo.key(parts()), make)
+  local b = memo.get(cache, memo.key(parts()), make)
+  lu.assertIs(a, b)
+  lu.assertEquals(calls, 1)
+end
+
+TestMemo["test TC#128 열쇠 값이 하나라도 다르면 새로 생성한다"] = function()
+  local changes = {
+    { kind = "mining" }, { recipe = "copper-cable" }, { target = 4001 }, { surface = 2 }, { force = "enemy" },
+    { epoch = 4 }, { grid = { origin = { x = 2, y = 0 }, pitch = 100, cars = 4, car_gap = 7 } },
+    { grid = { origin = { x = 0, y = 0 }, pitch = 100, cars = 2, car_gap = 7 } },
+  }
+  for _, over in ipairs(changes) do
+    local cache, calls = {}, 0
+    local function make() calls = calls + 1 return { n = calls } end
+    memo.get(cache, memo.key(parts()), make)
+    memo.get(cache, memo.key(parts(over)), make)
+    lu.assertEquals(calls, 2)
+  end
+end
+
+TestMemo["test TC#128 생성이 실패하면 저장하지 않아 다음 호출에서 다시 생성한다"] = function()
+  local cache, calls = {}, 0
+  local function make() calls = calls + 1 return nil, { code = "no_machine" } end
+  local plan, err = memo.get(cache, memo.key(parts()), make)
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "no_machine" })
+  memo.get(cache, memo.key(parts()), make)
+  lu.assertEquals(calls, 2)
+end

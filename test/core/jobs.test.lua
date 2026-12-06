@@ -3,8 +3,8 @@ local jobs = require("core.jobs")
 
 TestJobs = {}
 
-TestJobs["test TC#27 큰 작업이 틱당 작업 단위 수(30)를 넘지 않게 나뉜다"] = function()
-  lu.assertEquals(jobs.DEFAULT_PER_TICK, 30)
+TestJobs["test TC#27 큰 작업이 틱당 작업 단위 수(20)를 넘지 않게 나뉜다"] = function()
+  lu.assertEquals(jobs.DEFAULT_PER_TICK, 20)
   local items = {}
   for i = 1, 120 do items[i] = i end
   local job = jobs.new(items)
@@ -15,7 +15,7 @@ TestJobs["test TC#27 큰 작업이 틱당 작업 단위 수(30)를 넘지 않게
     ticks = ticks + 1
     per_tick[ticks] = n
   until finished
-  lu.assertEquals(per_tick, { 30, 30, 30, 30 })
+  lu.assertEquals(per_tick, { 20, 20, 20, 20, 20, 20 })
   lu.assertEquals(done_items, items)
   lu.assertEquals(jobs.progress(job), 1)
 end
