@@ -224,13 +224,7 @@ function M.interior_area(cfg, bx, by)
   return { left_top = { x = o.x, y = o.y }, right_bottom = { x = o.x + L, y = o.y + L } }, o
 end
 
--- 정거장 분기 선로·신호는 블록 위아래 철도 띠에 놓인다.
-function M.block_area(cfg, bx, by)
-  local area, o = M.interior_area(cfg, bx, by)
-  local B = grid.CONST.B
-  area.left_top.y, area.right_bottom.y = area.left_top.y - B, area.right_bottom.y + B
-  return area, o
-end
+M.block_area = grid.block_area
 
 function M.production(force, surface, cfg, request)
   local proto = prototypes.recipe[request.recipe]

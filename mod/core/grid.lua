@@ -55,6 +55,13 @@ function M.interior_origin(cfg, bx, by)
   return { x = cfg.origin.x + bx * cfg.pitch + B, y = cfg.origin.y + by * cfg.pitch + B }
 end
 
+-- 정거장 분기 선로·신호는 블록 위·아래·서쪽 철도 띠에도 놓인다.
+function M.block_area(cfg, bx, by)
+  local o = M.interior_origin(cfg, bx, by)
+  local B, L = M.CONST.B, cfg.pitch - M.CONST.B
+  return { left_top = { x = o.x - B, y = o.y - B }, right_bottom = { x = o.x + L, y = o.y + L + B } }, o
+end
+
 function M.blocks_in_area(cfg, area)
   local x1, y1 = M.block_of(cfg, area.left_top.x, area.left_top.y)
   local x2, y2 = M.block_of(cfg, area.right_bottom.x - EPSILON, area.right_bottom.y - EPSILON)

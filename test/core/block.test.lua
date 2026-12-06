@@ -126,6 +126,7 @@ end
 TestBlock["test TC#20 풀고라 블록의 모든 건물이 피뢰 범위 안에 있다"] = function()
   covered_by_rods(F.production({ planet = "fulgora", target = 1000 }))
   covered_by_rods(F.production({ planet = "fulgora", target = 60 }))
+  covered_by_rods(F.production({ planet = "fulgora", target = 1000, recipe = circuit() }))
   covered_by_rods(F.mining({ planet = "fulgora" }))
 end
 
@@ -177,7 +178,8 @@ local function assert_inside_frame(input)
     for _, e in ipairs(b.entities) do
       if not BAND[e.name] then
         local msg = e.name .. " at " .. e.x .. "," .. e.y
-        lu.assertTrue(e.x >= C and e.x + e.w <= L - C, msg)
+        local west = e.x >= 0 and e.x + e.w <= C and e.y >= C and e.y + e.h <= L - C
+        lu.assertTrue(west or (e.x >= C and e.x + e.w <= L - C), msg)
         lu.assertTrue(e.y >= 0 and e.y + e.h <= L, msg)
       end
     end
@@ -209,6 +211,20 @@ TestBlock["test TC#49 정거장 분기 선로의 바깥 끝점이 테두리 철�
     end
   end
   lu.assertEquals(ends, { north = 2, south = 2 })
+end
+
+TestBlock["test TC#163 재료 2종 블록의 서쪽 분기 선로 바깥 끝점이 서쪽 철도 띠 안쪽 선로 위에 있다"] = function()
+  local plan, L = assert_inside_frame(F.production({ target = 2000, recipe = circuit() }))
+  local west_x = rails.TRACK_OFFSETS[2] - grid.CONST.B
+  local n = 0
+  for _, t in ipairs(plan.blocks[1].tracks) do
+    if t.branch and t.west then
+      n = n + 1
+      lu.assertEquals(t.outer.x, west_x)
+      lu.assertTrue(t.outer.y >= grid.CONST.J and t.outer.y <= L - grid.CONST.C, "west branch end y " .. t.outer.y)
+    end
+  end
+  lu.assertEquals(n, 2)
 end
 
 local function overlaps(e, px, py, r)
@@ -251,6 +267,11 @@ end
 TestBlock["test TC#51 모든 전력 소비 건물이 전주 공급 범위 안에 있고 전주가 하나의 망을 이룬다"] = function()
   assert_powered(F.production({ target = 2000 }))
   assert_powered(F.production({ target = 2000, recipe = circuit() }))
+  assert_powered(F.production({ target = 60, recipe = circuit() }))
+  assert_powered(F.production({ target = 2000, recipe = circuit(), planet = "fulgora" }))
+  assert_powered(F.production({
+    target = 2000, recipe = circuit(), pole = { name = "medium-electric-pole", supply = 3.5, wire = 9 },
+  }))
   assert_powered(F.production({ target = 2000, planet = "fulgora" }))
   assert_powered(F.mining({ target = 100000 }))
   assert_powered(F.production({ target = 2000, pole = { name = "medium-electric-pole", supply = 3.5, wire = 9 } }))
@@ -470,12 +491,11 @@ local function lane_flow(input, entities, drops)
   return seen
 end
 
-TestBlock["test TC#154 재료 2종 생산 블록은 하역 인서터를 서쪽 화차는 첫 재료, 동쪽 화차는 둘째 재료로 거르고 두 재료가 넣는 인서터 칸마다 서로 다른 한 줄로 온다"] = function()
+TestBlock["test TC#154 재료 2종 생산 블록은 북쪽 하역 인서터의 첫 재료와 서쪽 하역 인서터의 둘째 재료가 넣는 인서터 칸마다 서로 다른 한 줄로 온다"] = function()
   local input = F.production({ target = 2000, recipe = circuit() })
   local entities = assert(block.generate(input)).blocks[1].entities
   local ends = inserter_ends(input, entities)
   local drops = { ["iron-plate"] = {}, ["copper-cable"] = {} }
-  local by_x = {}
   for _, e in ipairs(entities) do
     if e.name == input.inserter then
       local d = PICK[e.direction]
@@ -484,16 +504,12 @@ TestBlock["test TC#154 재료 2종 생산 블록은 하역 인서터를 서쪽 �
         lu.assertNotNil(drops[e.filter or ""], "하역 인서터 필터 " .. tostring(e.filter))
         local list = drops[e.filter]
         list[#list + 1] = { from = { e.x, e.y }, to = { e.x - d[1], e.y - d[2] } }
-        by_x[#by_x + 1] = { x = e.x, item = e.filter }
       end
     end
   end
   lu.assertTrue(#drops["iron-plate"] > 0 and #drops["copper-cable"] > 0)
-  table.sort(by_x, function(a, b) return a.x < b.x end)
-  local switched = 0
-  for k = 2, #by_x do if by_x[k].item ~= by_x[k - 1].item then switched = switched + 1 end end
-  lu.assertEquals(switched, 1)
-  lu.assertEquals(by_x[1].item, "iron-plate")
+  for _, m in ipairs(drops["iron-plate"]) do lu.assertEquals(m.from[2], 2, "첫 재료 하역 인서터는 북쪽 띠") end
+  for _, m in ipairs(drops["copper-cable"]) do lu.assertEquals(m.from[1], 2, "둘째 재료 하역 인서터는 서쪽 띠") end
   local iron = lane_flow(input, entities, drops["iron-plate"])
   local cable_ = lane_flow(input, entities, drops["copper-cable"])
   for _, c in ipairs(ends.take) do
@@ -512,6 +528,108 @@ TestBlock["test TC#154 재료 1종 생산 블록 하역 인서터는 거르지 �
   local input = F.production({ target = 2000 })
   for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
     if e.name == input.inserter then lu.assertNil(e.filter) end
+  end
+end
+
+local function stops_of(entities)
+  local out = {}
+  for _, e in ipairs(entities) do
+    if e.tags and e.tags.station then out[e.tags.station] = { e = e, limit = e.tags.limit } end
+  end
+  return out
+end
+
+TestBlock["test TC#162 재료 2종 생산 블록은 재료마다 그 재료 이름의 하역 정거장을 북쪽·서쪽에 둔다"] = function()
+  local input = F.production({ target = 2000, recipe = circuit() })
+  local stops = stops_of(assert(block.generate(input)).blocks[1].entities)
+  local north, west = stops["하역 [item=iron-plate]"], stops["하역 [item=copper-cable]"]
+  lu.assertNotNil(north)
+  lu.assertNotNil(west)
+  lu.assertNotNil(stops["적재"])
+  lu.assertEquals({ north.e.y, north.e.direction, north.limit }, { 2, "east", 1 })
+  lu.assertEquals({ west.e.x, west.e.direction, west.limit }, { 2, "north", 1 })
+  local n = 0
+  for _ in pairs(stops) do n = n + 1 end
+  lu.assertEquals(n, 3)
+  local filters = { north = {}, west = {} }
+  for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
+    if e.name == input.inserter and e.y == 2 and e.x >= grid.CONST.C then filters.north[tostring(e.filter)] = true end
+    if e.name == input.inserter and e.x == 2 then filters.west[tostring(e.filter)] = true end
+  end
+  lu.assertEquals(filters, { north = { ["iron-plate"] = true }, west = { ["copper-cable"] = true } })
+end
+
+TestBlock["test TC#162 재료 1종·채굴 블록에는 서쪽 정거장 띠 건물이 없다"] = function()
+  for _, input in ipairs({ F.production({ target = 2000 }), F.mining({ target = 100000 }) }) do
+    local L = input.pitch - grid.CONST.B
+    for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
+      local in_west = e.x < grid.CONST.C and e.y >= grid.CONST.C and e.y < L - grid.CONST.C
+      lu.assertFalse(in_west, e.name .. " at " .. e.x .. "," .. e.y)
+    end
+  end
+end
+
+TestBlock["test TC#164 서쪽 분기 본선 신호는 철도 생성이 그 세로 변에 두는 본선 신호와 이름·칸·방향이 같다"] = function()
+  local input = F.production({ target = 2000, recipe = circuit() })
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local plan = assert(rails.generate({
+    pitch = input.pitch, origin = { x = 0, y = 0 }, blocks = { { 0, 0 } }, blocked = {}, planet = "nauvis",
+    elevated_unlocked = false, foundations_unlocked = false, support_range = 11, ramp_range = 9,
+    station_length = 35, rail = "straight-rail", chain_signal = "rail-chain-signal", signal = input.signal,
+    enabled = setmetatable({}, { __index = function() return true end }), unlocked_by = {},
+  }))
+  local main
+  for _, sg in ipairs(plan.signals) do if sg.main and sg.edge == "v:0,0" then main = sg end end
+  lu.assertNotNil(main)
+  local B = grid.CONST.B
+  local hit = 0
+  for _, e in ipairs(entities) do
+    if e.name == input.signal and e.x < 0 then
+      local same = e.x + B + 0.5 == main.position.x and e.y + B + 0.5 == main.position.y
+      if same and e.direction == main.direction then hit = hit + 1 end
+    end
+  end
+  lu.assertEquals(hit, 1)
+end
+
+local TURN = { east = "north", north = "west", west = "south", south = "east" }
+
+local function turned(e, L)
+  local d = type(e.direction) == "number" and (e.direction + 12) % 16 or TURN[e.direction]
+  return table.concat({ e.name, e.y, L - e.x - e.w, e.h, e.w, d }, " ")
+end
+
+TestBlock["test TC#163 서쪽 정거장 띠는 북쪽 하역 띠를 (x, y) → (y, L − x) 로 돌린 자리·방향이고 건물 칸이 겹치지 않는다"] = function()
+  local input = F.production({ target = 2000, recipe = circuit() })
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local L = input.pitch - grid.CONST.B
+  local C = grid.CONST.C
+  local kinds = {
+    [input.rail] = true, [input.signal] = true, [input.stop] = true, [input.inserter] = true,
+    ["curved-rail-a"] = true, ["half-diagonal-rail"] = true,
+  }
+  local want, got = {}, {}
+  for _, e in ipairs(entities) do
+    if kinds[e.name] then
+      if e.y + e.h <= 3 and e.x >= C - 2 then want[#want + 1] = turned(e, L) end
+      if e.x + e.w <= 3 and e.y >= 0 and e.y < L then
+        got[#got + 1] = table.concat({ e.name, e.x, e.y, e.w, e.h, e.direction }, " ")
+      end
+    end
+  end
+  table.sort(want)
+  table.sort(got)
+  lu.assertTrue(#want > 10)
+  lu.assertEquals(got, want)
+  local used = {}
+  for _, e in ipairs(entities) do
+    for x = e.x, e.x + e.w - 1 do
+      for y = e.y, e.y + e.h - 1 do
+        local k = x .. "," .. y
+        lu.assertNil(used[k], e.name .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+        used[k] = e.name
+      end
+    end
   end
 end
 
@@ -653,7 +771,7 @@ TestBlock["test TC#74 필요 블록이 셋 이상이면 가득 찬 블록은 한
   lu.assertTrue(count(plan.blocks[n].entities, machine) < count(plan.blocks[1].entities, machine))
 end
 
-local function rods_by_rule(input, entities, rows)
+local function rods_by_rule(input, entities, rows, col)
   local L = input.pitch - grid.CONST.B
   local C = grid.CONST.C
   local used, targets = {}, {}
@@ -678,13 +796,19 @@ local function rods_by_rule(input, entities, rows)
     end
     if not hit then
       local best, best_d
+      local cands = {}
       for _, y in ipairs(rows) do
-        for x = C, L - C - 1 do
-          if not used[x .. "," .. y] then
-            local d = (x + 0.5 - ex) ^ 2 + (y + 0.5 - ey) ^ 2
-            local better = not best or d < best_d or (d == best_d and (y < best[2] or (y == best[2] and x < best[1])))
-            if d <= range2 and better then best, best_d = { x, y }, d end
-          end
+        for x = C, L - C - 1 do cands[#cands + 1] = { x, y } end
+      end
+      if col then
+        for y = C, L - C - 1 do cands[#cands + 1] = { col, y } end
+      end
+      for _, c in ipairs(cands) do
+        local x, y = c[1], c[2]
+        if not used[x .. "," .. y] then
+          local d = (x + 0.5 - ex) ^ 2 + (y + 0.5 - ey) ^ 2
+          local better = not best or d < best_d or (d == best_d and (y < best[2] or (y == best[2] and x < best[1])))
+          if d <= range2 and better then best, best_d = { x, y }, d end
         end
       end
       if best then
@@ -697,20 +821,26 @@ local function rods_by_rule(input, entities, rows)
 end
 
 TestBlock["test TC#72 풀고라 생산 블록의 피뢰침 위치가 후보 칸 전수 비교로 규칙을 적용한 위치와 같다"] = function()
-  local input = F.production({ planet = "fulgora", target = 1000 })
-  local plan = assert(block.generate(input))
-  local L = input.pitch - grid.CONST.B
-  local unit = 2 * input.machine.w + 7 + 1
-  local pairs_n = math.floor((L - 2 * grid.CONST.C - 1) / unit)
-  local rows = { 5, L - 6 }
-  for k = 0, pairs_n do rows[#rows + 1] = grid.CONST.C + k * unit end
-  for _, b in ipairs(plan.blocks) do
-    local got = {}
-    for _, e in ipairs(b.entities) do
-      if e.name == input.rod.name then got[#got + 1] = { e.x, e.y } end
+  local cases = {
+    { F.production({ planet = "fulgora", target = 1000 }), nil },
+    { F.production({ planet = "fulgora", target = 1000, recipe = circuit() }), 5 },
+  }
+  for _, c in ipairs(cases) do
+    local input = c[1]
+    local plan = assert(block.generate(input))
+    local L = input.pitch - grid.CONST.B
+    local unit = 2 * input.machine.w + 7 + 1
+    local pairs_n = math.floor((L - 2 * grid.CONST.C - 1) / unit)
+    local rows = { 5, L - 6 }
+    for k = 0, pairs_n do rows[#rows + 1] = grid.CONST.C + k * unit end
+    for _, b in ipairs(plan.blocks) do
+      local got = {}
+      for _, e in ipairs(b.entities) do
+        if e.name == input.rod.name then got[#got + 1] = { e.x, e.y } end
+      end
+      lu.assertTrue(#got > 0)
+      lu.assertEquals(got, rods_by_rule(input, b.entities, rows, c[2]))
     end
-    lu.assertTrue(#got > 0)
-    lu.assertEquals(got, rods_by_rule(input, b.entities, rows))
   end
 end
 
