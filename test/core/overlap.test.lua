@@ -253,3 +253,15 @@ TestOverlap["test TC#131 다른 세력의 유령은 같은 계획과 이름·위
   lu.assertEquals(result.skip, {})
   lu.assertEquals(#result.blocking, 2)
 end
+
+TestOverlap["test TC#132 막는 건물은 이름·위치·방향이 모두 같을 때만 한 번으로 센다"] = function()
+  local function rail(dir)
+    return { type = "straight-rail", name = "straight-rail", x = 0, y = 0, w = 2, h = 2, direction = dir,
+      foreign = true, force = E, collides = true, deconstructable = false }
+  end
+  local r = overlap.check({ { name = "transport-belt", x = 0, y = 0, w = 1, h = 1, direction = "north" } },
+    { rail(0), rail(4), rail(0) })
+  local dirs = {}
+  for _, f in ipairs(overlap.blockers({ r })) do dirs[#dirs + 1] = f.direction end
+  lu.assertEquals(dirs, { 0, 4 })
+end

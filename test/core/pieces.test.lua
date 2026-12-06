@@ -1,0 +1,31 @@
+local lu = require("luaunit")
+local pieces = require("core.pieces")
+
+TestPieces = {}
+
+TestPieces["test TC#133 조각 키는 이름·위치·방향이 모두 같을 때만 같다"] = function()
+  local k = pieces.key("straight-rail", { x = 1, y = 2 }, 0)
+  lu.assertEquals(pieces.key("straight-rail", { x = 1, y = 2 }, 0), k)
+  lu.assertNotEquals(pieces.key("straight-rail", { x = 1, y = 2 }, 4), k)
+  lu.assertNotEquals(pieces.key("curved-rail-a", { x = 1, y = 2 }, 0), k)
+  lu.assertNotEquals(pieces.key("straight-rail", { x = 1, y = 3 }, 0), k)
+  lu.assertNotEquals(pieces.key("straight-rail", { x = 123456.5, y = 0 }, 0),
+    pieces.key("straight-rail", { x = 123457, y = 0 }, 0))
+  lu.assertNotEquals(pieces.key("straight-rail", { x = 1234567, y = -1234568 }, 0),
+    pieces.key("straight-rail", { x = 1234568, y = -1234568 }, 0))
+end
+
+TestPieces["test TC#133 놓을 조각 중 같은 키의 놓인 유령이 없는 것만 빠진 조각이다"] = function()
+  local items = {
+    { name = "straight-rail", position = { x = 1, y = 1 }, direction = 0 },
+    { name = "straight-rail", position = { x = 1, y = 1 }, direction = 4 },
+    { name = "rail-signal", position = { x = 3.5, y = 0.5 }, direction = 8 },
+  }
+  local set = pieces.set({
+    { name = "straight-rail", position = { x = 1, y = 1 }, direction = 0 },
+    { name = "rail-signal", position = { x = 3.5, y = 0.5 }, direction = 8 },
+  })
+  local missing = pieces.missing(items, set)
+  lu.assertEquals(missing, { items[2] })
+  lu.assertEquals(pieces.missing(items, pieces.set({})), items)
+end
