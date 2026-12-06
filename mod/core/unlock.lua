@@ -2,6 +2,14 @@ local grid = require("core.grid")
 
 local M = {}
 
+function M.crafts(r)
+  if not r.enabled or r.hidden or r.parameter then return false end
+  for _, c in ipairs(r.categories or {}) do
+    if c == "recycling" then return false end
+  end
+  return true
+end
+
 function M.best(tier, enabled, fits)
   local best
   for _, name in ipairs(tier) do

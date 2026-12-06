@@ -43,8 +43,10 @@ local function placeable_items(force)
   return function(item)
     if cache[item] == nil then
       cache[item] = false
-      for name in pairs(recipes_making(item)) do
-        if force.recipes[name].enabled then
+      for name, proto in pairs(recipes_making(item)) do
+        local r = { enabled = force.recipes[name].enabled, hidden = proto.hidden, parameter = proto.parameter }
+        r.categories = proto.categories
+        if unlock.crafts(r) then
           cache[item] = true
           break
         end
@@ -399,7 +401,10 @@ function M.unlocked_entities(research)
   for _, e in pairs(research.prototype.effects or {}) do
     if e.type == "unlock-recipe" then
       local recipe = prototypes.recipe[e.recipe]
-      for _, p in pairs(recipe and recipe.products or {}) do
+      local made = recipe and unlock.crafts({
+        enabled = true, hidden = recipe.hidden, parameter = recipe.parameter, categories = recipe.categories,
+      })
+      for _, p in pairs(made and recipe.products or {}) do
         local item = p.type == "item" and prototypes.item[p.name]
         local place = item and item.place_result
         if place then out[place.name] = true end
