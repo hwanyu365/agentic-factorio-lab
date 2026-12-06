@@ -38,15 +38,22 @@ end
 local function brute(planned, found)
   local moving = { character = true, car = true }
   local result = { blocking = {}, skip = {} }
+  local function own(f)
+    for _, q in ipairs(planned) do
+      if f.type == "entity-ghost" and f.ghost_name == q.name and f.direction == q.direction
+        and f.x + f.w / 2 == q.x + q.w / 2 and f.y + f.h / 2 == q.y + q.h / 2 then return true end
+    end
+    return false
+  end
   for i, p in ipairs(planned) do
     for _, f in ipairs(found) do
       local hit = p.x < f.x + f.w and p.x + p.w > f.x and p.y < f.y + f.h and p.y + p.h > f.y
       if not moving[f.type] and hit then
-        local same = f.type == "entity-ghost" and f.ghost_name == p.name and f.x == p.x and f.y == p.y
-          and f.direction == p.direction
+        local same = f.type == "entity-ghost" and f.ghost_name == p.name and f.direction == p.direction
+          and f.x + f.w / 2 == p.x + p.w / 2 and f.y + f.h / 2 == p.y + p.h / 2
         if same then
           result.skip[i] = true
-        else
+        elseif not own(f) then
           result.blocking[#result.blocking + 1] = { index = i, found = f }
         end
       end
@@ -203,4 +210,31 @@ TestOverlap["test TC#124 막는 건물은 계획 건물 여럿과 겹치거나 �
   local names = {}
   for _, f in ipairs(overlap.blockers({ first, second })) do names[#names + 1] = f.name end
   lu.assertEquals(names, { "wreck", "wooden-chest" })
+end
+
+TestOverlap["test TC#131 같은 선택의 계획과 같은 유령은 다른 계획 건물과 경계 상자가 겹쳐도 막지 않는다"] = function()
+  local curve = { name = "curved-rail-a", x = 34.5, y = 10, w = 2, h = 2, direction = "north" }
+  local belt = { name = "transport-belt", x = 35, y = 13, w = 1, h = 1, direction = "east" }
+  local ghost = { type = "entity-ghost", ghost_name = "curved-rail-a", x = 34, y = 8, w = 3, h = 6 }
+  ghost.direction, ghost.cx, ghost.cy = "north", 35.5, 11
+  local stray = { type = "entity-ghost", ghost_name = "inserter", x = 50, y = 12, w = 1, h = 1, direction = "north" }
+  local result = overlap.check({ curve, belt }, { ghost, stray })
+  lu.assertEquals(result.skip, { [1] = true })
+  lu.assertEquals(#result.blocking, 0)
+
+  local other = { name = "transport-belt", x = 36, y = 13, w = 1, h = 1, direction = "east" }
+  local planned = { belt, other }
+  local result2 = overlap.check(planned, { ghost, stray }, nil, { curve, belt, other })
+  lu.assertEquals(result2.skip, {})
+  lu.assertEquals(#result2.blocking, 0)
+
+  local result3 = overlap.check({ belt }, { ghost, stray })
+  lu.assertEquals(#result3.blocking, 1)
+  lu.assertEquals(result3.blocking[1].found.ghost_name, "curved-rail-a")
+
+  stray.x, stray.y = 35, 13
+  local result4 = overlap.check({ curve, belt }, { ghost, stray })
+  local names = {}
+  for _, f in ipairs(overlap.blockers({ result4 })) do names[#names + 1] = f.ghost_name end
+  lu.assertEquals(names, { "inserter" })
 end
