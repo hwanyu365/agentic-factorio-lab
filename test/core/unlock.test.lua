@@ -203,3 +203,12 @@ TestUnlock["test TC#153 등급 목록 캐시 키는 해금 수준의 모든 역�
   lu.assertEquals(unlock.level_key("production:x", with), unlock.level_key("production:x", with))
   lu.assertNotEquals(unlock.level_key("production:x", base), unlock.level_key("production:y", base))
 end
+
+TestUnlock["test TC#158 해금 판정은 해금된 제작 레시피만 센다"] = function()
+  lu.assertTrue(unlock.crafts({ enabled = true, categories = { "crafting" } }))
+  lu.assertFalse(unlock.crafts({ enabled = false, categories = { "crafting" } }))
+  lu.assertFalse(unlock.crafts({ enabled = true, categories = { "recycling" } }))
+  lu.assertFalse(unlock.crafts({ enabled = true, categories = { "crafting", "recycling" } }))
+  lu.assertFalse(unlock.crafts({ enabled = true, categories = { "crafting" }, hidden = true }))
+  lu.assertFalse(unlock.crafts({ enabled = true, categories = { "parameters" }, parameter = true }))
+end

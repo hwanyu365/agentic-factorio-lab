@@ -38,13 +38,18 @@ local function recipes_making(item)
   return prototypes.get_recipe_filtered({ { filter = "has-product-item", elem_filters = by_name } })
 end
 
+local function crafts(proto, enabled)
+  local r = { enabled = enabled, hidden = proto.hidden, parameter = proto.parameter, categories = proto.categories }
+  return unlock.crafts(r)
+end
+
 local function placeable_items(force)
   local cache = {}
   return function(item)
     if cache[item] == nil then
       cache[item] = false
-      for name in pairs(recipes_making(item)) do
-        if force.recipes[name].enabled then
+      for name, proto in pairs(recipes_making(item)) do
+        if crafts(proto, force.recipes[name].enabled) then
           cache[item] = true
           break
         end
@@ -71,8 +76,8 @@ end
 
 local function building_tech(proto)
   for _, it in pairs(proto.items_to_place_this or {}) do
-    for name in pairs(recipes_making(it.name)) do
-      local tech = unlocking_tech(name)
+    for name, recipe in pairs(recipes_making(it.name)) do
+      local tech = crafts(recipe, true) and unlocking_tech(name)
       if tech then return tech end
     end
   end
@@ -399,7 +404,8 @@ function M.unlocked_entities(research)
   for _, e in pairs(research.prototype.effects or {}) do
     if e.type == "unlock-recipe" then
       local recipe = prototypes.recipe[e.recipe]
-      for _, p in pairs(recipe and recipe.products or {}) do
+      local made = recipe and crafts(recipe, true)
+      for _, p in pairs(made and recipe.products or {}) do
         local item = p.type == "item" and prototypes.item[p.name]
         local place = item and item.place_result
         if place then out[place.name] = true end
