@@ -23,6 +23,10 @@ function M.bp_entity(i, e)
     entity_number = i, name = e.name, position = e.position, direction = export.direction(e.direction, DIR),
   }
   if e.recipe then b.recipe = e.recipe end
+  if e.filter then
+    b.use_filters = true
+    b.filters = { { index = 1, name = e.filter } }
+  end
   if e.tags and e.tags.station then
     b.station = e.tags.station
     b.manual_trains_limit = e.tags.limit

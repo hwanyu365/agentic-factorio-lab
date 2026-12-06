@@ -198,6 +198,20 @@ local function show_upgrades(player)
   if gui.upgrade_open(player) then gui.fill_upgrades(player, player.surface.index, upgrade_rows(player)) end
 end
 
+local function ghost_filters(ghost)
+  if ghost.ghost_type ~= "inserter" or not ghost.use_filters then return nil end
+  local out = {}
+  for i = 1, ghost.filter_slot_count do out[i] = ghost.get_filter(i) end
+  return out
+end
+
+local function set_filters(e, filters)
+  if not (e and filters) then return e end
+  e.use_filters = true
+  for i, f in pairs(filters) do e.set_filter(i, f) end
+  return e
+end
+
 local function replace_ghost(surface, ghost, to, force, player, recipe)
   local spec = {
     name = "entity-ghost", inner_name = to, position = ghost.position, direction = ghost.direction,
@@ -205,9 +219,10 @@ local function replace_ghost(surface, ghost, to, force, player, recipe)
   }
   local old = { name = "entity-ghost", inner_name = ghost.ghost_name, position = ghost.position,
     direction = ghost.direction, force = force, recipe = recipe }
+  local filters = ghost_filters(ghost)
   ghost.destroy()
-  if surface.create_entity(spec) then return true end
-  surface.create_entity(old)
+  if set_filters(surface.create_entity(spec), filters) then return true end
+  set_filters(surface.create_entity(old), filters)
   return false
 end
 

@@ -148,3 +148,9 @@ TestExport["test TC#146 두 전주 중 짧은 연결 거리를 넘으면 잇지 
   local wires = export.pole_wires(list, function(name) return reach[name] end)
   lu.assertEquals(wires, { { 1, 5 }, { 3, 5 }, { 4, 5 } })
 end
+
+TestExport["test TC#155 청사진 항목과 유령 항목은 인서터 필터를 담는다"] = function()
+  local entities = { { name = "inserter", x = 3, y = 2, w = 1, h = 1, direction = "north", filter = "iron-plate" } }
+  lu.assertEquals(export.blueprint_entities(entities)[1].filter, "iron-plate")
+  lu.assertEquals(export.ghost(entities[1], { x = 0, y = 0 }).filter, "iron-plate")
+end

@@ -76,14 +76,50 @@ function Layout:connect_column(x, y_from, y_to)
   self:pole(x, y_to)
 end
 
-function Layout:pole_row(y, x_from, x_to)
+function Layout:row_xs(x_from, x_to)
   local step = self:pole_step()
-  local x = x_from
-  self:pole(x, y)
+  local xs, x = { x_from }, x_from
   while x < x_to do
     x = math.min(x + step, x_to)
-    self:pole(x, y)
+    xs[#xs + 1] = x
   end
+  return xs
+end
+
+function Layout:pole_row(y, x_from, x_to)
+  for _, x in ipairs(self:row_xs(x_from, x_to)) do self:pole(x, y) end
+end
+
+function Layout:north_pole_span()
+  return self.f.C + 1, self.f.C + self.f.S + self.f.T
+end
+
+-- 인서터는 벨트의 먼 줄에 놓는다 → 두 재료를 반대로 흐르는 벨트에 내린 뒤 한 칸에 양옆에서 넣어 줄마다 한 종으로 합친다.
+function Layout:split_unload(spans, na, y, stop_x)
+  local c = self.f.C
+  for x = c + 1, spans[na][2] do self:belt(x, y, "west") end
+  local pole_at = {}
+  for _, x in ipairs(self:row_xs(self:north_pole_span())) do pole_at[x] = true end
+  local down
+  for x = spans[#spans][2] + 1, stop_x - 1 do
+    if not pole_at[x] and self:free(x, y, 1, 3) then down = x break end
+  end
+  down = assert(down, "no free column for the second ingredient belt")
+  for x = spans[na + 1][1], down - 1 do self:belt(x, y, "east") end
+  self:belt(down, y, "south")
+  self:belt(down, y + 1, "south")
+  self:belt(down, y + 2, "west")
+  for x = c + 3, down - 1 do self:belt(x, y + 2, "west") end
+  self:belt(c, y, "south")
+  self:belt(c, y + 1, "south")
+  self:belt(c, y + 2, "east")
+  self:belt(c + 1, y + 2, "east")
+  self:belt(c + 2, y + 2, "south")
+  self:belt(c + 2, y + 3, "south")
+  self:belt(c + 2, y + 4, "west")
+  self:belt(c + 1, y + 4, "west")
+  self:belt(c, y + 4, "south")
+  self.trunk_top = y + 5
 end
 
 -- 본선 신호를 갈라짐 바로 뒤에 두면 분기 선로와 겹친다 (설치본 관측).
@@ -118,7 +154,7 @@ local function wagon_spans(f, xs, run, mirrored)
   return spans
 end
 
-function Layout:station(role, item)
+function Layout:station(role, item, second)
   local f, input = self.f, self.input
   local xs = f.C + f.S
   local north = role == "unload"
@@ -162,12 +198,16 @@ function Layout:station(role, item)
     spans = wagon_spans(f, xs, run, true)
   end
   local first, last = spans[1][1], spans[#spans][2]
-  for _, s in ipairs(spans) do
+  local split = north and second and math.ceil(#spans / 2)
+  for k, s in ipairs(spans) do
+    local extra = split and { filter = k <= split and item or second } or nil
     for x = s[1], s[2] do
-      self:add(input.inserter, x, ins_y, 1, 1, "north")
+      self:add(input.inserter, x, ins_y, 1, 1, "north", extra)
     end
   end
-  if north then
+  if split then
+    self:split_unload(spans, split, belt_y, xs + run - 2)
+  elseif north then
     for x = f.C + 1, last do self:belt(x, belt_y, "west") end
   else
     for x = first, f.L - f.C - 2 do self:belt(x, belt_y, "west") end
@@ -341,7 +381,8 @@ local function build_production(input, f, s, machines)
   local lay = new_layout(input, f)
   lay.poles = {}
   local recipe = input.recipe
-  local north_pole_y = lay:station("unload", recipe.ingredients[1].name)
+  local second = recipe.ingredients[2]
+  local north_pole_y = lay:station("unload", recipe.ingredients[1].name, second and second.name)
   local south_pole_y = lay:station("load", recipe.results[1].name)
   local w = s.w
   local trunk_in, trunk_out = f.C, f.L - f.C - 1
@@ -383,12 +424,12 @@ local function build_production(input, f, s, machines)
     end
   end
   local last_material = s.top + (used_pairs - 1) * s.unit + 3 + w
-  for y = 3, last_material do
+  for y = lay.trunk_top or 3, last_material do
     if lay:free(trunk_in, y, 1, 1) then lay:belt(trunk_in, y, y == last_material and "east" or "south") end
   end
   for y = s.top, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
   local px = f.C + 1
-  lay:pole_row(north_pole_y, px, f.C + f.S + f.T)
+  lay:pole_row(north_pole_y, lay:north_pole_span())
   lay:connect_column(px, north_pole_y, first_pole_y)
   lay:connect_column(px, last_pole_y, south_pole_y)
   lay:pole_row(south_pole_y, px, f.L - f.C - 2)
