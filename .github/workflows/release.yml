@@ -32,6 +32,7 @@ jobs:
           [ "v$version" = "$GITHUB_REF_NAME" ] || { echo "::error::태그 $GITHUB_REF_NAME 와 mod/info.json version $version 불일치"; exit 1; }
           mkdir -p dist
           cp -r mod "dist/${name}_${version}"
+          cp LICENSE "dist/${name}_${version}/"
           (cd dist && zip -qr "${name}_${version}.zip" "${name}_${version}")
       - env:
           GH_TOKEN: ${{ github.token }}
