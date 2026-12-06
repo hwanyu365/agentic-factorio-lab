@@ -355,9 +355,11 @@ local function build_production(input, f, s, machines)
       { machine_y = y0 + 2, out_y = y0 + 1, in_y = y0 + 2 + w, from = "south" },
       { machine_y = y0 + 5 + w, out_y = y0 + 5 + 2 * w, in_y = y0 + 4 + w, from = "north" },
     }
+    local material_y = y0 + 3 + w
+    if k < used_pairs - 1 then lay:add(input.splitter, trunk_in, material_y - 1, 2, 1, "south") end
     for x = f.C + 1, trunk_out - 1 do
       lay:belt(x, y0, "east")
-      lay:belt(x, y0 + 3 + w, "east")
+      if x < trunk_out - 1 then lay:belt(x, material_y, "east") end
       lay:belt(x, y0 + 6 + 2 * w, "east")
     end
     for _, r in ipairs(rows) do
@@ -381,8 +383,10 @@ local function build_production(input, f, s, machines)
     end
   end
   local last_material = s.top + (used_pairs - 1) * s.unit + 3 + w
-  for y = 3, last_material do lay:belt(trunk_in, y, "south") end
-  for y = s.top, f.L - 4 do lay:belt(trunk_out, y, "south") end
+  for y = 3, last_material do
+    if lay:free(trunk_in, y, 1, 1) then lay:belt(trunk_in, y, y == last_material and "east" or "south") end
+  end
+  for y = s.top, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
   local px = f.C + 1
   lay:pole_row(north_pole_y, px, f.C + f.S + f.T)
   lay:connect_column(px, north_pole_y, first_pole_y)
@@ -474,7 +478,7 @@ local function mining(input, f)
       lay:pole(f.C + i * w, y0 + 2 * w + 1)
     end
   end
-  for y = top + w, f.L - 4 do lay:belt(trunk_out, y, "south") end
+  for y = top + w, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
   local last_pole_y = top + last_pair * unit + 2 * w + 1
   lay:connect_column(f.C, last_pole_y, south_pole_y)
   lay:pole_row(south_pole_y, f.C, f.L - f.C - 2)

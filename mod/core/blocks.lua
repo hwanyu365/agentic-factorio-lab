@@ -79,6 +79,7 @@ end
 
 function M.new_entry(base, request, force, origin, entities)
   local level = level_of(base)
+  if base.splitter and M.machine_count(entities, base.splitter) > 0 then level.splitter = base.splitter end
   return {
     kind = base.kind, request = request, state = "planned", force = force, origin = origin,
     entities = entities, total = #entities, built = 0, machines = M.machine_count(entities, level.machine),

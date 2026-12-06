@@ -151,9 +151,14 @@ end
 
 local function near(v) return v ~= nil and math.abs(v[1]) <= 1.5 and math.abs(v[2]) <= 1.5 end
 
+local function splitter_for(items, speed)
+  return best({ { filter = "type", type = "splitter" } }, items,
+    function(e) return e.belt_speed == speed end, function() return 0 end)
+end
+
 local function common(surface, cfg, items)
   local belt = best({ { filter = "type", type = "transport-belt" } }, items,
-    function() return true end, function(e) return e.belt_speed end)
+    function(e) return splitter_for(items, e.belt_speed) ~= nil end, function(e) return e.belt_speed end)
   local inserter = best({ { filter = "type", type = "inserter" } }, items,
     function(e) return electric(e) and near(e.inserter_pickup_position) and near(e.inserter_drop_position) end,
     function(e) return e.get_inserter_rotation_speed() end)
@@ -176,6 +181,7 @@ local function common(surface, cfg, items)
     car_gap = cfg.car_gap,
     planet = M.planet(surface),
     belt = { name = belt.name, speed = belt.belt_speed },
+    splitter = splitter_for(items, belt.belt_speed).name,
     inserter = inserter.name,
     pole = { name = pole.name, supply = pole.supply, wire = pole.wire },
     rail = M.RAIL,
@@ -342,6 +348,8 @@ function M.upgrade_view(force)
   local items = placeable_items(force)
   local shared = {
     belt = listed({ { filter = "type", type = "transport-belt" } }, function() return true end,
+      function(e) return e.belt_speed end),
+    splitter = listed({ { filter = "type", type = "splitter" } }, function() return true end,
       function(e) return e.belt_speed end),
     inserter = listed({ { filter = "type", type = "inserter" } }, inserter_ok,
       function(e) return e.get_inserter_rotation_speed() end),

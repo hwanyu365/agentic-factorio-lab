@@ -27,6 +27,7 @@ function F.production(overrides)
     unlocked_by = {},
     machine = F.am2(),
     belt = { name = "transport-belt", speed = 0.03125 },
+    splitter = "splitter",
     inserter = "inserter",
     pole = { name = "small-electric-pole", supply = 2.5, wire = 7.5 },
     rail = "straight-rail",

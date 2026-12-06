@@ -308,6 +308,94 @@ TestBlock["test TC#148 채굴 블록 인서터는 벨트에서 적재 화차로 
   for _, m in ipairs(moves) do lu.assertEquals(m.from .. ">" .. m.to, "belt>rail") end
 end
 
+local STEP = { north = { 0, -1 }, south = { 0, 1 }, east = { 1, 0 }, west = { -1, 0 } }
+
+local function cell_key(x, y) return x .. "," .. y end
+
+-- 벨트는 향한 칸으로, 분배기는 두 칸 모두 향한 쪽으로 넘긴다.
+local function flow(input, entities, starts)
+  local at = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.belt.name or e.name == input.splitter then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do at[cell_key(x, y)] = { e = e, x = x, y = y } end
+      end
+    end
+  end
+  local seen, queue = {}, {}
+  for _, c in ipairs(starts) do
+    local k = cell_key(c[1], c[2])
+    if at[k] and not seen[k] then seen[k] = true; queue[#queue + 1] = at[k] end
+  end
+  local i = 1
+  while queue[i] do
+    local c = queue[i]
+    i = i + 1
+    local d = STEP[c.e.direction]
+    local k = cell_key(c.x + d[1], c.y + d[2])
+    if at[k] and not seen[k] then seen[k] = true; queue[#queue + 1] = at[k] end
+  end
+  return seen
+end
+
+local function inserter_ends(input, entities)
+  local out = { unload = {}, load = {}, take = {}, give = {} }
+  for _, e in ipairs(entities) do
+    if e.name == input.inserter then
+      local d = PICK[e.direction]
+      local take, give = { e.x + d[1], e.y + d[2] }, { e.x - d[1], e.y - d[2] }
+      local from = covering(entities, take[1], take[2])
+      local to = covering(entities, give[1], give[2])
+      if from and from.name == input.rail then out.unload[#out.unload + 1] = give
+      elseif to and to.name == input.rail then out.load[#out.load + 1] = take
+      elseif from and from.name == input.belt.name then out.take[#out.take + 1] = take
+      else out.give[#out.give + 1] = give end
+    end
+  end
+  return out
+end
+
+local function assert_reaches(seen, cells, msg)
+  for _, c in ipairs(cells) do lu.assertTrue(seen[cell_key(c[1], c[2])], msg .. " " .. cell_key(c[1], c[2])) end
+end
+
+local function assert_misses(seen, cells, msg)
+  for _, c in ipairs(cells) do lu.assertNil(seen[cell_key(c[1], c[2])], msg .. " " .. cell_key(c[1], c[2])) end
+end
+
+TestBlock["test TC#150 생산 블록 벨트는 하역 재료를 모든 넣는 인서터에 보내고 결과에 섞지 않으며 모든 결과를 적재 인서터로 보낸다"] = function()
+  for _, target in ipairs({ 400, 2000 }) do
+    local input = F.production({ target = target })
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local ends = inserter_ends(input, entities)
+    lu.assertTrue(#ends.take > 0 and #ends.give > 0 and #ends.unload > 0 and #ends.load > 0)
+    local from_unload = flow(input, entities, ends.unload)
+    assert_reaches(from_unload, ends.take, "재료가 닿지 않는 넣는 인서터")
+    assert_misses(from_unload, ends.give, "재료가 섞이는 결과 벨트")
+    assert_misses(from_unload, ends.load, "재료가 섞이는 적재 벨트")
+    assert_reaches(flow(input, entities, ends.give), ends.load, "결과가 닿지 않는 적재 인서터")
+  end
+end
+
+TestBlock["test TC#150 채굴 블록 벨트는 모든 채굴기 결과를 적재 인서터로 보낸다"] = function()
+  local input = F.mining()
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local ends = inserter_ends(input, entities)
+  lu.assertTrue(#ends.load > 0)
+  local starts = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.drill.name then
+      local d = STEP[e.direction]
+      local mid = math.floor(e.w / 2)
+      starts[#starts + 1] = d[2] > 0 and { e.x + mid, e.y + e.h } or { e.x + mid, e.y - 1 }
+    end
+  end
+  lu.assertTrue(#starts > 0)
+  local seen = flow(input, entities, starts)
+  for _, c in ipairs(starts) do lu.assertTrue(seen[cell_key(c[1], c[2])], "채굴기 앞 벨트 " .. cell_key(c[1], c[2])) end
+  assert_reaches(seen, ends.load, "결과가 닿지 않는 적재 인서터")
+end
+
 TestBlock["test TC#52 지원 행성이 아닌 표면에서는 unsupported_planet 으로 생성하지 않는다"] = function()
   for _, planet in ipairs({ "aquilo" }) do
     local plan, err = block.generate(F.production({ planet = planet }))
