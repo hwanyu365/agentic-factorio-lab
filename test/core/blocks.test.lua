@@ -209,6 +209,8 @@ TestBlocks["test TC#84 블록 항목은 기계 역할 건물 수를 담는다"] 
     { name = "assembling-machine-2", x = 3, y = 0, w = 3, h = 3 },
   }
   lu.assertEquals(blocks.new_entry(base, {}, "player", ORIGIN, planned).machines, 2)
+  lu.assertEquals(blocks.machine_count(planned, "assembling-machine-2"), 2)
+  lu.assertEquals(blocks.machine_count(planned, "assembling-machine-3"), 0)
 end
 
 TestBlocks["test TC#78 다시 세는 계기가 아닌 이벤트는 블록 전체를 다시 세지 않는다"] = function()

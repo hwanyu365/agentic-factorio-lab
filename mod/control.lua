@@ -148,7 +148,7 @@ local function upgrade_rows(player)
 end
 
 local function show_upgrades(player)
-  if gui.upgrade_open(player) then gui.fill_upgrades(player, upgrade_rows(player)) end
+  if gui.upgrade_open(player) then gui.fill_upgrades(player, player.surface.index, upgrade_rows(player)) end
 end
 
 local function replace_ghost(surface, ghost, to, force, player, recipe)
@@ -156,8 +156,12 @@ local function replace_ghost(surface, ghost, to, force, player, recipe)
     name = "entity-ghost", inner_name = to, position = ghost.position, direction = ghost.direction,
     force = force, player = player, recipe = recipe,
   }
+  local old = { name = "entity-ghost", inner_name = ghost.ghost_name, position = ghost.position,
+    direction = ghost.direction, force = force, recipe = recipe }
   ghost.destroy()
-  return surface.create_entity(spec) ~= nil
+  if surface.create_entity(spec) then return true end
+  surface.create_entity(old)
+  return false
 end
 
 local function apply_marks(player, surface, entry, marks)
@@ -184,20 +188,21 @@ local function apply_marks(player, surface, entry, marks)
 end
 
 local function approve_upgrade(player, element)
-  local surface = player.surface
+  local surface = game.get_surface(element.tags.surface)
+  if not surface then return notify(player, "upgrade_msg", { code = "no_upgrade" }) end
   local cfg = storage.grids[surface.index]
   local bx, by = element.tags.bx, element.tags.by
   local entry = cfg and blocks.get(storage.blocks[surface.index] or {}, bx, by)
   local candidates = entry and entry.force == player.force.name and input.upgrade_view(player.force)(entry) or {}
   local refused = unlock.refusal(candidates, place.busy(surface.index)({ bx = bx, by = by }))
   if refused then
-    notify(player, nil, refused)
+    notify(player, "upgrade_msg", refused)
     return show_upgrades(player)
   end
   local marks = unlock.approve(entry, candidates, is_built_on(surface, entry.force))
   local marked, ghosts, failed = apply_marks(player, surface, entry, marks)
   render.cell(surface.index, cfg, bx, by)
-  notify(player, nil, { code = "upgrade_ordered", marked = marked, ghosts = ghosts, failed = failed })
+  notify(player, "upgrade_msg", { code = "upgrade_ordered", marked = marked, ghosts = ghosts, failed = failed })
   show_upgrades(player)
 end
 
@@ -226,13 +231,15 @@ script.on_event(defines.events.on_research_finished, function(e)
   local research = e.research
   local force = research.force
   local unlocked = input.unlocked_entities(research)
-  if not next(unlocked) then return end
-  local view = input.upgrade_view(force)
-  local all = {}
-  for _, map in pairs(storage.blocks) do
-    for _, row in ipairs(unlock.rows(map, force.name, view)) do all[#all + 1] = row end
+  local count = 0
+  if next(unlocked) then
+    local view = input.upgrade_view(force)
+    local all = {}
+    for _, map in pairs(storage.blocks) do
+      for _, row in ipairs(unlock.rows(map, force.name, view)) do all[#all + 1] = row end
+    end
+    count = unlock.newly_upgradable(all, unlocked)
   end
-  local count = unlock.newly_upgradable(all, unlocked)
   for _, player in pairs(force.connected_players) do
     if count > 0 then notify(player, nil, { code = "upgrade_available", count = count }) end
     show_upgrades(player)
@@ -254,7 +261,9 @@ script.on_event(defines.events.on_lua_shortcut, function(e)
 end)
 
 script.on_event(defines.events.on_player_changed_surface, function(e)
-  gui.refresh(game.get_player(e.player_index))
+  local player = game.get_player(e.player_index)
+  gui.refresh(player)
+  show_upgrades(player)
 end)
 
 local RUN = {}

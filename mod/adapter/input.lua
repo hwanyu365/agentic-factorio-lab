@@ -1,6 +1,7 @@
 local grid = require("core.grid")
 local unlock = require("core.unlock")
 local calc = require("core.calc")
+local blocks = require("core.blocks")
 
 local M = {}
 
@@ -332,13 +333,7 @@ function M.upgrade_view(force)
     if current and r[current] == nil and prototypes.entity[current] then
       r[current] = machine_rate(force, entry, current)
     end
-    local count = entry.machines
-    if not count then
-      count = 0
-      for _, e in ipairs(entry.entities) do
-        if e.name == current then count = count + 1 end
-      end
-    end
+    local count = entry.machines or blocks.machine_count(entry.entities, current)
     return unlock.upgrade_candidates({ level = entry.level, rates = r, machines = count }, tiers, on)
   end
 end

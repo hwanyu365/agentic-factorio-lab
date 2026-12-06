@@ -75,10 +75,11 @@ local function upgrade_tab(pane, r)
   local scroll = pane.add({ type = "scroll-pane", vertical_scroll_policy = "auto" })
   scroll.style.maximal_height = 400
   pane.add_tab(tab, scroll)
+  r.upgrade_msg = scroll.add({ type = "label" })
+  r.upgrade_msg.style.single_line = false
   r.upgrades = scroll.add({ type = "table", column_count = 2 })
+  r.upgrade_tab = #pane.tabs
 end
-
-M.UPGRADE_TAB = 3
 
 local function fmt(v) return v and string.format("%.1f", v) or "-" end
 
@@ -95,10 +96,10 @@ end
 
 function M.upgrade_open(player)
   local r = refs(player.index)
-  return alive(r.pane) and r.pane.selected_tab_index == M.UPGRADE_TAB
+  return alive(r.pane) and r.pane.selected_tab_index == r.upgrade_tab
 end
 
-function M.fill_upgrades(player, rows)
+function M.fill_upgrades(player, surface_index, rows)
   local r = refs(player.index)
   if not alive(r.upgrades) then return end
   r.upgrades.clear()
@@ -110,7 +111,7 @@ function M.fill_upgrades(player, rows)
     r.upgrades.add({ type = "label", caption = row_caption(row) })
     r.upgrades.add({
       type = "button", name = "afl-upgrade-" .. row.bx .. "_" .. row.by, caption = { "afl-gui.upgrade-approve" },
-      tags = { afl_upgrade = true, bx = row.bx, by = row.by },
+      tags = { afl_upgrade = true, surface = surface_index, bx = row.bx, by = row.by },
     })
   end
 end
