@@ -171,7 +171,7 @@ local BAND = {
   ["curved-rail-a"] = true, ["curved-rail-b"] = true, ["half-diagonal-rail"] = true, ["rail-signal"] = true,
 }
 
-local function assert_inside_frame(input)
+local function assert_inside_frame(input, east)
   local plan = assert(block.generate(input))
   local L = input.pitch - grid.CONST.B
   local C = grid.CONST.C
@@ -180,7 +180,8 @@ local function assert_inside_frame(input)
       if not BAND[e.name] then
         local msg = e.name .. " at " .. e.x .. "," .. e.y
         local west = e.x >= 0 and e.x + e.w <= C and e.y >= C and e.y + e.h <= L - C
-        lu.assertTrue(west or (e.x >= C and e.x + e.w <= L - C), msg)
+        local east_band = east and e.x >= L - C and e.x + e.w <= L and e.y >= C and e.y + e.h <= L - C
+        lu.assertTrue(west or east_band or (e.x >= C and e.x + e.w <= L - C), msg)
         lu.assertTrue(e.y >= 0 and e.y + e.h <= L, msg)
       end
     end
@@ -618,7 +619,7 @@ TestBlock["test TC#162 채굴 블록에는 서쪽 정거장 띠 건물이 없다
   end
 end
 
-TestBlock["test TC#164 서쪽 분기 본선 신호는 철도 생성이 그 세로 변에 두는 본선 신호와 이름·칸·방향이 같다"] = function()
+TestBlock["test TC#164 서쪽·동쪽 분기 본선 신호는 철도 생성이 그 세로 변에 두는 본선 신호와 이름·칸·방향이 같다"] = function()
   local input = F.production({ target = 2000, recipe = circuit() })
   local plan = assert(rails.generate({
     pitch = input.pitch, origin = { x = 0, y = 0 }, blocks = { { 0, 0 } }, blocked = {}, planet = "nauvis",
@@ -626,20 +627,29 @@ TestBlock["test TC#164 서쪽 분기 본선 신호는 철도 생성이 그 세�
     station_length = 35, rail = "straight-rail", chain_signal = "rail-chain-signal", signal = input.signal,
     enabled = setmetatable({}, { __index = function() return true end }), unlocked_by = {},
   }))
-  local main
-  for _, sg in ipairs(plan.signals) do if sg.main and sg.edge == "v:0,0" then main = sg end end
+  local main, east_main
+  for _, sg in ipairs(plan.signals) do
+    if sg.main and sg.edge == "v:0,0" and sg.track == 2 then main = sg end
+    if sg.main and sg.edge == "v:1,0" and sg.track == 1 then east_main = sg end
+  end
   lu.assertNotNil(main)
+  lu.assertNotNil(east_main)
   local B = grid.CONST.B
-  for _, one in ipairs({ input, F.production() }) do
+  local L = input.pitch - B
+  local function hits(one, want, side)
     local hit = 0
     for _, e in ipairs(assert(block.generate(one)).blocks[1].entities) do
-      if e.name == one.signal and e.x < 0 then
-        local same = e.x + B + 0.5 == main.position.x and e.y + B + 0.5 == main.position.y
-        if same and e.direction == main.direction then hit = hit + 1 end
+      if e.name == one.signal and side(e) then
+        local same = e.x + B + 0.5 == want.position.x and e.y + B + 0.5 == want.position.y
+        if same and e.direction == want.direction then hit = hit + 1 end
       end
     end
-    lu.assertEquals(hit, 1)
+    return hit
   end
+  for _, one in ipairs({ input, F.production(), F.fluid({ recipe = F.explosives() }) }) do
+    lu.assertEquals(hits(one, main, function(e) return e.x < 0 end), 1)
+  end
+  lu.assertEquals(hits(F.fluid({ recipe = F.explosives() }), east_main, function(e) return e.x >= L end), 1)
 end
 
 local TURN = { east = "north", north = "west", west = "south", south = "east" }
@@ -1115,6 +1125,7 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
   local water = { "fluid", "water" }
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ water, gas }, { a }) })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ water, gas }, { x }) })))
+  lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, b, gas }, { a }) })))
   local no_out = F.chem()
   no_out.fluid_outputs = { { x = 0, y = 1, dir = 8 } }
   local cases = {
@@ -1128,7 +1139,8 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
     F.fluid({ recipe = recipe({ coal, gas }, { a, x }) }),
     F.fluid({ recipe = recipe({ coal, gas, { "fluid", "water" } }, { a }) }),
     F.fluid({ recipe = recipe({ gas }, { a, b }) }),
-    F.fluid({ recipe = recipe({ coal, b, gas }, { a }) }),
+    F.fluid({ recipe = recipe({ coal, b, gas }, { x }) }),
+    F.fluid({ recipe = recipe({ coal, b, gas }, { a }), machine = F.am2() }),
     F.fluid({ recipe = recipe({ a, b, coal, gas }, { a }) }),
     F.fluid({ machine = F.am2() }),
   }
@@ -1181,6 +1193,8 @@ local function fluid_ports(input, e)
     port(e.x, e.y + e.h - 1, "south")
   elseif e.name == input.pump.name and e.direction == "south" then
     port(e.x, e.y, "north")
+  elseif e.name == input.pump.name and e.direction == "west" then
+    port(e.x, e.y, "west")
   elseif e.name == input.pump.name then
     lu.assertEquals(e.direction, "east")
     port(e.x + e.w - 1, e.y, "east")
@@ -1981,6 +1995,169 @@ TestBlock["test TC#200 두 유체 결과 블록은 서쪽·북쪽 유체 하역�
   local locks = { { "pump", "tech-pump" }, { "pipe", "tech-pipe" }, { "pipe-to-ground", "tech-pipe-to-ground" } }
   for _, c in ipairs(locks) do
     local _, err = block.generate(F.fluid(with_locked({ c[1] }, { recipe = F.cracking() })))
+    lu.assertEquals(err, { code = "locked", tech = c[2] })
+  end
+end
+
+-- 동쪽 공급 행: 서쪽 끝 지하 배관이 없고 행 끝이 x = L − C 동향 지하 배관과 이어진다.
+local function assert_fluid_rows_east(input, entities)
+  local L, C, w = fluid_frame(input)
+  local ptg = input.pipe_to_ground.name
+  local rows = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.machine.name then
+      local in_y = e.direction == "south" and e.y + w or e.y - 1
+      rows[in_y] = true
+    end
+  end
+  local n = 0
+  for y in pairs(rows) do
+    local west = covering(entities, C - 1, y)
+    lu.assertNil(west and west.name == ptg and west or nil, "row " .. y .. " has a west pipe-to-ground")
+    local east = covering(entities, L - C, y)
+    lu.assertEquals(east and { east.name, east.direction }, { ptg, "east" }, "row " .. y)
+    local col = covering(entities, L - C + 1, y)
+    lu.assertEquals(col and col.name, input.pipe, "row " .. y)
+    n = n + 1
+  end
+  lu.assertTrue(n > 0)
+end
+
+local function explosives_inputs()
+  return {
+    F.fluid({ recipe = F.explosives(), target = 100000, belt = { name = "turbo-transport-belt", speed = 0.5 } }),
+    F.fluid({ recipe = F.explosives(), target = 300 }),
+    F.fluid({ recipe = F.explosives(), target = 1300, belt = { name = "turbo-transport-belt", speed = 0.5 } }),
+    F.fluid({ recipe = F.explosives(), target = 100000, planet = "fulgora" }),
+  }
+end
+
+TestBlock["test TC#202 동쪽 정거장 띠는 남쪽 적재 띠를 (x, y) → (y, L − x) 로 돌린 자리이고 펌프는 서향이며 분기 끝점은 안쪽 선로 위다"] = function()
+  for _, planet in ipairs({ "nauvis", "fulgora" }) do
+    local south_src = assert(block.generate(F.fluid({ recipe = F.lubricant(), planet = planet }))).blocks[1].entities
+    local input = F.fluid({ recipe = F.explosives(), planet = planet })
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L = input.pitch - grid.CONST.B
+    local C = grid.CONST.C
+    local kinds = {
+      [input.rail] = true, [input.signal] = true, [input.stop] = true, [input.pump.name] = true,
+      ["curved-rail-a"] = true, ["half-diagonal-rail"] = true,
+    }
+    local want, got = {}, {}
+    for _, e in ipairs(south_src) do
+      if kinds[e.name] and e.y >= L - 4 and e.x >= C - 2 then
+        local t = turned(e, L)
+        if e.name == input.pump.name then t = t:gsub(" east$", " west") end
+        want[#want + 1] = t
+      end
+    end
+    for _, e in ipairs(entities) do
+      if kinds[e.name] and e.x >= L - 4 then
+        got[#got + 1] = table.concat({ e.name, e.x, e.y, e.w, e.h, e.direction }, " ")
+      end
+    end
+    table.sort(want)
+    table.sort(got)
+    lu.assertTrue(#want > 20)
+    lu.assertEquals(got, want)
+    local outer = {}
+    for _, t in ipairs(assert(block.generate(input)).blocks[1].tracks) do
+      if t.branch and t.east then outer[#outer + 1] = t.outer.x end
+    end
+    lu.assertEquals(outer, { L + 3, L + 3 })
+    local used = {}
+    for _, e in ipairs(entities) do
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = x .. "," .. y
+          lu.assertNil(used[k], e.name .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+          used[k] = e.name
+        end
+      end
+    end
+  end
+end
+
+TestBlock["test TC#203 동쪽 유체 블록은 유체 생산 블록 배치이고 서쪽 끝 지하 배관 없이 모든 기계 입력 모서리가 동쪽 펌프와 한 망이다"] = function()
+  for _, input in ipairs(explosives_inputs()) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L, C, w = fluid_frame(input)
+    local per_row = math.floor((L - 2 * C - 2 - 1) / w)
+    local rows = {}
+    for _, e in ipairs(entities) do
+      if e.name == input.machine.name then
+        rows[e.y] = rows[e.y] or {}
+        table.insert(rows[e.y], e.x)
+      end
+    end
+    local full = 0
+    for y, xs in pairs(rows) do
+      table.sort(xs)
+      lu.assertTrue(#xs <= per_row, "row " .. y)
+      for i, x in ipairs(xs) do lu.assertEquals(x, C + 2 + w * (i - 1), "row " .. y) end
+      if #xs == per_row then full = full + 1 end
+    end
+    if input.target == 100000 then lu.assertTrue(full > 0) end
+    assert_fluid_rows_east(input, entities)
+    local nodes = fluid_network(input, entities)
+    local east
+    for i, n in ipairs(nodes) do
+      if n.e.name == input.pump.name and n.e.direction == "west" then east = east or i end
+    end
+    lu.assertNotNil(east)
+    local reach = fluid_reach(nodes, east)
+    local machines = 0
+    for i, n in ipairs(nodes) do
+      if n.e.name == input.machine.name and n.side == "in" then
+        lu.assertTrue(reach[i] or false, "machine at " .. n.e.x .. "," .. n.e.y)
+        machines = machines + 1
+      end
+      if n.e.name == input.pump.name then
+        lu.assertEquals(n.e.direction, "west")
+        lu.assertTrue(reach[i] or false, "pump at " .. n.e.x .. "," .. n.e.y)
+      end
+    end
+    lu.assertTrue(machines > 0)
+    assert_powered(input)
+    assert_inside_frame(input, true)
+  end
+end
+
+TestBlock["test TC#204 동쪽 유체 블록은 고체 재료마다 북쪽·서쪽, 유체는 동쪽 하역 정거장을 두고 재료 한도는 고체마다 P ÷ 2, 유체 제약은 유체 생산 블록과 같다"] = function()
+  local both = { F.fluid({ recipe = F.explosives() }), F.fluid({ recipe = F.explosives(), planet = "fulgora" }) }
+  for _, input in ipairs(both) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L, C = fluid_frame(input)
+    local stops = {}
+    for _, e in ipairs(entities) do
+      if e.tags and e.tags.station then
+        local side = e.x >= L - 6 and "east" or e.x < C and "west" or e.y < C and "north" or "south"
+        stops[#stops + 1] = side .. " " .. e.tags.station .. " " .. e.tags.limit
+      end
+    end
+    table.sort(stops)
+    lu.assertEquals(stops, {
+      "east 하역 [fluid=water] 1", "north 하역 [item=coal] 1", "south 적재 1", "west 하역 [item=sulfur] 1",
+    })
+    local filters = { north = {}, west = {} }
+    for _, e in ipairs(entities) do
+      if e.name == input.inserter and e.y == 2 and e.x >= C then filters.north[tostring(e.filter)] = true end
+      if e.name == input.inserter and e.x == 2 and e.y >= C then filters.west[tostring(e.filter)] = true end
+    end
+    lu.assertEquals(filters, { north = { coal = true }, west = { sulfur = true } })
+  end
+  local input = F.fluid({ recipe = F.explosives() })
+  local plan = assert(block.generate(input))
+  local P = input.belt.speed * 480 * 60
+  lu.assertEquals(plan.limits.input, P / 2 * 2 / 1)
+  lu.assertEquals(plan.limits.fluid, 12 * 1200 * 60 * 2 / 10)
+  lu.assertEquals(plan.limits.output, P)
+  local locks = {
+    { "pump", "tech-pump" }, { "pipe", "tech-pipe" }, { "pipe-to-ground", "tech-pipe-to-ground" },
+    { "underground-belt", "tech-underground-belt" },
+  }
+  for _, c in ipairs(locks) do
+    local _, err = block.generate(F.fluid(with_locked({ c[1] }, { recipe = F.explosives() })))
     lu.assertEquals(err, { code = "locked", tech = c[2] })
   end
 end

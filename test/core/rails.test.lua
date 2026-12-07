@@ -54,7 +54,7 @@ TestRails["test TC#4 블록 4개 테두리 철도가 끊김 없이 이어지고 
   end
 end
 
-TestRails["test TC#113 교차로 진입 신호와 가로 변·세로 변 북행 진출 신호는 연쇄, 세로 변 남행 진출 신호는 일반 신호다"] = function()
+TestRails["test TC#113 교차로 진입 신호와 진출 신호는 모두 연쇄 신호다"] = function()
   local plan = rails.generate(input())
   local by_key = {}
   for _, sg in ipairs(plan.signals) do
@@ -64,14 +64,13 @@ TestRails["test TC#113 교차로 진입 신호와 가로 변·세로 변 북행 
     for _, node in ipairs(rails.edge_nodes(s.edge)) do
       local kind = by_key[node .. "|" .. s.edge .. "|" .. s.track]
       lu.assertNotNil(kind, "no signal at " .. node .. " for " .. s.edge .. "/" .. s.track)
-      local south_exit = s.edge:sub(1, 1) == "v" and s.track == 1 and not rails.enters(s.edge, s.track, node)
-      lu.assertEquals(kind, south_exit and "rail" or "chain", node .. " " .. s.edge .. "/" .. s.track)
+      lu.assertEquals(kind, "chain", node .. " " .. s.edge .. "/" .. s.track)
     end
   end
   local expected = {
     ["1,0|h:0,0|2"] = "chain", ["0,0|h:0,0|2"] = "chain",
     ["0,0|h:0,0|1"] = "chain", ["1,0|h:0,0|1"] = "chain",
-    ["0,1|v:0,0|1"] = "chain", ["0,0|v:0,0|1"] = "rail",
+    ["0,1|v:0,0|1"] = "chain", ["0,0|v:0,0|1"] = "chain",
     ["0,0|v:0,0|2"] = "chain", ["0,1|v:0,0|2"] = "chain",
   }
   for k, v in pairs(expected) do lu.assertEquals(by_key[k], v, k) end
@@ -93,20 +92,25 @@ TestRails["test TC#113 교차로 신호는 교차 구간 12칸 앞·뒤 선로 �
   })
 end
 
-TestRails["test TC#164 세로 변 북행 선로마다 남쪽 교차로 끝에서 C + 10 칸 북쪽 끝점에 일반 신호 하나가 선다"] = function()
+TestRails["test TC#164 세로 변 북행 선로는 t = p − C − 10, 남행 선로는 t = p − C − 2S − T↑2 + 10 끝점에 일반 신호 하나가 선다"] = function()
   local plan = rails.generate(input())
   local got = {}
   for _, sg in ipairs(plan.signals) do
     if sg.main then
-      lu.assertNil(got[sg.edge], "two main signals on " .. sg.edge)
-      got[sg.edge] = { sg.track, sg.type, sg.position.x, sg.position.y, sg.direction }
+      local k = sg.edge .. "|" .. sg.track
+      lu.assertNil(got[k], "two main signals on " .. k)
+      got[k] = { sg.type, sg.position.x, sg.position.y, sg.direction }
     end
   end
-  lu.assertEquals(got, {
-    ["v:0,0"] = { 2, "rail", 8.5, 76.5, 8 }, ["v:1,0"] = { 2, "rail", 108.5, 76.5, 8 },
-    ["v:2,0"] = { 2, "rail", 208.5, 76.5, 8 }, ["v:0,1"] = { 2, "rail", 8.5, 176.5, 8 },
-    ["v:1,1"] = { 2, "rail", 108.5, 176.5, 8 }, ["v:2,1"] = { 2, "rail", 208.5, 176.5, 8 },
-  })
+  local want = {}
+  for _, bx in ipairs({ 0, 1, 2 }) do
+    for _, by in ipairs({ 0, 1 }) do
+      local e = "v:" .. bx .. "," .. by
+      want[e .. "|2"] = { "rail", bx * 100 + 8.5, by * 100 + 76.5, 8 }
+      want[e .. "|1"] = { "rail", bx * 100 + 1.5, by * 100 + 31.5, 0 }
+    end
+  end
+  lu.assertEquals(got, want)
 end
 
 TestRails["test TC#5 배치 불가 칸이 있는 구간은 건너뛰고 사유를 낸다"] = function()
@@ -212,15 +216,22 @@ end
 TestRails["test TC#164 경사로·고가 구간에 걸리는 세로 변 본선 신호는 두지 않고, 걸리지 않으면 둔다"] = function()
   local function mains(plan)
     local out = {}
-    for _, sg in ipairs(plan.signals) do if sg.main then out[sg.edge] = sg.position.y end end
+    for _, sg in ipairs(plan.signals) do if sg.main then out[sg.edge .. "|" .. sg.track] = sg.position.y end end
     return out
   end
   local plan = rails.generate(fulgora({ blocked = vsea("water", 140, 169) }))
-  lu.assertNil(mains(plan)["v:1,1"])
-  lu.assertEquals(mains(plan)["v:1,0"], 76.5)
+  lu.assertNil(mains(plan)["v:1,1|2"])
+  lu.assertNil(mains(plan)["v:1,1|1"])
+  lu.assertEquals(mains(plan)["v:1,0|2"], 76.5)
+  lu.assertEquals(mains(plan)["v:1,0|1"], 31.5)
   plan = rails.generate(fulgora({ blocked = vsea("water", 141, 155) }))
   lu.assertNotNil(of_edge(plan.segments, "v:1,1")[1].elevated)
-  lu.assertEquals(mains(plan)["v:1,1"], 176.5)
+  lu.assertEquals(mains(plan)["v:1,1|2"], 176.5)
+  lu.assertNil(mains(plan)["v:1,1|1"])
+  plan = rails.generate(fulgora({ blocked = vsea("water", 150, 165) }))
+  lu.assertNotNil(of_edge(plan.segments, "v:1,1")[1].elevated)
+  lu.assertEquals(mains(plan)["v:1,1|1"], 131.5)
+  lu.assertNil(mains(plan)["v:1,1|2"])
 end
 
 TestRails["test TC#21 바다를 건널 수 없으면 사유와 함께 건너뛴다"] = function()

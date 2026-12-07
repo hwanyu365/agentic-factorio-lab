@@ -144,6 +144,11 @@ local function in_band(cfg, by, y)
   return y - cfg.origin.y - by * cfg.pitch < grid.CONST.B
 end
 
+-- 블록 칸 왼변의 세로 띠에는 그 블록의 서쪽 분기와 서쪽 이웃의 동쪽 분기가 함께 놓인다.
+local function in_vband(cfg, bx, x)
+  return x - cfg.origin.x - bx * cfg.pitch < grid.CONST.B
+end
+
 local function recount_entry(entry, bx, by, counted)
   entry.pending = nil
   local state
@@ -158,8 +163,12 @@ function M.refresh(map, cfg, ev, is_built, ctx)
   local bx, by = grid.block_of(cfg, ev.position.x, ev.position.y)
   local entry, planned = planned_at(map, bx, by, ev)
   if not entry and in_band(cfg, by, ev.position.y) then
-    by = by - 1
-    entry, planned = planned_at(map, bx, by, ev)
+    entry, planned = planned_at(map, bx, by - 1, ev)
+    if entry then by = by - 1 end
+  end
+  if not entry and in_vband(cfg, bx, ev.position.x) then
+    entry, planned = planned_at(map, bx - 1, by, ev)
+    if entry then bx = bx - 1 end
   end
   if not entry then return nil end
   if planned == ev.name then

@@ -76,6 +76,21 @@ function Layout:connect_column(x, y_from, y_to)
   self:pole(x, y_to)
 end
 
+function Layout:connect_row(y, x_from, x_to)
+  local step = math.floor(self.input.pole.wire)
+  local dir = x_to > x_from and 1 or -1
+  local x = x_from
+  while math.abs(x_to - x) > step do
+    local next_x
+    for d = step, 1, -1 do
+      if self:free(x + dir * d, y, 1, 1) then next_x = x + dir * d break end
+    end
+    x = assert(next_x, "no free tile for a connecting pole")
+    self:pole(x, y)
+  end
+  self:pole(x_to, y)
+end
+
 function Layout:row_xs(x_from, x_to)
   local step = self:pole_step()
   local xs, x = { x_from }, x_from
@@ -150,7 +165,7 @@ local PUMP_AT = { -1, 2, 4 }
 function Layout:station(role, item, opts)
   opts = opts or {}
   local f, input = self.f, self.input
-  local tf = opts.west and west_of(f.L) or IDENTITY
+  local tf = (opts.west or opts.east) and west_of(f.L) or IDENTITY
   local function at(x, y)
     local px, py = tf.point(x, y)
     return { x = px, y = py }
@@ -170,7 +185,7 @@ function Layout:station(role, item, opts)
     return p
   end
   local xs = f.C + f.S
-  local north = role == "unload"
+  local north = role == "unload" and not opts.east
   local track_y = north and 0 or f.L - 2
   local ins_y = north and 2 or f.L - 3
   local belt_y = north and 3 or f.L - 4
@@ -183,10 +198,13 @@ function Layout:station(role, item, opts)
   local line_y = track_y + 1
   local east = xs + run + f.S
   local west = opts.west or nil
-  self.tracks[#self.tracks + 1] = { a = at(xs, line_y), b = at(xs + run, line_y), west = west }
-  self.tracks[#self.tracks + 1] = { branch = true, west = west, inner = at(xs, line_y), outer = at(f.C, outer_y) }
+  local east_band = opts.east or nil
+  self.tracks[#self.tracks + 1] = { a = at(xs, line_y), b = at(xs + run, line_y), west = west, east = east_band }
   self.tracks[#self.tracks + 1] = {
-    branch = true, west = west, inner = at(xs + run, line_y), outer = at(east, outer_y),
+    branch = true, west = west, east = east_band, inner = at(xs, line_y), outer = at(f.C, outer_y),
+  }
+  self.tracks[#self.tracks + 1] = {
+    branch = true, west = west, east = east_band, inner = at(xs + run, line_y), outer = at(east, outer_y),
   }
   -- 정거장 선로 끝의 출구 신호 자리는 정거장과 겹쳐 놓이지 않는다 → 합쳐지는 첫 조각 끝에 둔다 (설치본 관측).
   if north then
@@ -196,11 +214,11 @@ function Layout:station(role, item, opts)
     self:signal(at(xs, line_y), tf.heading(4))
     self:signal(merge, tf.heading(3))
   else
-    self:branch({ x = east, y = outer_y, heading = 12 }, { 13, 13, 12 })
-    local merge = self:branch({ x = xs, y = line_y, heading = 12 }, { 11, 11, 12 })
-    self:signal({ x = east - MAIN_SIGNAL, y = outer_y }, 12)
-    self:signal({ x = xs + run, y = line_y }, 12)
-    self:signal(merge, 11)
+    self:branch(from(east, outer_y, 12), turn({ 13, 13, 12 }))
+    local merge = self:branch(from(xs, line_y, 12), turn({ 11, 11, 12 }))
+    self:signal(at(east - MAIN_SIGNAL, outer_y), tf.heading(12))
+    self:signal(at(xs + run, line_y), tf.heading(12))
+    self:signal(merge, tf.heading(11))
   end
   local tags = { station = station.name(role, item, opts.kind), limit = station.LIMIT }
   local spans
@@ -208,7 +226,7 @@ function Layout:station(role, item, opts)
     put(input.stop, xs + run - 2, ins_y, 2, 2, "east", { tags = tags })
     spans = wagon_spans(f, xs, run, false)
   else
-    self:add(input.stop, xs, belt_y, 2, 2, "west", { tags = tags })
+    put(input.stop, xs, belt_y, 2, 2, "west", { tags = tags })
     spans = wagon_spans(f, xs, run, true)
   end
   local first, last = spans[1][1], spans[#spans][2]
@@ -218,7 +236,7 @@ function Layout:station(role, item, opts)
       for _, dx in ipairs(PUMP_AT) do
         -- 남쪽 띠 열차는 북쪽 띠의 거울 위치에 선다 → 펌프 자리도 화차 칸 안에서 거울이다.
         local x = north and s[1] + dx or s[2] - dx
-        local e = put(input.pump.name, x, math.min(ins_y, belt_y), 1, 2, "south")
+        local e = put(input.pump.name, x, math.min(ins_y, belt_y), 1, 2, opts.east and "north" or "south")
         bottom, left = math.max(bottom, e.y), math.min(left, e.x)
       end
     end
@@ -411,6 +429,9 @@ local function fluid_kind(input)
   end
   if #fluids == 0 and not fluid_out then return nil end
   local corners = fluid_out and M.fluid_out_corners or M.fluid_corners
+  if #fluids == 1 and #solids == 2 and not fluid_out and #recipe.results == 1 and M.fluid_corners(input.machine) then
+    return { solid = solids[1], solid2 = solids[2], fluid = fluids[1], east = true }
+  end
   if #fluids == 2 and #solids == 0 and #recipe.results == 1 and corners(input.machine) then
     return { fluid = fluids[1], second = fluids[2], out = fluid_out }
   end
@@ -418,6 +439,24 @@ local function fluid_kind(input)
     return false
   end
   return { solid = solids[1], fluid = fluids[1], out = fluid_out }
+end
+
+-- 동쪽 정거장 띠는 남쪽 적재 띠를 서쪽 띠와 같은 변환으로 돌린 것이다 → 펌프 출력은 x = L − 5 열로 나와 첫 넣는 행 높이에서 분배 배관 열(x = L − C + 1)로 간다.
+function Layout:east_fluid(fluid, first_in_y, last_in_y)
+  local f, input = self.f, self.input
+  local L, C = f.L, f.C
+  self:station("unload", fluid, { east = true, pumps = true, kind = "fluid" })
+  local bottom = first_in_y
+  for _, e in ipairs(self.entities) do
+    if e.name == input.pump.name and e.direction == "west" then bottom = math.max(bottom, e.y) end
+  end
+  for y = first_in_y, bottom do self:add(input.pipe, L - 5, y, 1, 1) end
+  for x = L - C + 2, L - 6 do self:add(input.pipe, x, first_in_y, 1, 1) end
+  for y = first_in_y, last_in_y do self:add(input.pipe, L - C + 1, y, 1, 1) end
+  for _, y in ipairs(self:row_xs(C + 1, L - C - 1)) do
+    if not self:free(L - 6, y, 1, 1) then y = y + 1 end
+    self:pole(L - 6, y)
+  end
 end
 
 local function production_shape(input, f)
@@ -429,7 +468,7 @@ local function production_shape(input, f)
   end
   local fluid = fluid_kind(input)
   if fluid == false then return nil, { code = "does_not_fit", reason = "fluid" } end
-  if #recipe.ingredients > 2 then
+  if #recipe.ingredients > ((fluid and fluid.solid2) and 3 or 2) then
     return nil, { code = "does_not_fit", reason = "too_many_ingredients" }
   end
   local w = input.machine.w
@@ -501,14 +540,14 @@ local function production_limits(input, f, s, per_machine)
   local recipe = input.recipe
   local prod = calc.productivity(input.machine, input.research_prod)
   local per_output = recipe.results[1].amount * (1 + prod)
-  local solids = s.fluid and { s.fluid.solid } or recipe.ingredients
+  local solids = s.fluid and { s.fluid.solid, s.fluid.solid2 } or recipe.ingredients
   local lane = #recipe.ingredients == 1 and f.P or f.P / 2
   local limit_in
   for _, ing in ipairs(solids) do
     limit_in = math.min(limit_in or math.huge, lane * per_output / ing.amount)
   end
   local machines = s.pairs * 2 * s.per_row
-  -- 유체 블록은 고체 재료가 북쪽 정거장으로만 들어와 가운데 벨트 한 줄에 실린다.
+  -- 유체 블록의 고체 재료와 재료 2종 블록의 재료는 재료마다 벨트 한 줄에 실린다.
   local lanes = (#recipe.ingredients == 1 and not s.fluid) and 2 or 1
   local per_inserter = not (s.fluid and s.fluid.out) and inserter_limit(input, solids, per_output, lanes) or nil
   local fluid, pump_rate
@@ -527,10 +566,10 @@ local function production_limits(input, f, s, per_machine)
 end
 
 -- 기계 쌍 안쪽 모서리 배관이 두 기계에 하나씩 붙고, 쌍 사이는 바깥 인서터 밑 지하 배관 짝이 잇는다.
-local function fluid_inserter_row(lay, r, xs, feed)
+local function fluid_inserter_row(lay, r, xs, feed, east)
   local input = lay.input
   local ptg = input.pipe_to_ground.name
-  lay:add(ptg, lay.f.C - 1, r.in_y, 1, 1, "west")
+  if not east then lay:add(ptg, lay.f.C - 1, r.in_y, 1, 1, "west") end
   for i, x0 in ipairs(xs) do
     if i % 2 == 1 then
       if feed then lay:add(input.inserter, x0, r.in_y, 1, 1, r.from) end
@@ -541,6 +580,25 @@ local function fluid_inserter_row(lay, r, xs, feed)
       lay:add(ptg, x0 + 1, r.in_y, 1, 1, "west")
       if feed then lay:add(input.inserter, x0 + 2, r.in_y, 1, 1, r.from) end
     end
+  end
+  -- 동쪽 공급 행은 마지막 지하 배관 짝이 결과 간선 밑을 지나 동쪽 분배 배관 열에서 받는다.
+  -- 덜 찬 행은 그 짝이 지하 배관 최대 거리를 넘으므로 행 끝에서 배관으로 결과 간선 앞까지 잇는다.
+  if east then
+    local L, C, last = lay.f.L, lay.f.C, xs[#xs]
+    local odd = #xs % 2 == 1
+    local exit = odd and last + 3 or last + 1
+    if L - C - exit <= input.pipe_to_ground.max then
+      if odd then lay:add(ptg, exit, r.in_y, 1, 1, "west") end
+    else
+      local from = exit
+      if not odd then
+        lay:add(ptg, last + 3, r.in_y, 1, 1, "east")
+        from = last + 4
+      end
+      for x = from, L - C - 3 do lay:add(input.pipe, x, r.in_y, 1, 1) end
+      lay:add(ptg, L - C - 2, r.in_y, 1, 1, "west")
+    end
+    lay:add(ptg, L - C, r.in_y, 1, 1, "east")
   end
 end
 
@@ -626,7 +684,7 @@ local function build_production(input, f, s, machines)
   lay.poles = {}
   local recipe = input.recipe
   local fluid = s.fluid
-  local second = not fluid and recipe.ingredients[2]
+  local second = (not fluid and recipe.ingredients[2]) or (fluid and fluid.solid2)
   local solid = not fluid or fluid.solid ~= nil
   local first_item = solid and (fluid and fluid.solid.name or recipe.ingredients[1].name)
   local north_pole_y = solid and lay:station("unload", first_item, { filter = second and first_item })
@@ -643,7 +701,7 @@ local function build_production(input, f, s, machines)
   local trunk_in, trunk_out = f.C, f.L - f.C - 1
   local used_pairs = math.ceil(machines / (2 * s.per_row))
   local placed = 0
-  local first_pole_y, last_pole_y, last_in_y, last_t_y, first_out_y
+  local first_pole_y, last_pole_y, last_in_y, last_t_y, first_out_y, first_in_y, first_row_last
   for k = 0, used_pairs - 1 do
     local y0 = s.top + k * s.unit
     -- 인서터 방향은 집는 쪽을 가리킨다 (설치본 관측).
@@ -676,9 +734,11 @@ local function build_production(input, f, s, machines)
         end
       end
       row_xs[n] = xs
+      first_row_last = first_row_last or xs[#xs]
       if #xs > 0 then
         if fluid and not two then
-          fluid_inserter_row(lay, r, xs, solid)
+          fluid_inserter_row(lay, r, xs, solid, fluid.east)
+          first_in_y = first_in_y or r.in_y
           last_in_y = r.in_y
         end
         first_out_y = first_out_y or r.out_y
@@ -738,7 +798,11 @@ local function build_production(input, f, s, machines)
   lay:pole(px, last_pole_y)
   lay:connect_column(px, last_pole_y, south_pole_y)
   lay:pole_row(south_pole_y, px, f.L - f.C - 2)
-  if fluid then
+  if fluid and fluid.east then
+    lay:east_fluid(fluid.fluid.name, first_in_y, last_in_y)
+    lay:connect_row(first_pole_y, first_row_last, f.L - 6)
+    lay:west_unload(second.name, second.name, first_pole_y)
+  elseif fluid then
     lay:west_fluid(fluid.fluid.name, last_in_y)
   else
     -- 하역 인서터는 벨트 한 줄에만 놓는다 → 재료가 1종이어도 서쪽 정거장이 간선 다른 줄을 채운다.
