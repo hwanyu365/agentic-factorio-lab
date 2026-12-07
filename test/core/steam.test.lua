@@ -134,6 +134,10 @@ TestSteam["test TC#298 목표·보일러 상한·미연구·원형 값 실패는
   a.engine.mw = nil
   _, err = steam.generate(a)
   lu.assertEquals(err, { code = "steam_no_prototype" })
+  a = args()
+  a.boiler.water = nil
+  _, err = steam.generate(a)
+  lu.assertEquals(err, { code = "steam_no_prototype" })
   _, err = steam.generate(args({ target = 0, researched = {} }))
   lu.assertEquals(err, { code = "bad_target" })
   _, err = steam.generate(args({ researched = {}, pump = false }))
@@ -162,6 +166,10 @@ TestSteam["test TC#299 원형 값 표 → 입력 변환이 증기량·출력을 
   lu.assertAlmostEquals(a.boiler.water, 6, 1e-9)
   lu.assertEquals({ a.engine.name, a.engine.w, a.engine.h, a.engine.steam }, { "steam-engine", 3, 5, 30 })
   lu.assertAlmostEquals(a.engine.mw, 0.9, 1e-9)
+  protos.water_heat_capacity = nil
+  a = steam.inputs(3, {}, protos)
+  lu.assertAlmostEquals(a.boiler.steam, 60, 1e-9)
+  lu.assertNil(a.boiler.water)
   a = steam.inputs(3, {}, {})
   lu.assertEquals({ a.pump, a.boiler, a.engine, a.pole, a.pipe, a.fuel }, {})
   a = steam.inputs(3, {}, { boiler = protos.boiler, engine = protos.engine })
