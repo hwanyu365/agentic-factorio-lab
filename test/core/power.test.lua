@@ -181,7 +181,9 @@ TestPower["test TC#263 전력 블록은 지원 행성·해금·태양광 자리�
     { code = "locked", tech = "electric-energy-accumulators" })
   lu.assertEquals(locked({ substation = true }), { code = "locked", tech = "electric-energy-distribution-2" })
   local _, err = block.generate(F.power({ pitch = 12 }))
-  lu.assertEquals(err.code, "does_not_fit")
+  lu.assertEquals(err, { code = "does_not_fit", reason = "no_panel" })
+  _, err = block.generate(F.power({ solar = 0 }))
+  lu.assertEquals(err, { code = "does_not_fit", reason = "no_sun" })
 end
 
 TestPower["test TC#264 전력 블록 항목은 종류 power 와 전주 해금 수준만 갖는다"] = function()

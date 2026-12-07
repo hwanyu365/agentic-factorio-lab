@@ -52,6 +52,8 @@
   - 실패: 풀고라·아킬로·행성이 없는 표면(우주 플랫폼 등) → `unsupported_planet`
   - 실패: 태양광·축전지·전주 중 미해금 → 그 순서로 처음 걸린 건물과 해금 기술로 `locked`
   - 실패: 블록에 전주 격자나 태양광이 들어가지 않음 → `does_not_fit`(사유 `no_panel`)
+  - 실패: 일조 배율이 0 이라 지속 출력이 0 → `does_not_fit`(사유 `no_sun`) → 블록 수가 무한이 된다
+  - 실패: 태양광·축전지·전주 원형이나 공통 입력(`spec_build.md` §4.2)이 없음 → `no_machine` → 원형이 없으면 해금할 기술이 없다
   - 실패: 목표 0 이하 → `bad_target` → 생성 전에 어댑터가 모든 종류에 같게 거부한다 (`spec_build.md` §6)
 - `FR#24` 화면·배치 경로 — 블록 계획 탭에서 종류 "전력" 을 고르면 계산 결과를 보여 주고, 유령·커서 배치는 생산 블록과 같은 경로로 한다 [요구사항]
 
@@ -79,7 +81,7 @@
 | `panel` | 이름, 칸 크기 `w`·`h`, 정격 `power`(J/틱) | `type = solar-panel` 원형, `get_max_energy_production()` |
 | `accumulator` | 이름, 칸 크기, `buffer`(J), `input`·`output`(J/틱) | `type = accumulator` 원형, `electric_energy_source_prototype.buffer_capacity`·`get_input_flow_limit()`·`get_output_flow_limit()` |
 | `power_pole` | 이름, 칸 크기 `size`, `supply`, `wire` | `type = electric-pole` 원형, `get_supply_area_distance()`·`get_max_wire_distance()` |
-| `solar` | 표면 일조 배율 | `surface.get_property(panel.solar_panel_solar_coefficient_property.name) / 100 × surface.solar_power_multiplier` |
+| `solar` | 표면 일조 배율 | `surface.get_property(panel.solar_panel_solar_coefficient_property.name) / 100 × surface.solar_power_multiplier`. 일조 속성이 없는 태양광은 100% |
 | `day` | `ticks`, `dusk`, `evening`, `morning`, `dawn` | `surface.ticks_per_day`·`dusk`·`evening`·`morning`·`dawn` |
 | 그 밖 | 피치·행성·해금 목록·해금 기술 | 생산 블록 공통 입력 (`spec_build.md` §4.2) |
 
@@ -104,7 +106,7 @@
 
 ## 5. 화면 및 UI/UX
 
-- 블록 계획 탭 종류 목록: 생산 · 채굴 · 전력 (FR#24)
+- 블록 계획 탭 종류 목록: 생산 · 채굴 · 전력(태양광) (FR#24)
 - 목표량 문구: "목표량(개/분, 전력은 MW)"
 - 전력 계산 결과 한 줄: 블록당 지속 출력 MW(소수 한 자리), 블록당 태양광·축전지 수, 필요 블록 수
 
@@ -170,7 +172,7 @@
 | `TC#260` | 중형 전주(1칸, 주기 7) 블록은 띠에 축전지가 없고, 덮임·겹침 없음·이웃 전주 거리 ≤ wire 를 지킨다 | [FR#23] | |
 | `TC#261` | 변전소 블록에서 축전지는 필요 수 이상이고, 처음 구성에서 모자라면 아래 구간부터 한 바퀴씩 태양광 행을 줄인다 (나우비스 < 불카누스 < 글레바 태양광 수) | [FR#23] | |
 | `TC#262` | 블록당 지속 출력 = 0.7 × 태양광 수 × 정격 × 일조 × 60 이고, 필요 블록 수 = 올림(목표 MW × 10⁶ ÷ 지속 출력), 블록 목록 길이가 필요 블록 수이고 모두 같은 건물 목록이다 | [FR#23] | |
-| `TC#263` | 풀고라·아킬로·행성 없는 표면은 `unsupported_planet`, 태양광·축전지·전주 미해금은 그 순서로 `locked`(해금 기술), 태양광이 들어가지 않는 내부는 `does_not_fit` | [FR#23] | |
+| `TC#263` | 풀고라·아킬로·행성 없는 표면은 `unsupported_planet`, 태양광·축전지·전주 미해금은 그 순서로 `locked`(해금 기술), 태양광이 들어가지 않는 내부는 `does_not_fit`(`no_panel`), 일조 0 은 `does_not_fit`(`no_sun`) | [FR#23] | |
 | `TC#264` | 변전소 전력 블록 항목은 종류 `power`, 해금 수준 `{ pole = "substation" }`, 기계 수 0 이다 | [FR#24] | |
 | `TC#266` | 건물 고르기는 해금된 것 중 점수가 가장 큰 것(같으면 이름순), 해금된 것이 없으면 원형 중 가장 작은 것이다 (전주: 변전소·중형·대형) | [FR#23] | |
 | `TC#267` | 상태 내보내기에서 전력 블록은 `kind = "power"`, `inputs = { mw }` 다 | [FR#24] | |

@@ -23,6 +23,7 @@ local PARAMS = {
   ["does_not_fit-machine_too_big"] = {},
   ["does_not_fit-no_resource"] = {},
   ["does_not_fit-no_panel"] = {},
+  ["does_not_fit-no_sun"] = {},
   origin_set = { "x", "y" },
   grid_saved = {},
   rails_placed = { "count" },

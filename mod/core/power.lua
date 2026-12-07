@@ -133,6 +133,7 @@ function M.generate(input, L)
   if panels == 0 then return nil, { code = "does_not_fit", reason = "no_panel" } end
   local a = M.day_fractions(input.day)
   local capacity = a * panels * input.panel.power * input.solar * 60
+  if capacity <= 0 then return nil, { code = "does_not_fit", reason = "no_sun" } end
   local count_needed = math.ceil(input.target * 1e6 / capacity - 1e-9)
   local shared = { entities = build(input, g, segs, band) }
   local blocks = {}
