@@ -51,12 +51,12 @@ function M.deliver(result, convert, give, report, requeue, holding)
   if result.payload then
     if result.rest and not holding(result.rest.item) then return report(incomplete(result)) end
     local rest = give(result.payload, result.rest)
-    if rest then requeue({ payload = result.payload, rest = rest }) end
+    if rest then requeue({ payload = result.payload, rest = rest, where = result.where }) end
     return
   end
   local payload, err = convert(result.plan, result.kind)
   if payload then
-    requeue({ payload = payload })
+    requeue({ payload = payload, where = result.where })
   else
     report(err)
   end
@@ -74,7 +74,7 @@ end
 
 function M.step(pending, tick, convert, on)
   for _, d in ipairs(M.due(pending, tick)) do
-    local give, report, holding = on(d.player_index)
+    local give, report, holding = on(d.player_index, d.result)
     if give then
       M.deliver(d.result, convert, give, report, function(r) M.defer(pending, d.player_index, tick, r) end, holding)
     elseif give == false and d.result.rest then

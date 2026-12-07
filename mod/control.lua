@@ -23,6 +23,7 @@ local udp = require("directive.udp")
 local bind = require("directive.bind")
 local progress = require("core.progress")
 local consult = require("core.consult")
+local early = require("core.early")
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
@@ -163,17 +164,18 @@ local function place_button(player)
 end
 
 local function give_pending()
-  cursor.step(storage.cursor_pending, game.tick, place.cursor_payload, function(index)
+  cursor.step(storage.cursor_pending, game.tick, place.cursor_payload, function(index, result)
     local player = game.get_player(index)
     if not (player and player.valid) then return nil end
     if not player.connected then return false end
+    local where = result.where or "plan_msg"
     return function(payload, rest)
       if rest then return place.fill_book(player, payload, rest) end
       local out = {}
-      give(player, "plan_msg", place.cursor_setter(player, payload, out))
+      give(player, where, place.cursor_setter(player, payload, out))
       return out.rest
     end,
-      function(err) notify(player, "plan_msg", err) end,
+      function(err) notify(player, where, err) end,
       function(item) return place.holds_book(player, item) end
   end)
 end
@@ -647,6 +649,39 @@ local function export_consult(player)
   gui.set_consulted(player, p.consulted, CONSULT_FILE)
 end
 
+local function early_protos(resource)
+  local entity = prototypes.entity
+  local out = {}
+  local ore = entity[resource]
+  if ore and ore.mineable_properties then out.resource = { mining_time = ore.mineable_properties.mining_time } end
+  local d = entity["burner-mining-drill"]
+  if d then
+    out.drill = {
+      name = d.name, tile_width = d.tile_width, tile_height = d.tile_height, mining_speed = d.mining_speed,
+      vector_to_place_result = d.vector_to_place_result,
+    }
+  end
+  local f = entity["stone-furnace"]
+  if f then
+    out.furnace = {
+      name = f.name, tile_width = f.tile_width, tile_height = f.tile_height, crafting_speed = f.get_crafting_speed(),
+    }
+  end
+  local recipe = early.SMELT[resource] and prototypes.recipe[early.SMELT[resource]]
+  if recipe then out.recipe = { energy = recipe.energy, products = recipe.products } end
+  if entity["wooden-chest"] then out.chest = { name = "wooden-chest" } end
+  return out
+end
+
+local function early_give(player)
+  cancel_cursor(player, "early_msg")
+  local resource, target = gui.early_input(player)
+  local r, err = early.generate(early.inputs(resource, target, early_protos(resource or "")))
+  if not r then return notify(player, "early_msg", err) end
+  gui.message(player, "early_msg", early.view(r))
+  cursor.defer(storage.cursor_pending, player.index, game.tick, early.cursor_result(r))
+end
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -662,6 +697,7 @@ local CLICKS = {
   ["afl-todo-clear"] = clear_todos,
   ["afl-progress-refresh"] = show_progress,
   ["afl-consult-export"] = export_consult,
+  ["afl-early-give"] = early_give,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)

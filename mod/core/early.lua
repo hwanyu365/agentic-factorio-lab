@@ -1,0 +1,101 @@
+local M = {}
+
+M.MAX_PAIRS = 50
+M.SMELT = { ["iron-ore"] = "iron-plate", ["copper-ore"] = "copper-plate" }
+M.RESOURCES = { "iron-ore", "copper-ore", "coal", "stone" }
+
+local CHEST = { coal = true, stone = true }
+
+local function vector(v)
+  if not v then return nil end
+  return { x = v.x or v[1], y = v.y or v[2] }
+end
+
+function M.inputs(resource, target, protos)
+  local a = { resource = resource, target = target }
+  if protos.resource then a.mining_time = protos.resource.mining_time end
+  local d = protos.drill
+  if d then
+    a.drill = { name = d.name, w = d.tile_width, h = d.tile_height, speed = d.mining_speed,
+      out = vector(d.vector_to_place_result) }
+  end
+  local f = protos.furnace
+  if f then a.furnace = { name = f.name, w = f.tile_width, h = f.tile_height, speed = f.crafting_speed } end
+  local r = protos.recipe
+  if r then a.smelt = { energy = r.energy, amount = r.products[1].amount } end
+  if protos.chest then a.chest = { name = protos.chest.name } end
+  return a
+end
+
+local function valid_target(t)
+  return type(t) == "number" and t > 0 and t < math.huge
+end
+
+local function rates(a)
+  local drill = a.drill.speed * 60 / a.mining_time
+  if CHEST[a.resource] then return drill end
+  return math.min(drill, a.furnace.speed * 60 * a.smelt.amount / a.smelt.energy)
+end
+
+local function receiver_at(a, d, south)
+  local out = a.drill.out
+  local px = d.x + d.w / 2 + (south and -out.x or out.x)
+  local py = d.y + d.h / 2 + (south and -out.y or out.y)
+  if CHEST[a.resource] then
+    return { name = a.chest.name, x = math.floor(px), y = math.floor(py), w = 1, h = 1, direction = "north" }
+  end
+  local f = a.furnace
+  local y = south and d.y + d.h or d.y - f.h
+  return { name = f.name, x = d.x, y = y, w = f.w, h = f.h, direction = "north" }
+end
+
+local function layout(a, pairs)
+  local entities = {}
+  local top = math.ceil(pairs / 2)
+  local dw, dh = a.drill.w, a.drill.h
+  for i = 1, pairs do
+    local south = i > top
+    local col = south and i - top - 1 or i - 1
+    local d = { name = a.drill.name, x = col * dw, y = south and dh or 0, w = dw, h = dh,
+      direction = south and "south" or "north" }
+    entities[#entities + 1] = d
+    entities[#entities + 1] = receiver_at(a, d, south)
+  end
+  return entities
+end
+
+function M.generate(a)
+  if not valid_target(a.target) then return nil, { code = "bad_target" } end
+  local chest = CHEST[a.resource]
+  if not (chest or M.SMELT[a.resource]) then return nil, { code = "unsupported_resource" } end
+  local missing = not (a.mining_time and a.drill and a.drill.out)
+  if chest then
+    missing = missing or not a.chest
+  else
+    missing = missing or not (a.furnace and a.smelt)
+  end
+  if missing then return nil, { code = "early_no_prototype" } end
+  local per_pair = rates(a)
+  local pairs = math.ceil(a.target / per_pair)
+  if pairs > M.MAX_PAIRS then return nil, { code = "early_too_many", max = M.MAX_PAIRS } end
+  local receiver = chest and a.chest.name or a.furnace.name
+  return {
+    pairs = pairs, per_pair = per_pair,
+    drills = { name = a.drill.name, count = pairs },
+    receivers = { name = receiver, count = pairs },
+    entities = layout(a, pairs),
+  }
+end
+
+function M.view(r)
+  return {
+    "afl-early.result", r.drills.count, { "entity-name." .. r.drills.name }, { "entity-name." .. r.receivers.name },
+    r.receivers.count, r.per_pair,
+  }
+end
+
+function M.cursor_result(r)
+  return { plan = { blocks = { { entities = r.entities } } }, kind = "early", where = "early_msg" }
+end
+
+return M
