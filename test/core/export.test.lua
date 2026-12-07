@@ -1,6 +1,7 @@
 local lu = require("luaunit")
 local export = require("core.export")
 local block = require("core.block")
+local grid = require("core.grid")
 local F = dofile("test/fixtures.lua")
 
 TestExport = {}
@@ -48,6 +49,34 @@ TestExport["test TC#64 블록이 둘 이상이면 생성 순서대로 블록마�
     lu.assertEquals(page.entities, export.blueprint_entities(plan.blocks[i].entities))
   end
   lu.assertTrue(machines(r.pages[3].entities) < machines(r.pages[1].entities))
+end
+
+TestExport["test TC#333 격자가 주어진 커서 결과는 피치 크기 절대 스냅을 갖고 모든 쪽 좌표가 블록 칸 좌상단 기준이다"] = function()
+  local B = grid.CONST.B
+  for _, target in ipairs({ 60, 1000 }) do
+    local plan = assert(block.generate(F.production({ target = target })))
+    for _, origin in ipairs({ { x = 0, y = 0 }, { x = -150, y = 40 }, { x = 230, y = -2 } }) do
+      local r = assert(export.cursor_result(plan, "production", { origin = origin, pitch = 100 }))
+      lu.assertEquals(r.snap, { size = 100, offset = { x = origin.x % 100, y = origin.y % 100 } })
+      local pages = r.type == "blueprint" and { { entities = r.entities } } or r.pages
+      lu.assertEquals(#pages, #plan.blocks)
+      for i, page in ipairs(pages) do
+        local plain = export.blueprint_entities(plan.blocks[i].entities)
+        lu.assertEquals(#page.entities, #plain)
+        for k, e in ipairs(page.entities) do
+          lu.assertEquals(e.position, { x = plain[k].position.x + B, y = plain[k].position.y + B }, e.name)
+          lu.assertEquals(e.name, plain[k].name)
+        end
+      end
+    end
+  end
+end
+
+TestExport["test TC#333 격자 없이 만든 커서 결과는 스냅이 없고 좌표가 그대로다"] = function()
+  local plan = assert(block.generate(F.production({ target = 60 })))
+  local r = assert(export.cursor_result(plan, "production"))
+  lu.assertNil(r.snap)
+  lu.assertEquals(r.entities, export.blueprint_entities(plan.blocks[1].entities))
 end
 
 TestExport["test TC#64 채굴 종류는 커서 결과가 없다"] = function()

@@ -165,7 +165,10 @@ local function place_button(player)
   local plan
   plan, err = production_plan(player, request, base)
   if not plan then return notify(player, "plan_msg", err) end
-  cursor.defer(storage.cursor_pending, player.index, game.tick, { plan = plan, kind = request.kind })
+  local cfg = storage.grids[player.surface.index]
+  cursor.defer(storage.cursor_pending, player.index, game.tick, {
+    plan = plan, kind = request.kind, grid = { origin = cfg.origin, pitch = cfg.pitch },
+  })
 end
 
 local function give_pending()
