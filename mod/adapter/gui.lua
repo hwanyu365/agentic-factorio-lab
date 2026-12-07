@@ -44,6 +44,16 @@ local function progress_tab(pane, r)
   r.steam_target.style.width = 60
   steam.add({ type = "button", name = "afl-steam-give", caption = { "afl-gui.steam-give" } })
   r.steam_msg = flow.add({ type = "label" })
+  flow.add({ type = "label", caption = { "afl-gui.robots-title" } }).style.font = "default-bold"
+  local robots = flow.add({ type = "flow", direction = "horizontal" })
+  robots.add({ type = "label", caption = { "afl-gui.robots-target" } })
+  r.robots_target = robots.add({ type = "textfield", name = "afl-robots-target", text = "600", numeric = true })
+  r.robots_target.style.width = 60
+  robots.add({ type = "label", caption = { "afl-gui.robots-distance" } })
+  r.robots_distance = robots.add({ type = "textfield", name = "afl-robots-distance", text = "50", numeric = true })
+  r.robots_distance.style.width = 60
+  robots.add({ type = "button", name = "afl-robots-calc", caption = { "afl-gui.robots-calc" } })
+  r.robots_msg = flow.add({ type = "label" })
 end
 
 local function grid_tab(pane, r)
@@ -360,6 +370,12 @@ function M.steam_input(player)
   local r = refs(player.index)
   if not alive(r.steam_target) then return nil end
   return tonumber(r.steam_target.text)
+end
+
+function M.robots_input(player)
+  local r = refs(player.index)
+  if not (alive(r.robots_target) and alive(r.robots_distance)) then return nil end
+  return tonumber(r.robots_target.text), tonumber(r.robots_distance.text)
 end
 
 function M.set_consulted(player, tick, path)
