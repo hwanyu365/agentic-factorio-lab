@@ -609,18 +609,16 @@ TestBlock["test TC#162 재료 1종 생산 블록은 그 재료 이름의 하역 
 end
 
 TestBlock["test TC#162 채굴 블록에는 서쪽 정거장 띠 건물이 없다"] = function()
-  for _, input in ipairs({ F.mining({ target = 100000 }) }) do
-    local L = input.pitch - grid.CONST.B
-    for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
-      local in_west = e.x < grid.CONST.C and e.y >= grid.CONST.C and e.y < L - grid.CONST.C
-      lu.assertFalse(in_west, e.name .. " at " .. e.x .. "," .. e.y)
-    end
+  local input = F.mining({ target = 100000 })
+  local L = input.pitch - grid.CONST.B
+  for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
+    local in_west = e.x < grid.CONST.C and e.y >= grid.CONST.C and e.y < L - grid.CONST.C
+    lu.assertFalse(in_west, e.name .. " at " .. e.x .. "," .. e.y)
   end
 end
 
 TestBlock["test TC#164 서쪽 분기 본선 신호는 철도 생성이 그 세로 변에 두는 본선 신호와 이름·칸·방향이 같다"] = function()
   local input = F.production({ target = 2000, recipe = circuit() })
-  local entities = assert(block.generate(input)).blocks[1].entities
   local plan = assert(rails.generate({
     pitch = input.pitch, origin = { x = 0, y = 0 }, blocks = { { 0, 0 } }, blocked = {}, planet = "nauvis",
     elevated_unlocked = false, foundations_unlocked = false, support_range = 11, ramp_range = 9,
@@ -631,14 +629,16 @@ TestBlock["test TC#164 서쪽 분기 본선 신호는 철도 생성이 그 세�
   for _, sg in ipairs(plan.signals) do if sg.main and sg.edge == "v:0,0" then main = sg end end
   lu.assertNotNil(main)
   local B = grid.CONST.B
-  local hit = 0
-  for _, e in ipairs(entities) do
-    if e.name == input.signal and e.x < 0 then
-      local same = e.x + B + 0.5 == main.position.x and e.y + B + 0.5 == main.position.y
-      if same and e.direction == main.direction then hit = hit + 1 end
+  for _, one in ipairs({ input, F.production() }) do
+    local hit = 0
+    for _, e in ipairs(assert(block.generate(one)).blocks[1].entities) do
+      if e.name == one.signal and e.x < 0 then
+        local same = e.x + B + 0.5 == main.position.x and e.y + B + 0.5 == main.position.y
+        if same and e.direction == main.direction then hit = hit + 1 end
+      end
     end
+    lu.assertEquals(hit, 1)
   end
-  lu.assertEquals(hit, 1)
 end
 
 local TURN = { east = "north", north = "west", west = "south", south = "east" }
