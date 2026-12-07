@@ -408,6 +408,16 @@ function M.fluid_side(machine)
   return one_side(machine.w, machine.fluid_inputs, machine.fluid_outputs)
 end
 
+function M.fluid_side_feed(machine)
+  if not M.fluid_side(machine) or machine.w ~= 5 then return false end
+  local left, right = false, false
+  for _, c in ipairs(machine.fluid_inputs) do
+    if c.x == -1 then left = true end
+    if c.x == 1 then right = true end
+  end
+  return left and right
+end
+
 function M.fluid_side_out(machine)
   return one_side(machine.w, machine.fluid_outputs, machine.fluid_inputs)
 end
@@ -487,6 +497,10 @@ local function fluid_kind(input)
   end
   if side_shape(recipe) and not M.fluid_corners(input.machine) and M.fluid_side(input.machine) then
     return { fluid = fluids[1], side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
+  end
+  if #fluids == 1 and #solids == 1 and #recipe.results == 1 and not fluid_out
+    and M.fluid_side_feed(input.machine) then
+    return { solid = solids[1], fluid = fluids[1], side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
   end
   if melt_shape(recipe) and M.fluid_side_out(input.machine) then
     local north = input.machine.fluid_outputs[1].y < 0
@@ -662,6 +676,20 @@ local function fluid_inserter_row(lay, r, xs, feed, east)
   end
 end
 
+-- 지하 배관 짝이 넣는 인서터·전주 밑을 지나고, x0 + 1 배관은 위·아래 행 모두 입력 연결 자리다.
+local function fluid_side_feed_row(lay, r, xs)
+  local input = lay.input
+  local ptg = input.pipe_to_ground.name
+  lay:add(ptg, lay.f.C - 1, r.in_y, 1, 1, "west")
+  for _, x0 in ipairs(xs) do
+    lay:add(ptg, x0, r.in_y, 1, 1, "east")
+    lay:add(input.pipe, x0 + 1, r.in_y, 1, 1)
+    lay:add(ptg, x0 + 2, r.in_y, 1, 1, "west")
+    lay:add(input.inserter, x0 + 3, r.in_y, 1, 1, r.from)
+    lay:pole(x0 + 4, r.in_y)
+  end
+end
+
 local function fluid_side_row(lay, y, xs, w)
   local input, C = lay.input, lay.f.C
   local ptg = input.pipe_to_ground.name
@@ -789,7 +817,7 @@ local function build_production(input, f, s, machines)
     if solid and k < used_pairs - 1 then lay:add(input.splitter, trunk_in, material_y - 1, 2, 1, "south") end
     for x = f.C + 1, trunk_out - 1 do
       if not fluid_out then lay:belt(x, y0, "east") end
-      if x < trunk_out - 1 and not piped then lay:belt(x, material_y, "east") end
+      if x < trunk_out - 1 and (not piped or (fluid.side and solid)) then lay:belt(x, material_y, "east") end
       if not fluid_out then lay:belt(x, y0 + 6 + 2 * w, "east") end
     end
     local row_xs = {}
@@ -811,7 +839,10 @@ local function build_production(input, f, s, machines)
       row_xs[n] = xs
       first_row_last = first_row_last or xs[#xs]
       if #xs > 0 then
-        if fluid and fluid.side then
+        if fluid and fluid.side and solid then
+          fluid_side_feed_row(lay, r, xs)
+          last_in_y = r.in_y
+        elseif fluid and fluid.side then
           fluid_side_row(lay, r.in_y, xs, w)
           last_in_y = r.in_y
         elseif piped and not two then
@@ -834,7 +865,7 @@ local function build_production(input, f, s, machines)
         end
       end
     end
-    if piped and solid then fluid_material_row(lay, material_y, row_xs[1]) end
+    if piped and solid and not fluid.side then fluid_material_row(lay, material_y, row_xs[1]) end
     if two and #row_xs[1] > 0 then
       two_fluid_rows(lay, rows, row_xs[1], #row_xs[2])
       last_in_y, last_t_y = rows[2].in_y, rows[1].in_y
@@ -1012,7 +1043,7 @@ function M.generate(input)
     needs[#needs + 1] = input.pipe
     if fluid.fluid then
       needs[#needs + 1] = input.pipe_to_ground.name
-      if fluid.solid then needs[#needs + 1] = input.underground.name end
+      if fluid.solid and not fluid.side then needs[#needs + 1] = input.underground.name end
     end
   end
   for _, name in ipairs(needs) do
