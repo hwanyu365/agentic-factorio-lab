@@ -125,7 +125,7 @@ local function plan_tab(pane, r)
   r.target = row.add({ type = "textfield", name = "afl-target", text = "60", numeric = true, allow_decimal = true })
   r.target.style.width = 80
   r.delivery = row.add({
-    type = "drop-down", name = "afl-delivery", selected_index = 1,
+    type = "drop-down", name = "afl-delivery", selected_index = 2,
     items = { { "afl-gui.delivery-ghost" }, { "afl-gui.delivery-cursor" } },
   })
   local buttons = flow.add({ type = "flow", direction = "horizontal" })

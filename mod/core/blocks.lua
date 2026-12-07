@@ -95,6 +95,58 @@ function M.new_entry(base, request, force, origin, entities)
   }
 end
 
+local KEEP = 20
+
+function M.remember(plans, force, id, record)
+  local p = plans[force] or { order = {}, by_id = {} }
+  plans[force] = p
+  p.by_id[id] = record
+  p.order[#p.order + 1] = id
+  while #p.order > KEEP do
+    p.by_id[table.remove(p.order, 1)] = nil
+  end
+end
+
+local function same_grid(a, b)
+  return a.pitch == b.pitch and a.origin.x == b.origin.x and a.origin.y == b.origin.y
+end
+
+local function deep_copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = deep_copy(x) end
+  return out
+end
+
+local NOT_REGISTERED = { code = "block_not_registered" }
+
+-- 표지 건물의 실제 위치에서 칸을 구한다 → 스냅 해석에 기대지 않는다 (D#121).
+function M.claim(map, plans, cfg, ev)
+  local tags = ev.tags
+  if not (tags and tags.afl_plan) then return nil end
+  local p = plans[ev.force]
+  local rec = p and p.by_id[tags.afl_plan]
+  local item = rec and rec.lists[tags.afl_list]
+  if not (cfg and item and item.check == tags.afl_check and same_grid(rec.grid, cfg))
+    or (ev.direction or 0) ~= (item.marker.direction or 0) then
+    return { notice = NOT_REGISTERED }
+  end
+  local ox, oy = ev.position.x - item.marker.x, ev.position.y - item.marker.y
+  local B = grid.CONST.B
+  local bx, by = (ox - B - cfg.origin.x) / cfg.pitch, (oy - B - cfg.origin.y) / cfg.pitch
+  if bx ~= math.floor(bx) or by ~= math.floor(by) then return { notice = NOT_REGISTERED } end
+  local old = M.get(map, bx, by)
+  if old then
+    if old.plan_id == tags.afl_plan and old.plan_list == tags.afl_list then return nil end
+    return { notice = { code = "block_occupied" } }
+  end
+  local entry = deep_copy(item.template)
+  entry.origin, entry.plan_id, entry.plan_list = { x = ox, y = oy }, tags.afl_plan, tags.afl_list
+  entry.force, entry.pending = ev.force, true
+  M.put(map, bx, by, entry)
+  return { bx = bx, by = by }
+end
+
 function M.reserve(map, targets, entry_of)
   for i, b in ipairs(targets) do M.put(map, b.bx, b.by, entry_of(b, i)) end
 end

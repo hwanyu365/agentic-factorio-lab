@@ -79,6 +79,34 @@ TestExport["test TC#333 격자 없이 만든 커서 결과는 스냅이 없고 �
   lu.assertEquals(r.entities, export.blueprint_entities(plan.blocks[1].entities))
 end
 
+TestExport["test TC#334 계획 번호가 주어진 커서 결과는 서로 다른 쪽 목록마다 첫 건물에 표지 태그를 단다"] = function()
+  local plan = assert(block.generate(F.production({ target = 1000 })))
+  local cfg = { origin = { x = 0, y = 0 }, pitch = 100 }
+  local r = assert(export.cursor_result(plan, "production", cfg, 7))
+  local lists = {}
+  for i, page in ipairs(r.pages) do
+    lu.assertNotNil(page.list, "쪽 " .. i)
+    lists[page.list] = lists[page.list] or page.entities
+    lu.assertIs(lists[page.list], page.entities)
+    lu.assertEquals(page.entities[1].tags.afl_plan, 7)
+    lu.assertEquals(page.entities[1].tags.afl_list, page.list)
+    lu.assertEquals(page.entities[1].tags.afl_check, export.check(plan.blocks[i].entities))
+    for k = 2, #page.entities do
+      lu.assertNil(page.entities[k].tags and page.entities[k].tags.afl_plan, "표지는 첫 건물만")
+    end
+  end
+  lu.assertEquals(#lists, 2)
+  lu.assertNotEquals(export.check(plan.blocks[1].entities), export.check(plan.blocks[3].entities))
+  local small = assert(block.generate(F.production({ target = 60 })))
+  local one = assert(export.cursor_result(small, "production", cfg, 8))
+  local check = export.check(small.blocks[1].entities)
+  lu.assertEquals(one.entities[1].tags, { afl_plan = 8, afl_list = 1, afl_check = check })
+  local stations = 0
+  for _, e in ipairs(one.entities) do if e.tags and e.tags.station then stations = stations + 1 end end
+  lu.assertTrue(stations > 0, "정거장 태그 유지")
+  lu.assertNil(export.cursor_result(plan, "production", cfg).pages[1].entities[1].tags)
+end
+
 TestExport["test TC#64 채굴 종류는 커서 결과가 없다"] = function()
   local plan = assert(block.generate(F.mining()))
   local r, err = export.cursor_result(plan, "mining")
