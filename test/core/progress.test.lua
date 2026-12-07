@@ -1,0 +1,162 @@
+local lu = require("luaunit")
+local progress = require("core.progress")
+
+local SCIENCE = {
+  "automation-science-pack", "logistic-science-pack", "chemical-science-pack",
+  "production-science-pack", "utility-science-pack",
+}
+
+local function all_done()
+  local researched, production = {}, {}
+  for _, stage in ipairs(progress.STAGES) do
+    for _, t in ipairs(stage.techs) do researched[t] = true end
+    for _, g in ipairs(stage.items) do
+      production[g.name] = math.max(production[g.name] or 0, g.target)
+    end
+  end
+  return researched, production
+end
+
+local function locale_keys(lang)
+  local keys, section = {}, nil
+  for line in io.lines("mod/locale/" .. lang .. "/locale.cfg") do
+    local name = line:match("^%[(.+)%]$")
+    if name then
+      section = name
+    else
+      local k = line:match("^([^=]+)=")
+      if k then keys[section .. "." .. k] = true end
+    end
+  end
+  return keys
+end
+
+TestProgress = {}
+
+TestProgress["test TC#269 단계 표는 8단계 순서와 단계마다 기술·생산 목표를 갖는다"] = function()
+  local ids = {}
+  for i, s in ipairs(progress.STAGES) do ids[i] = s.id end
+  lu.assertEquals(ids, { "start", "power", "logistics", "oil", "rail", "robots", "science", "megabase" })
+  local s = progress.STAGES
+  lu.assertEquals(s[1].techs, { "steam-power", "electronics" })
+  lu.assertEquals(s[1].items, { { name = "iron-plate", target = 30 }, { name = "copper-plate", target = 15 } })
+  lu.assertEquals(s[2].techs, { "automation-science-pack", "automation" })
+  lu.assertEquals(s[2].items, { { name = "automation-science-pack", target = 5 } })
+  lu.assertEquals(s[3].techs, { "logistic-science-pack", "steel-processing", "electric-mining-drill" })
+  lu.assertEquals(s[3].items, {
+    { name = "automation-science-pack", target = 30 }, { name = "logistic-science-pack", target = 30 },
+  })
+  lu.assertEquals(s[4].techs, {
+    "oil-processing", "plastics", "advanced-circuit", "sulfur-processing", "chemical-science-pack",
+  })
+  lu.assertEquals(s[4].items, { { name = "chemical-science-pack", target = 30 } })
+  lu.assertEquals(s[5].techs, { "railway", "automated-rail-transportation" })
+  lu.assertEquals(s[5].items, {})
+  lu.assertEquals(s[6].techs, { "construction-robotics", "solar-energy", "electric-energy-accumulators" })
+  lu.assertEquals(s[6].items, {})
+  lu.assertEquals(s[7].techs, { "production-science-pack", "utility-science-pack" })
+  lu.assertEquals(s[8].techs, {})
+  for i, name in ipairs(SCIENCE) do
+    lu.assertEquals(s[7].items[i], { name = name, target = 60 })
+    lu.assertEquals(s[8].items[i], { name = name, target = 1000 })
+  end
+  lu.assertEquals(#s[7].items, 5)
+  lu.assertEquals(#s[8].items, 5)
+end
+
+TestProgress["test TC#270 연구·생산이 없으면 1단계이고 목표가 모두 미달성이다"] = function()
+  local r = progress.evaluate({}, {})
+  lu.assertEquals({ r.index, r.stage, r.count, r.complete }, { 1, "start", 8, false })
+  lu.assertEquals(r.goals, {
+    { kind = "tech", name = "steam-power", done = false },
+    { kind = "tech", name = "electronics", done = false },
+    { kind = "item", name = "iron-plate", target = 30, current = 0, done = false },
+    { kind = "item", name = "copper-plate", target = 15, current = 0, done = false },
+  })
+end
+
+TestProgress["test TC#271 기술을 다 연구해도 생산 목표 미만이면 그 단계에 머문다"] = function()
+  local r = progress.evaluate(
+    { ["steam-power"] = true, electronics = true },
+    { ["iron-plate"] = 12.5, ["copper-plate"] = 15 }
+  )
+  lu.assertEquals({ r.index, r.stage }, { 1, "start" })
+  lu.assertEquals(r.goals[1].done, true)
+  lu.assertEquals(r.goals[2].done, true)
+  lu.assertEquals(r.goals[3], { kind = "item", name = "iron-plate", target = 30, current = 12.5, done = false })
+  lu.assertEquals(r.goals[4], { kind = "item", name = "copper-plate", target = 15, current = 15, done = true })
+end
+
+TestProgress["test TC#272 앞 단계를 채우면 다음 단계, 뒤 단계를 먼저 채워도 채우지 못한 첫 단계다"] = function()
+  local researched = { ["steam-power"] = true, electronics = true }
+  local production = { ["iron-plate"] = 30, ["copper-plate"] = 20 }
+  local r = progress.evaluate(researched, production)
+  lu.assertEquals({ r.index, r.stage }, { 2, "power" })
+  researched.railway, researched["automated-rail-transportation"] = true, true
+  researched["automation-science-pack"], researched.automation = true, true
+  production["automation-science-pack"] = 5
+  r = progress.evaluate(researched, production)
+  lu.assertEquals({ r.index, r.stage }, { 3, "logistics" })
+  production["iron-plate"] = 29
+  r = progress.evaluate(researched, production)
+  lu.assertEquals({ r.index, r.stage }, { 1, "start" })
+end
+
+TestProgress["test TC#273 모든 단계를 채우면 마지막 단계·complete 이고 목표가 모두 달성이다"] = function()
+  local r = progress.evaluate(all_done())
+  lu.assertEquals({ r.index, r.stage, r.complete }, { 8, "megabase", true })
+  lu.assertEquals(#r.goals, 5)
+  for _, g in ipairs(r.goals) do lu.assertTrue(g.done) end
+  local researched, production = all_done()
+  production["utility-science-pack"] = 999
+  r = progress.evaluate(researched, production)
+  lu.assertEquals({ r.index, r.complete }, { 8, false })
+end
+
+TestProgress["test TC#274 진행 탭 줄은 단계 번호·이름, 목표 달성 표시와 이름·현재/목표, 안내 키로 만든다"] = function()
+  local v = progress.view(progress.evaluate({ electronics = true }, { ["iron-plate"] = 12.9 }))
+  lu.assertEquals(v.title, { "afl-progress.title", 1, 8, { "afl-progress.stage-start" } })
+  lu.assertEquals(v.goals[1], { "afl-progress.goal-tech", { "afl-progress.todo" }, { "technology-name.steam-power" } })
+  lu.assertEquals(v.goals[2], { "afl-progress.goal-tech", { "afl-progress.done" }, { "technology-name.electronics" } })
+  lu.assertEquals(v.goals[3], {
+    "afl-progress.goal-item", { "afl-progress.todo" }, { "item-name.iron-plate" }, 12, 30,
+  })
+  lu.assertEquals(v.hint, { "afl-progress.hint-start" })
+  v = progress.view(progress.evaluate(all_done()))
+  lu.assertEquals(v.title, { "afl-progress.title-complete", 8, 8, { "afl-progress.stage-megabase" } })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    for _, k in ipairs({ "title", "title-complete", "goal-tech", "goal-item", "done", "todo" }) do
+      lu.assertTrue(keys["afl-progress." .. k], lang .. " " .. k)
+    end
+    for _, s in ipairs(progress.STAGES) do
+      lu.assertTrue(keys["afl-progress.stage-" .. s.id], lang .. " stage " .. s.id)
+      lu.assertTrue(keys["afl-progress.hint-" .. s.id], lang .. " hint " .. s.id)
+    end
+    lu.assertTrue(keys["afl-gui.tab-progress"], lang .. " tab")
+    lu.assertTrue(keys["afl-gui.progress-refresh"], lang .. " refresh")
+  end
+end
+
+TestProgress["test TC#276 어댑터 변환은 연구 완료 기술만, 생산 목표 품목마다 통계 값을 담고 통계가 없으면 0 이다"] = function()
+  local techs = {
+    automation = { researched = true }, railway = { researched = false }, ["steam-power"] = { researched = true },
+  }
+  lu.assertEquals(progress.researched(techs), { automation = true, ["steam-power"] = true })
+  local asked = {}
+  local out = progress.production(function(name)
+    asked[#asked + 1] = name
+    return name == "iron-plate" and 42 or 0
+  end)
+  local names = {}
+  for _, stage in ipairs(progress.STAGES) do
+    for _, g in ipairs(stage.items) do names[g.name] = true end
+  end
+  local expected = {}
+  for name in pairs(names) do expected[name] = name == "iron-plate" and 42 or 0 end
+  lu.assertEquals(out, expected)
+  lu.assertEquals(#asked, 7)
+  local zero = progress.production(nil)
+  for name in pairs(names) do lu.assertEquals(zero[name], 0) end
+  lu.assertEquals(zero["iron-plate"], 0)
+end

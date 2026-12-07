@@ -21,6 +21,7 @@ local execute = require("directive.execute")
 local state = require("directive.state")
 local udp = require("directive.udp")
 local bind = require("directive.bind")
+local progress = require("core.progress")
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
@@ -598,6 +599,22 @@ script.on_nth_tick(30, function()
   end
 end)
 
+local function show_progress(player)
+  local force = player.force
+  local nauvis = game.get_surface("nauvis")
+  local flow
+  if nauvis then
+    local stats = force.get_item_production_statistics(nauvis)
+    flow = function(name)
+      return stats.get_flow_count({
+        name = name, category = "input", precision_index = defines.flow_precision_index.ten_minutes,
+      })
+    end
+  end
+  local result = progress.evaluate(progress.researched(force.technologies), progress.production(flow))
+  gui.show_progress(player, progress.view(result))
+end
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -611,6 +628,7 @@ local CLICKS = {
   ["afl-inspect"] = function(player) inspect_directive(player, gui.directive_raw(player), "paste") end,
   ["afl-run"] = run_directive,
   ["afl-todo-clear"] = clear_todos,
+  ["afl-progress-refresh"] = show_progress,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)
@@ -661,6 +679,7 @@ end)
 local function toggle(e)
   local player = game.get_player(e.player_index)
   gui.toggle(player)
+  show_progress(player)
   local p = storage.players[player.index]
   if p and p.guide then guide_status(player, p.guide) end
   show_directive(player)
