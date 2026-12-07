@@ -658,7 +658,7 @@ local function three_limit(input, ings, per_output)
   local function rate(r, need) return r and r * per_output / need or math.huge end
   local upper = math.min(drop, rate(near, a), rate(far, b))
   local lower = math.min(drop, rate(near, b), rate(far, a))
-  return (upper + lower) / 2 * 60
+  return (upper + lower) / 2 * 60, math.max(upper, lower) * 60
 end
 
 local function production_limits(input, f, s, per_machine)
@@ -675,9 +675,9 @@ local function production_limits(input, f, s, per_machine)
   -- 유체 블록의 고체 재료와 재료 2종 블록의 재료는 재료마다 벨트 한 줄에 실린다.
   local lanes = (#recipe.ingredients == 1 and not (s.fluid and s.fluid.fluid)) and 2 or 1
   local out = s.fluid and s.fluid.out
-  local per_inserter
+  local per_inserter, inserter_max
   if s.three then
-    per_inserter = three_limit(input, solids, per_output)
+    per_inserter, inserter_max = three_limit(input, solids, per_output)
   elseif not (out and not s.fluid.solid) then
     per_inserter = inserter_limit(input, solids, per_output, lanes, out)
   end
@@ -687,9 +687,20 @@ local function production_limits(input, f, s, per_machine)
     fluid = s.fluid.fluid and pump_rate * per_output / s.fluid.fluid.amount
     if s.fluid.second then fluid = math.min(fluid, pump_rate * per_output / s.fluid.second.amount) end
   end
+  local output
+  if out then
+    output = pump_rate
+    s.e, s.k = per_machine, math.huge
+  else
+    -- 빼는 인서터는 결과 벨트 한 줄에 놓고, 머리 행과 나머지 행이 결과 간선 한 줄씩을 쓴다.
+    local half = f.P / 2
+    s.e = math.min(per_machine, per_inserter or math.huge, half)
+    s.k = math.max(1, math.floor(half / math.min(per_machine, inserter_max or per_inserter or math.huge, half)))
+    output = math.min(math.min(s.per_row, s.k) * s.e, half) + math.min(math.min(machines - s.per_row, s.k) * s.e, half)
+  end
   return {
     machine = machines * per_machine,
-    output = (s.fluid and s.fluid.out) and pump_rate or f.P,
+    output = output,
     input = limit_in,
     inserter = per_inserter and machines * per_inserter,
     fluid = fluid,
@@ -854,8 +865,9 @@ local function build_production(input, f, s, machines)
     fluid_out and { pumps = true, kind = "fluid" } or nil)
   local w = s.w
   local trunk_in, trunk_out = f.C, f.L - f.C - 1
-  local used_pairs = math.ceil(machines / (2 * s.per_row))
-  local placed = 0
+  local head_n = math.min(machines, s.per_row, s.k)
+  local rest = machines - head_n
+  local used_pairs = rest > 0 and math.ceil((rest + s.per_row) / (2 * s.per_row)) or 1
   local first_pole_y, last_pole_y, last_in_y, last_t_y, first_out_y, first_in_y, first_row_last
   local trunk_b, last_b_y = f.L - f.C + 2, nil
   for k = 0, used_pairs - 1 do
@@ -891,8 +903,9 @@ local function build_production(input, f, s, machines)
     local row_xs = {}
     for n, r in ipairs(rows) do
       local xs = {}
+      local quota = (k == 0 and n == 1) and head_n or rest
       for i = 0, s.per_row - 1 do
-        if placed < machines then
+        if #xs < quota then
           local x0 = s.first_x + i * s.step + ((two and n == 2) and 2 or 0)
           local mid = x0 + math.floor(w / 2)
           lay:add(input.machine.name, x0, r.machine_y, w, w, r.dir, { recipe = recipe.name })
@@ -906,9 +919,9 @@ local function build_production(input, f, s, machines)
           if not fluid_out then lay:pole(x0, r.out_y) end
           if not piped then lay:pole(x0, r.in_y) end
           xs[#xs + 1] = x0
-          placed = placed + 1
         end
       end
+      if not (k == 0 and n == 1) then rest = rest - #xs end
       row_xs[n] = xs
       first_row_last = first_row_last or xs[#xs]
       if #xs > 0 then
@@ -1018,12 +1031,12 @@ local function production(input, f)
   local capacity = math.min(limits.machine, limits.output, limits.input or math.huge, limits.inserter or math.huge,
     limits.fluid or math.huge)
   local count = math.ceil(input.target / capacity)
-  local full = math.ceil(capacity / per_machine)
+  local full = math.ceil(capacity / s.e)
   local blocks = {}
   local shared
   for i = 1, count do
     if i == count then
-      blocks[i] = build_production(input, f, s, math.ceil((input.target - (count - 1) * capacity) / per_machine))
+      blocks[i] = build_production(input, f, s, math.ceil((input.target - (count - 1) * capacity) / s.e))
     else
       shared = shared or build_production(input, f, s, full)
       blocks[i] = shared
@@ -1066,17 +1079,33 @@ local function mining(input, f)
   end
   if #slots == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
   local per_machine = drill.speed * (1 + (input.mining_prod or 0)) / input.resource.mining_time * 60
-  local limits = { machine = #slots * per_machine, output = f.P }
+  -- 채굴기는 벨트의 가까운 줄에 놓아 첫 열 쌍 위쪽 채굴기만 결과 간선의 다른 한 줄을 쓴다.
+  local half = f.P / 2
+  local e = math.min(per_machine, half)
+  local cap = math.max(1, math.floor(half / e))
+  local function lane(sl) return (sl.pair == 0 and sl.dir == "south") and 1 or 2 end
+  local in_lane = { 0, 0 }
+  for _, sl in ipairs(slots) do in_lane[lane(sl)] = in_lane[lane(sl)] + 1 end
+  local limits = {
+    machine = #slots * per_machine,
+    output = math.min(math.min(in_lane[1], cap) * e, half) + math.min(math.min(in_lane[2], cap) * e, half),
+  }
   local capacity = math.min(limits.machine, limits.output)
-  local needed = math.min(#slots, math.ceil(math.min(input.target, capacity) / per_machine))
+  local needed = math.ceil(math.min(input.target, capacity) / e)
+  local chosen, used = {}, { 0, 0 }
+  for _, sl in ipairs(slots) do
+    if #chosen < needed and used[lane(sl)] < cap then
+      chosen[#chosen + 1] = sl
+      used[lane(sl)] = used[lane(sl)] + 1
+    end
+  end
 
   local lay = new_layout(input, f)
   lay.poles = {}
   local south_pole_y = lay:station("load", input.resource.name)
   local trunk_out = f.L - f.C - 1
   local last_pair = -1
-  for i = 1, needed do
-    local s = slots[i]
+  for _, s in ipairs(chosen) do
     lay:add(drill.name, s.x, s.y, w, w, s.dir)
     last_pair = math.max(last_pair, s.pair)
   end

@@ -1036,8 +1036,9 @@ TestBlock["test TC#140 인서터 한도는 기계 수 × 기계 하나의 넣기
 
   plan = assert(block.generate(fast_turbo({ pitch = 60 })))
   l = plan.limits
-  lu.assertTrue(l.inserter < math.min(l.machine, l.output, l.input))
-  lu.assertEquals(plan.capacity, l.inserter)
+  lu.assertTrue(l.inserter < math.min(l.machine, l.input))
+  lu.assertAlmostEquals(l.output, l.inserter, 1e-6)
+  lu.assertAlmostEquals(plan.capacity, l.inserter, 1e-6)
 end
 
 TestBlock["test TC#140 손 크기가 크면 측정 표의 값을, 표보다 크면 마지막 값을 쓴다"] = function()
@@ -1803,7 +1804,7 @@ end
 
 TestBlock["test TC#193 두 유체 블록은 위쪽 기계를 4칸 간격, 아래쪽 기계를 2칸 밀어 두고 고체 재료 쪽 건물이 없다"] = function()
   local inputs = {
-    F.fluid({ recipe = F.sulfur(), target = 100000, belt = { name = "turbo-transport-belt", speed = 0.5 } }),
+    F.fluid({ recipe = F.sulfur(), target = 100000, belt = { name = "turbo-transport-belt", speed = 2 } }),
     F.fluid({ recipe = F.sulfur(), target = 700 }),
     F.fluid({ recipe = F.sulfur(), target = 100000, planet = "fulgora" }),
   }
@@ -1832,7 +1833,7 @@ TestBlock["test TC#193 두 유체 블록은 위쪽 기계를 4칸 간격, 아래
         lu.assertNotNil(above, "bottom row " .. y .. " has a top row")
       end
     end
-    if input.belt.speed == 0.5 then
+    if input.belt.speed == 2 then
       for _, xs in pairs(rows) do lu.assertEquals(#xs, per_row) end
     end
     for _, e in ipairs(entities) do
@@ -2080,7 +2081,7 @@ end
 
 local function explosives_inputs()
   return {
-    F.fluid({ recipe = F.explosives(), target = 100000, belt = { name = "turbo-transport-belt", speed = 0.5 } }),
+    F.fluid({ recipe = F.explosives(), target = 100000, belt = { name = "turbo-transport-belt", speed = 2 } }),
     F.fluid({ recipe = F.explosives(), target = 300 }),
     F.fluid({ recipe = F.explosives(), target = 1300, belt = { name = "turbo-transport-belt", speed = 0.5 } }),
     F.fluid({ recipe = F.explosives(), target = 100000, planet = "fulgora" }),
@@ -2152,7 +2153,7 @@ TestBlock["test TC#203 동쪽 유체 블록은 유체 생산 블록 배치이고
       for i, x in ipairs(xs) do lu.assertEquals(x, C + 2 + w * (i - 1), "row " .. y) end
       if #xs == per_row then full = full + 1 end
     end
-    if input.target == 100000 then lu.assertTrue(full > 0) end
+    if input.target == 100000 and input.belt.speed == 2 then lu.assertTrue(full > 0) end
     assert_fluid_rows_east(input, entities)
     local nodes = fluid_network(input, entities)
     local east
@@ -2206,7 +2207,8 @@ TestBlock["test TC#204 동쪽 유체 블록은 고체 재료마다 북쪽·서�
   local P = input.belt.speed * 480 * 60
   lu.assertEquals(plan.limits.input, P / 2 * 2 / 1)
   lu.assertEquals(plan.limits.fluid, 12 * 1200 * 60 * 2 / 10)
-  lu.assertEquals(plan.limits.output, P)
+  local per = 2 / 2.5 * 60
+  lu.assertEquals(plan.limits.output, 2 * math.floor(P / 2 / per) * per)
   local locks = {
     { "pump", "tech-pump" }, { "pipe", "tech-pipe" }, { "pipe-to-ground", "tech-pipe-to-ground" },
     { "underground-belt", "tech-underground-belt" },
@@ -2380,7 +2382,7 @@ TestBlock["test TC#209 유체 변 판정은 홀수 칸이고 입력 유체 연�
 end
 
 local function casting_inputs()
-  local turbo = { name = "turbo-transport-belt", speed = 0.5 }
+  local turbo = { name = "turbo-transport-belt", speed = 2 }
   local assembler = {
     name = "assembling-machine-3", w = 3, speed = 1.25, base_productivity = 0,
     fluid_inputs = { { x = 0, y = -1, dir = 0 } }, fluid_outputs = { { x = 0, y = 1, dir = 8 } },
@@ -2427,7 +2429,7 @@ TestBlock["test TC#211 유체 변 블록은 입력 변이 넣는 행을 향하�
       lu.assertEquals(at(xs[#xs] + w - 1), "none", "row " .. y)
       for x = C - 1, xs[#xs] + w - 1 do lu.assertNotEquals(at(x), input.inserter, "row " .. y .. " x " .. x) end
     end
-    if input.target == 100000 then lu.assertTrue(full > 0) end
+    if input.target == 100000 and input.belt.speed == 2 then lu.assertTrue(full > 0) end
     local nodes = fluid_network(input, entities)
     local west
     for i, n in ipairs(nodes) do
@@ -3101,4 +3103,133 @@ TestBlock["test TC#226 재료 3종 블록은 롱 인서터·지하 벨트가 해
     lu.assertEquals(err, { code = "locked", tech = "tech-" .. name })
   end
   lu.assertNotNil(block.generate(F.production(with_locked({ "long-handed-inserter" }))))
+end
+
+local function trunk_lanes(input, entities, drops)
+  local by = { L = 0, R = 0 }
+  for _, d in ipairs(drops) do
+    local seen = lane_flow(input, entities, { d })
+    local key = cell_key(90 - 14 - 1, 90 - 5)
+    local lane = (seen[key .. "L"] and "L") or (seen[key .. "R"] and "R")
+    lu.assertNotNil(lane, "결과가 간선에 닿지 않는 자리 " .. cell_key(d.from[1], d.from[2]))
+    by[lane] = by[lane] + 1
+    d.lane = lane
+  end
+  return by
+end
+
+local function output_drops(input, entities)
+  local occ = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.machine.name then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do occ[cell_key(x, y)] = e end
+      end
+    end
+  end
+  local drops = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.inserter then
+      local d = STEP[e.direction]
+      local m = occ[cell_key(e.x + d[1], e.y + d[2])]
+      local to = { e.x - d[1], e.y - d[2] }
+      if m and not occ[cell_key(to[1], to[2])] then
+        drops[#drops + 1] = { from = { e.x, e.y }, to = to, machine = m }
+      end
+    end
+  end
+  return drops
+end
+
+local function one_to_one(energy)
+  return {
+    name = "x-plate", energy = energy,
+    ingredients = { { type = "item", name = "x-ore", amount = 1 } },
+    results = { { type = "item", name = "x-plate", amount = 1 } },
+  }
+end
+
+TestBlock["test TC#228 생산 블록 결과 간선 한도는 간선 줄마다 min(줄 기계 수 × e, P ÷ 2) 의 합이다"] = function()
+  local input = F.production({ recipe = one_to_one(0.5), target = 900 })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.limits.output, 900)
+  lu.assertEquals(plan.capacity, 900)
+  local drops = output_drops(input, plan.blocks[1].entities)
+  lu.assertEquals(#drops, 10)
+  local by = trunk_lanes(input, plan.blocks[1].entities, drops)
+  lu.assertEquals(by, { L = 5, R = 5 })
+  local head_y
+  for _, d in ipairs(drops) do head_y = math.min(head_y or math.huge, d.machine.y) end
+  for _, d in ipairs(drops) do
+    lu.assertEquals(d.lane == "L", d.machine.y == head_y, "간선 동쪽 줄은 머리 행 기계만 " .. cell_key(d.from[1], d.from[2]))
+  end
+end
+
+TestBlock["test TC#228 기계당 생산량이 P ÷ 2 를 넘으면 줄마다 한 대씩 놓인다"] = function()
+  local input = F.production({ recipe = one_to_one(0.05), target = 900 })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.limits.output, 900)
+  local drops = output_drops(input, plan.blocks[1].entities)
+  lu.assertEquals(#drops, 2)
+  lu.assertEquals(trunk_lanes(input, plan.blocks[1].entities, drops), { L = 1, R = 1 })
+end
+
+TestBlock["test TC#228 인서터 한도가 기계당 생산량보다 낮으면 기계 수와 줄 한도를 인서터 한도로 센다"] = function()
+  local input = F.production({
+    belt = { name = "turbo-transport-belt", speed = 0.125 }, inserter_rotation = 0.014, inserter_hand = 1,
+    recipe = one_to_one(0.5), target = 2000,
+  })
+  local plan = assert(block.generate(input))
+  local slots = plan.limits.machine / 90
+  local e = math.min(90, plan.limits.inserter / slots, 1800)
+  local k = math.max(1, math.floor(1800 / e))
+  lu.assertTrue(e < 90)
+  local per_row = 20
+  local head = math.min(math.min(per_row, k) * e, 1800)
+  lu.assertAlmostEquals(plan.limits.output, head + math.min(math.min(slots - per_row, k) * e, 1800), 1e-6)
+  local drops = output_drops(input, plan.blocks[1].entities)
+  lu.assertEquals(#drops, math.ceil(math.min(2000, plan.capacity) / e))
+  local by = trunk_lanes(input, plan.blocks[1].entities, drops)
+  lu.assertTrue(by.L <= k and by.R <= k)
+end
+
+TestBlock["test TC#228 2 × k × e 가 다른 최소 제약 이상인 블록은 용량·기계 수가 그대로다"] = function()
+  local input = F.production({ target = 450 })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.capacity, 450)
+  lu.assertEquals(#output_drops(input, plan.blocks[1].entities), 5)
+end
+
+local function drill_drops(input, entities)
+  local drops = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.drill.name then
+      local d = STEP[e.direction]
+      local w = input.drill.w
+      local mid = e.x + math.floor(w / 2)
+      local to = d[2] > 0 and { mid, e.y + w } or { mid, e.y - 1 }
+      drops[#drops + 1] = { from = { mid, to[2] + d[2] }, to = to, machine = e }
+    end
+  end
+  return drops
+end
+
+TestBlock["test TC#229 채굴 블록 용량은 간선 줄마다 min(채굴기 수 × e, P ÷ 2) 의 합이고 줄마다 k 대 이하다"] = function()
+  local input = F.mining({ target = 2000 })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.capacity, 900)
+  local drops = drill_drops(input, plan.blocks[1].entities)
+  lu.assertEquals(#drops, 30)
+  lu.assertEquals(trunk_lanes(input, plan.blocks[1].entities, drops), { L = 15, R = 15 })
+end
+
+TestBlock["test TC#229 자원이 첫 열 쌍 위쪽 행에만 있으면 용량이 P ÷ 2 다"] = function()
+  local tiles = {}
+  for x = 14, 75 do tiles[#tiles + 1] = { x = x, y = 14 } end
+  local input = F.mining({ target = 2000, resource = { name = "iron-ore", mining_time = 1, tiles = tiles } })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.capacity, 450)
+  local drops = drill_drops(input, plan.blocks[1].entities)
+  lu.assertEquals(#drops, 15)
+  lu.assertEquals(trunk_lanes(input, plan.blocks[1].entities, drops), { L = 15, R = 0 })
 end
