@@ -661,6 +661,9 @@ local function three_limit(input, ings, per_output)
   return (upper + lower) / 2 * 60, math.max(upper, lower) * 60
 end
 
+-- 용량이 줄 한도의 합이면 나눗셈 오차로 한 대가 더 세어져 그 줄 한도를 넘는다.
+local function machines_for(amount, e) return math.ceil(amount / e - 1e-9) end
+
 local function production_limits(input, f, s, per_machine)
   local recipe = input.recipe
   local prod = calc.productivity(input.machine, input.research_prod)
@@ -1031,12 +1034,12 @@ local function production(input, f)
   local capacity = math.min(limits.machine, limits.output, limits.input or math.huge, limits.inserter or math.huge,
     limits.fluid or math.huge)
   local count = math.ceil(input.target / capacity)
-  local full = math.ceil(capacity / s.e)
+  local full = machines_for(capacity, s.e)
   local blocks = {}
   local shared
   for i = 1, count do
     if i == count then
-      blocks[i] = build_production(input, f, s, math.ceil((input.target - (count - 1) * capacity) / s.e))
+      blocks[i] = build_production(input, f, s, machines_for(input.target - (count - 1) * capacity, s.e))
     else
       shared = shared or build_production(input, f, s, full)
       blocks[i] = shared
@@ -1091,7 +1094,7 @@ local function mining(input, f)
     output = math.min(math.min(in_lane[1], cap) * e, half) + math.min(math.min(in_lane[2], cap) * e, half),
   }
   local capacity = math.min(limits.machine, limits.output)
-  local needed = math.ceil(math.min(input.target, capacity) / e)
+  local needed = machines_for(math.min(input.target, capacity), e)
   local chosen, used = {}, { 0, 0 }
   for _, sl in ipairs(slots) do
     if #chosen < needed and used[lane(sl)] < cap then

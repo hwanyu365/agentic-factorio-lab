@@ -2084,7 +2084,9 @@ local function explosives_inputs()
     F.fluid({ recipe = F.explosives(), target = 100000, belt = { name = "turbo-transport-belt", speed = 2 } }),
     F.fluid({ recipe = F.explosives(), target = 300 }),
     F.fluid({ recipe = F.explosives(), target = 1300, belt = { name = "turbo-transport-belt", speed = 0.5 } }),
-    F.fluid({ recipe = F.explosives(), target = 100000, planet = "fulgora" }),
+    F.fluid({
+      recipe = F.explosives(), target = 100000, planet = "fulgora", belt = { name = "turbo-transport-belt", speed = 2 },
+    }),
   }
 end
 
@@ -2153,7 +2155,7 @@ TestBlock["test TC#203 동쪽 유체 블록은 유체 생산 블록 배치이고
       for i, x in ipairs(xs) do lu.assertEquals(x, C + 2 + w * (i - 1), "row " .. y) end
       if #xs == per_row then full = full + 1 end
     end
-    if input.target == 100000 and input.belt.speed == 2 then lu.assertTrue(full > 0) end
+    if input.target == 100000 then lu.assertTrue(full > 0) end
     assert_fluid_rows_east(input, entities)
     local nodes = fluid_network(input, entities)
     local east
@@ -2391,7 +2393,7 @@ local function casting_inputs()
     F.fluid({ recipe = F.casting_iron(), machine = F.foundry(), target = 100000, belt = turbo }),
     F.fluid({ recipe = F.casting_iron(), machine = F.foundry(), target = 700 }),
     F.fluid({ recipe = F.casting_iron(), machine = F.foundry(), target = 100000, belt = turbo, planet = "fulgora" }),
-    F.fluid({ recipe = F.casting_iron(), machine = assembler, target = 100000 }),
+    F.fluid({ recipe = F.casting_iron(), machine = assembler, target = 100000, belt = turbo }),
   }
 end
 
@@ -2429,7 +2431,7 @@ TestBlock["test TC#211 유체 변 블록은 입력 변이 넣는 행을 향하�
       lu.assertEquals(at(xs[#xs] + w - 1), "none", "row " .. y)
       for x = C - 1, xs[#xs] + w - 1 do lu.assertNotEquals(at(x), input.inserter, "row " .. y .. " x " .. x) end
     end
-    if input.target == 100000 and input.belt.speed == 2 then lu.assertTrue(full > 0) end
+    if input.target == 100000 then lu.assertTrue(full > 0) end
     local nodes = fluid_network(input, entities)
     local west
     for i, n in ipairs(nodes) do
@@ -3232,4 +3234,40 @@ TestBlock["test TC#229 자원이 첫 열 쌍 위쪽 행에만 있으면 용량�
   local drops = drill_drops(input, plan.blocks[1].entities)
   lu.assertEquals(#drops, 15)
   lu.assertEquals(trunk_lanes(input, plan.blocks[1].entities, drops), { L = 15, R = 0 })
+end
+
+TestBlock["test TC#228 재료 3종 블록은 줄 기계 수 k 에 위·아래 기계 한도 중 큰 값, 줄 합에 평균을 쓴다"] = function()
+  local recipe = F.chemical_science()
+  recipe.energy = 0.5
+  local plan = assert(block.generate(three_turbo({ recipe = recipe, target = 100000 })))
+  local upper = math.min(2.5, 2.73 * 2 / 5, 1.2 * 2 / 1) * 60
+  local lower = math.min(2.5, 2.73 * 2 / 1, 1.2 * 2 / 5) * 60
+  local e = (upper + lower) / 2
+  local k = math.floor(1800 / upper)
+  local per_row = math.floor((90 - 2 * 14 - 2) / 3) - 1
+  local slots = plan.limits.machine / plan.per_machine
+  local expected = math.min(math.min(per_row, k) * e, 1800) + math.min(math.min(slots - per_row, k) * e, 1800)
+  lu.assertAlmostEquals(plan.limits.output, expected, 1e-6)
+  local k_avg = math.floor(1800 / e)
+  local by_avg = math.min(math.min(per_row, k_avg) * e, 1800) + math.min(math.min(slots - per_row, k_avg) * e, 1800)
+  lu.assertNotAlmostEquals(by_avg, expected, 1e-6)
+end
+
+TestBlock["test TC#228 벨트 쌓아 놓기에서도 줄 한도는 P ÷ 2 다"] = function()
+  local input = F.production({ recipe = one_to_one(0.05), target = 900, inserter_belt_stack = true })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.limits.output, 900)
+  lu.assertEquals(#output_drops(input, plan.blocks[1].entities), 2)
+end
+
+TestBlock["test TC#228 블록이 여럿이면 앞 블록 기계 수는 ceil(용량 ÷ e) 다"] = function()
+  local input = F.production({
+    belt = { name = "turbo-transport-belt", speed = 0.125 }, inserter_rotation = 0.014, inserter_hand = 1,
+    recipe = one_to_one(0.5), target = 100000,
+  })
+  local plan = assert(block.generate(input))
+  lu.assertTrue(#plan.blocks >= 2)
+  local slots = plan.limits.machine / 90
+  local e = math.min(90, plan.limits.inserter / slots, 1800)
+  lu.assertEquals(#output_drops(input, plan.blocks[1].entities), math.ceil(plan.capacity / e))
 end
