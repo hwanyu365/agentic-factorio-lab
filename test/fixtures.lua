@@ -53,6 +53,15 @@ function F.plastic()
   }
 end
 
+function F.solid_fuel()
+  return {
+    name = "solid-fuel-from-petroleum-gas",
+    energy = 2,
+    ingredients = { { type = "fluid", name = "petroleum-gas", amount = 20 } },
+    results = { { type = "item", name = "solid-fuel", amount = 1 } },
+  }
+end
+
 function F.chem()
   return {
     name = "chemical-plant", w = 3, speed = 1, base_productivity = 0,
