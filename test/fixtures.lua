@@ -121,6 +121,23 @@ function F.sulfuric_acid()
   }
 end
 
+function F.casting_iron()
+  return {
+    name = "casting-iron",
+    energy = 3.2,
+    ingredients = { { type = "fluid", name = "molten-iron", amount = 20 } },
+    results = { { type = "item", name = "iron-plate", amount = 2 } },
+  }
+end
+
+function F.foundry()
+  return {
+    name = "foundry", w = 5, speed = 4, base_productivity = 0.5,
+    fluid_inputs = { { x = -1, y = 2, dir = 8 }, { x = 1, y = 2, dir = 8 } },
+    fluid_outputs = { { x = -1, y = -2, dir = 0 }, { x = 1, y = -2, dir = 0 } },
+  }
+end
+
 function F.chem()
   return {
     name = "chemical-plant", w = 3, speed = 1, base_productivity = 0,
@@ -168,6 +185,7 @@ function F.consumers()
     ["inserter"] = true,
     ["electric-mining-drill"] = true,
     ["chemical-plant"] = true,
+    ["foundry"] = true,
     ["pump"] = true,
   }
 end

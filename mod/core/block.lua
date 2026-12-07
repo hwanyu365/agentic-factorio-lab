@@ -389,6 +389,31 @@ function M.fluid_out_corners(machine)
   return M.fluid_corners(machine) and has_corners(machine.fluid_outputs, 1, 8)
 end
 
+function M.fluid_side(machine)
+  local ins = machine.fluid_inputs or {}
+  if #ins == 0 or machine.w % 2 == 0 then return false end
+  local edge = ins[1].y
+  if math.abs(edge) ~= (machine.w - 1) / 2 then return false end
+  local dir = edge > 0 and 8 or 0
+  for _, c in ipairs(ins) do
+    if c.y ~= edge or c.dir ~= dir or math.abs(c.x) > (machine.w - 1) / 2 - 1 then return false end
+  end
+  for _, c in ipairs(machine.fluid_outputs or {}) do
+    if c.y == edge then return false end
+  end
+  return true
+end
+
+-- 고체 재료 없이 유체 1종 → 고체 1종이면 넣는 행 전체를 배관으로 쓸 수 있어 입력 연결 자리가 어디든 된다.
+local function side_shape(recipe)
+  local fluids = 0
+  for _, i in ipairs(recipe.ingredients) do
+    if i.type ~= "fluid" then return false end
+    fluids = fluids + 1
+  end
+  return fluids == 1 and #recipe.results == 1 and recipe.results[1].type ~= "fluid"
+end
+
 local function has_fluid_input(recipe)
   for _, i in ipairs(recipe.ingredients) do
     if i.type == "fluid" then return true end
@@ -399,11 +424,14 @@ end
 -- 유체 모서리 후보가 없으면 전체에서 고른다 → 생성기가 유체 모양으로 거부해 사유가 맞는다.
 function M.machine_candidates(cands, recipe)
   if not has_fluid_input(recipe) then return cands end
-  local corner = {}
+  local corner, side = {}, {}
   for _, c in ipairs(cands) do
     if M.fluid_corners(c) then corner[#corner + 1] = c end
+    if M.fluid_side(c) then side[#side + 1] = c end
   end
-  return #corner > 0 and corner or cands
+  if #corner > 0 then return corner end
+  if #side > 0 and side_shape(recipe) then return side end
+  return cands
 end
 
 function M.choose_machine(cands, recipe)
@@ -434,6 +462,9 @@ local function fluid_kind(input)
   end
   if #fluids == 2 and #solids == 0 and #recipe.results == 1 and corners(input.machine) then
     return { fluid = fluids[1], second = fluids[2], out = fluid_out }
+  end
+  if side_shape(recipe) and not M.fluid_corners(input.machine) and M.fluid_side(input.machine) then
+    return { fluid = fluids[1], side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
   end
   if #fluids ~= 1 or #solids > (fluid_out and 0 or 1) or #recipe.results ~= 1 or not corners(input.machine) then
     return false
@@ -604,6 +635,14 @@ local function fluid_inserter_row(lay, r, xs, feed, east)
   end
 end
 
+local function fluid_side_row(lay, y, xs, w)
+  local input, C = lay.input, lay.f.C
+  local ptg = input.pipe_to_ground.name
+  lay:add(ptg, C - 1, y, 1, 1, "west")
+  lay:add(ptg, C + 2, y, 1, 1, "east")
+  for x = C + 3, xs[#xs] + w - 2 do lay:add(input.pipe, x, y, 1, 1) end
+end
+
 -- 넣는 인서터 행에 전주 자리가 없다 → 쌍 가운데 재료 벨트를 지하 벨트로 비워 전주를 둔다.
 local function fluid_material_row(lay, y, xs)
   local f, ug = lay.f, lay.input.underground.name
@@ -708,9 +747,14 @@ local function build_production(input, f, s, machines)
     local y0 = s.top + k * s.unit
     -- 인서터 방향은 집는 쪽을 가리킨다 (설치본 관측).
     -- 유체 블록 기계는 유체 입력 변이 가운데 재료 벨트를 향한다.
+    local flip = fluid and fluid.side == "south"
     local rows = {
-      { machine_y = y0 + 2, out_y = y0 + 1, in_y = y0 + 2 + w, from = "south", dir = fluid and "south" or "north" },
-      { machine_y = y0 + 5 + w, out_y = y0 + 5 + 2 * w, in_y = y0 + 4 + w, from = "north", dir = "north" },
+      { machine_y = y0 + 2, out_y = y0 + 1, in_y = y0 + 2 + w, from = "south",
+        dir = (fluid and not flip) and "south" or "north" },
+      {
+        machine_y = y0 + 5 + w, out_y = y0 + 5 + 2 * w, in_y = y0 + 4 + w, from = "north",
+        dir = flip and "south" or "north",
+      },
     }
     local material_y = y0 + 3 + w
     if solid and k < used_pairs - 1 then lay:add(input.splitter, trunk_in, material_y - 1, 2, 1, "south") end
@@ -738,7 +782,10 @@ local function build_production(input, f, s, machines)
       row_xs[n] = xs
       first_row_last = first_row_last or xs[#xs]
       if #xs > 0 then
-        if fluid and not two then
+        if fluid and fluid.side then
+          fluid_side_row(lay, r.in_y, xs, w)
+          last_in_y = r.in_y
+        elseif fluid and not two then
           fluid_inserter_row(lay, r, xs, solid, fluid.east)
           first_in_y = first_in_y or r.in_y
           last_in_y = r.in_y
