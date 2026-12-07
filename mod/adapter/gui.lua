@@ -21,7 +21,10 @@ local function progress_tab(pane, r)
   r.stage_hint = flow.add({ type = "label" })
   r.stage_hint.style.single_line = false
   r.stage_hint.style.maximal_width = 420
-  flow.add({ type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" } })
+  local row = flow.add({ type = "flow", direction = "horizontal" })
+  row.add({ type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" } })
+  row.add({ type = "button", name = "afl-consult-export", caption = { "afl-gui.consult-export" } })
+  r.consulted = flow.add({ type = "label" })
 end
 
 local function grid_tab(pane, r)
@@ -326,6 +329,12 @@ function M.show_progress(player, view)
   r.stage_goals.clear()
   for _, line in ipairs(view.goals) do r.stage_goals.add({ type = "label", caption = line }) end
   r.stage_hint.caption = view.hint
+end
+
+function M.set_consulted(player, tick, path)
+  local r = refs(player.index)
+  if not alive(r.consulted) then return end
+  r.consulted.caption = tick and { "afl-gui.exported", tick, path } or ""
 end
 
 function M.refresh(player)
