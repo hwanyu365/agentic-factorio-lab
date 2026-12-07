@@ -439,6 +439,58 @@ function M.fluid_side_out(machine)
   return one_side(machine.w, machine.fluid_outputs, machine.fluid_inputs)
 end
 
+local REFINERY_IN = { { -1, 2, 8 }, { 1, 2, 8 } }
+local REFINERY_OUT = { { -2, -2, 0 }, { 0, -2, 0 }, { 2, -2, 0 } }
+
+local function same_ports(list, want)
+  list = list or {}
+  if #list ~= #want then return false end
+  for i, c in ipairs(list) do
+    if c.x ~= want[i][1] or c.y ~= want[i][2] or c.dir ~= want[i][3] then return false end
+  end
+  return true
+end
+
+function M.refinery_machine(machine)
+  return machine.w == 5 and same_ports(machine.fluid_inputs, REFINERY_IN)
+    and same_ports(machine.fluid_outputs, REFINERY_OUT)
+end
+
+-- 상자 번호가 목록 순서와 다르면 유체가 어느 연결 칸으로 드나드는지 목록으로 알 수 없다.
+local function fluids_in_order(list, n)
+  if #list ~= n then return false end
+  for k, it in ipairs(list) do
+    if it.type ~= "fluid" or (it.box and it.box ~= k) then return false end
+  end
+  return true
+end
+
+function M.refinery_chain(recipe, cracking)
+  if not (fluids_in_order(recipe.ingredients, 2) and fluids_in_order(recipe.results, 3)) then return nil end
+  local water, crude = recipe.ingredients[1].name, recipe.ingredients[2].name
+  local made = {}
+  for _, r in ipairs(recipe.results) do made[r.name] = true end
+  local step = {}
+  for _, c in ipairs(cracking or {}) do
+    local r = c.recipe
+    local feed = r.ingredients[2]
+    if fluids_in_order(r.ingredients, 2) and fluids_in_order(r.results, 1) and r.ingredients[1].name == water
+      and made[feed.name] and made[r.results[1].name] and r.results[1].name ~= feed.name and not step[feed.name] then
+      step[feed.name] = c
+    end
+  end
+  for _, r in ipairs(recipe.results) do
+    local a = step[r.name]
+    local y = a and a.recipe.results[1].name
+    local b = y and step[y]
+    local z = b and b.recipe.results[1].name
+    if z and z ~= r.name and not step[z] then
+      return { x = r.name, y = y, z = z, water = water, crude = crude, x_crack = a, y_crack = b }
+    end
+  end
+  return nil
+end
+
 -- 고체 재료 없이 유체 1종 → 고체 1종이면 넣는 행 전체를 배관으로 쓸 수 있어 입력 연결 자리가 어디든 된다.
 local function side_shape(recipe)
   local fluids = 0
@@ -470,6 +522,16 @@ local function has_fluid_input(recipe)
     if i.type == "fluid" then return true end
   end
   return false
+end
+
+local function refinery_of(input)
+  if input.kind == "mining" or not input.cracking or not M.refinery_machine(input.machine) then return nil end
+  local chain = M.refinery_chain(input.recipe, input.cracking)
+  if not chain then return nil end
+  for _, c in ipairs({ chain.x_crack, chain.y_crack }) do
+    if not M.fluid_out_corners(c.machine) then return nil end
+  end
+  return chain
 end
 
 -- 맞는 유체 기계 후보가 없으면 전체에서 고른다 → 생성기가 유체 모양으로 거부해 사유가 맞는다.
@@ -559,11 +621,13 @@ function Layout:east_fluid(fluid, first_in_y, last_in_y)
   local f, input = self.f, self.input
   local L, C = f.L, f.C
   self:station("unload", fluid, { east = true, pumps = true, kind = "fluid" })
-  local bottom = first_in_y
+  local top, bottom = first_in_y, first_in_y
   for _, e in ipairs(self.entities) do
-    if e.name == input.pump.name and e.direction == "west" then bottom = math.max(bottom, e.y) end
+    if e.name == input.pump.name and e.direction == "west" then
+      top, bottom = math.min(top, e.y), math.max(bottom, e.y)
+    end
   end
-  for y = first_in_y, bottom do self:add(input.pipe, L - 5, y, 1, 1) end
+  for y = top, bottom do self:add(input.pipe, L - 5, y, 1, 1) end
   for x = L - C + 2, L - 6 do self:add(input.pipe, x, first_in_y, 1, 1) end
   for y = first_in_y, last_in_y do self:add(input.pipe, L - C + 1, y, 1, 1) end
   for _, y in ipairs(self:row_xs(C + 1, L - C - 1)) do
@@ -1136,7 +1200,11 @@ local function build_production(input, f, s, machines)
   return { entities = lay.entities, tracks = lay.tracks }
 end
 
+local refinery
+
 local function production(input, f)
+  local chain = refinery_of(input)
+  if chain then return refinery(input, f, chain) end
   local s, err = production_shape(input, f)
   if not s then return nil, err end
   local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
@@ -1159,6 +1227,218 @@ local function production(input, f)
   return {
     capacity = capacity, limits = limits, per_machine = per_machine, machines = (count - 1) * full + last,
     blocks_needed = count, blocks = blocks,
+  }
+end
+
+-- 정유소당 분당 양이다. 분해 기계 수는 정유소가 내는 원료를 모두 분해하도록 올림한다 (D#81).
+local function refinery_rates(input, chain)
+  local recipe = input.recipe
+  local c = 60 * input.machine.speed / recipe.energy
+  local p = 1 + calc.productivity(input.machine, input.research_prod)
+  local made = {}
+  for _, r in ipairs(recipe.results) do made[r.name] = r.amount * p * c end
+  local function crack(entry)
+    local r = entry.recipe
+    return {
+      per = 60 * entry.machine.speed / r.energy * r.ingredients[2].amount,
+      feed = r.ingredients[2].amount,
+      water = r.ingredients[1].amount,
+      out = r.results[1].amount * (1 + calc.productivity(entry.machine, entry.research_prod)),
+    }
+  end
+  local a, b = crack(chain.x_crack), crack(chain.y_crack)
+  local x = made[chain.x]
+  local y = made[chain.y] + x / a.feed * a.out
+  return {
+    z = made[chain.z] + y / b.feed * b.out,
+    crude = recipe.ingredients[2].amount * c,
+    water = recipe.ingredients[1].amount * c + x / a.feed * a.water + y / b.feed * b.water,
+    x_cracks = function(n) return machines_for(n * x, a.per) end,
+    y_cracks = function(n) return machines_for(n * y, b.per) end,
+  }
+end
+
+-- 정유소 행은 북향(A)·남향(B)을 번갈아 두고, 한 쌍이 출력 구역 7행·A 5행·입력 구역 5행·B 5행을 쓴다.
+local function refinery_plan(f, chain, rates, n)
+  local L, C = f.L, f.C
+  local X0, E = C + 2, L - C - 7
+  local rows, left, i = {}, n, 0
+  while left > 0 do
+    local k, south = math.floor(i / 2), i % 2 == 1
+    local x0 = X0 + k % 5 + (south and 2 or 0)
+    local cap = math.floor((E - 4 - x0) / 5) + 1
+    if cap < 1 then return nil end
+    rows[#rows + 1] = { y = C + 7 + 22 * k + (south and 10 or 0), x0 = x0, n = math.min(cap, left), south = south }
+    left = left - rows[#rows].n
+    i = i + 1
+  end
+  local last = rows[#rows]
+  local y = (last.south and last.y + 10 or last.y + 8) + 2
+  local per = math.floor((E - 2 - X0) / 4) + 1
+  if per < 1 then return nil end
+  local cracks = {}
+  local steps = {
+    { entry = chain.x_crack, n = rates.x_cracks(n), feed = "x", out = "y" },
+    { entry = chain.y_crack, n = rates.y_cracks(n), feed = "y", out = "z" },
+  }
+  for _, st in ipairs(steps) do
+    left = st.n
+    while left > 0 do
+      cracks[#cracks + 1] = { y = y, n = math.min(per, left), entry = st.entry, feed = st.feed, out = st.out }
+      left = left - cracks[#cracks].n
+      y = y + 9
+    end
+  end
+  if y - 2 > L - C - 1 then return nil end
+  return { rows = rows, cracks = cracks }
+end
+
+local function build_refinery(input, f, chain, plan)
+  local lay = new_layout(input, f)
+  lay.poles = {}
+  local L, C = f.L, f.C
+  local X0, E = C + 2, L - C - 7
+  local pipe, ptg = input.pipe, input.pipe_to_ground.name
+  local cols = { x = L - C - 5, y = L - C - 3, z = L - C - 1, w = L - C + 1 }
+  local px = C + 1
+  local lines = {}
+  local function touch(y, net, x)
+    local l = lines[y] or { net = net, min = x, max = x }
+    assert(l.net == net, "line " .. y)
+    l.min, l.max = math.min(l.min, x), math.max(l.max, x)
+    lines[y] = l
+  end
+  local function drop(x, y, toward, exit_y, net, line_y)
+    lay:add(ptg, x, y, 1, 1, toward)
+    lay:add(ptg, x, exit_y, 1, 1, toward == "north" and "south" or "north")
+    touch(line_y, net, x)
+  end
+  for _, r in ipairs(plan.rows) do
+    for j = 0, r.n - 1 do
+      local x0 = r.x0 + 5 * j
+      lay:add(input.machine.name, x0, r.y, 5, 5, r.south and "south" or "north", { recipe = input.recipe.name })
+      if r.south then
+        local d, p = r.y - 1, r.y + 5
+        lay:add(pipe, x0 + 1, d, 1, 1)
+        touch(d - 1, "crude", x0 + 1)
+        drop(x0 + 3, d, "south", d - 2, "w", d - 3)
+        lay:pole(x0, d)
+        lay:add(pipe, x0, p, 1, 1)
+        touch(p + 1, "z", x0)
+        drop(x0 + 4, p, "north", p + 2, "x", p + 3)
+        drop(x0 + 2, p, "north", p + 4, "y", p + 5)
+      else
+        local q, a = r.y - 1, r.y + 5
+        lay:add(pipe, x0 + 2, q, 1, 1)
+        touch(q - 1, "y", x0 + 2)
+        drop(x0, q, "south", q - 2, "x", q - 3)
+        drop(x0 + 4, q, "south", q - 4, "z", q - 5)
+        lay:add(pipe, x0 + 1, a, 1, 1)
+        touch(a + 1, "w", x0 + 1)
+        drop(x0 + 3, a, "north", a + 2, "crude", a + 3)
+        lay:pole(x0 + 2, a)
+      end
+    end
+    lay:pole(px, r.south and r.y - 1 or r.y + 5)
+  end
+  for _, c in ipairs(plan.cracks) do
+    for j = 0, c.n - 1 do
+      local x0 = X0 + 4 * j
+      lay:add(c.entry.machine.name, x0, c.y + 4, 3, 3, "north", { recipe = c.entry.recipe.name })
+      lay:add(pipe, x0, c.y + 3, 1, 1)
+      touch(c.y + 2, "w", x0)
+      drop(x0 + 2, c.y + 3, "south", c.y + 1, c.feed, c.y)
+      lay:pole(x0 + 1, c.y + 3)
+      touch(c.y + 7, c.out, x0)
+    end
+    lay:pole(px, c.y + 3)
+  end
+  local ys = {}
+  for y in pairs(lines) do ys[#ys + 1] = y end
+  table.sort(ys)
+  local span = {}
+  for _, y in ipairs(ys) do
+    local l = lines[y]
+    if l.net == "crude" then
+      for x = C - 1, l.max do lay:add(pipe, x, y, 1, 1) end
+    else
+      for x = l.min, E do lay:add(pipe, x, y, 1, 1) end
+      -- 다른 망의 모음 열 밑은 지하 배관으로 지난다.
+      if l.net == "x" then
+        lay:add(pipe, E + 1, y, 1, 1)
+      else
+        lay:add(ptg, E + 1, y, 1, 1, "west")
+        lay:add(ptg, cols[l.net] - 1, y, 1, 1, "east")
+      end
+    end
+    local s = span[l.net]
+    span[l.net] = { s and s[1] or y, y }
+  end
+  for _, net in ipairs({ "x", "y" }) do
+    for y = span[net][1], span[net][2] do lay:add(pipe, cols[net], y, 1, 1) end
+  end
+  lay:west_fluid(chain.crude, span.crude[2])
+  lay:east_fluid(chain.water, span.w[1], span.w[2])
+  local south_pole_y, pump_x = lay:station("load", chain.z, { pumps = true, kind = "fluid" })
+  for y = span.z[1], south_pole_y + 1 do lay:add(pipe, cols.z, y, 1, 1) end
+  for x = pump_x, cols.z - 1 do lay:add(pipe, x, south_pole_y + 1, 1, 1) end
+  lay:pole(px, C + 1)
+  lay:connect_column(px, C + 1, south_pole_y)
+  lay:pole_row(south_pole_y, px, L - C - 2)
+  local first = plan.rows[1]
+  lay:connect_row(first.y + 5, first.x0 + 5 * (first.n - 1) + 2, L - 6)
+  if f.fulgora then
+    local seen, rows = {}, {}
+    local function row(y)
+      if not seen[y] then seen[y], rows[#rows + 1] = true, y end
+    end
+    row(5)
+    row(L - 6)
+    for _, r in ipairs(plan.rows) do
+      if r.south then row(r.y - 3) row(r.y + 7) row(r.y + 9) else row(r.y - 5) row(r.y - 3) row(r.y + 7) end
+    end
+    for _, c in ipairs(plan.cracks) do row(c.y + 1) end
+    table.sort(rows)
+    lay:rods(rows, { 5, L - 7 })
+  end
+  return { entities = lay.entities, tracks = lay.tracks }
+end
+
+refinery = function(input, f, chain)
+  local rates = refinery_rates(input, chain)
+  local most = 0
+  while refinery_plan(f, chain, rates, most + 1) do most = most + 1 end
+  if most == 0 then return nil, { code = "does_not_fit", reason = "machine_too_big" } end
+  local pump = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
+  local limits = {
+    machine = most * rates.z,
+    input = pump / rates.crude * rates.z,
+    fluid = pump / rates.water * rates.z,
+    output = pump,
+  }
+  local capacity = math.min(limits.machine, limits.input, limits.fluid, limits.output)
+  local count = math.ceil(input.target / capacity)
+  local full = machines_for(capacity, rates.z)
+  local last = machines_for(input.target - (count - 1) * capacity, rates.z)
+  local blocks, shared = {}, nil
+  for i = 1, count do
+    if i == count then
+      blocks[i] = build_refinery(input, f, chain, refinery_plan(f, chain, rates, last))
+    else
+      shared = shared or build_refinery(input, f, chain, refinery_plan(f, chain, rates, full))
+      blocks[i] = shared
+    end
+  end
+  local runs = input.target / rates.z
+  local ingredients = {
+    { icon = "[fluid=" .. chain.crude .. "]", rate = runs * rates.crude },
+    { icon = "[fluid=" .. chain.water .. "]", rate = runs * rates.water },
+  }
+  table.sort(ingredients, function(a, b) return a.icon < b.icon end)
+  return {
+    capacity = capacity, limits = limits, per_machine = rates.z, machines = (count - 1) * full + last,
+    blocks_needed = count, blocks = blocks,
+    ingredients = ingredients,
   }
 end
 
@@ -1253,7 +1533,26 @@ local function mining(input, f)
   }
 end
 
+local function refinery_needs(input, chain)
+  local needs = { input.recipe.name, input.machine.name, chain.x_crack.recipe.name, chain.y_crack.recipe.name,
+    chain.x_crack.machine.name, chain.y_crack.machine.name, input.pole.name, input.rail, input.stop, input.signal }
+  if input.planet == "fulgora" and input.rod then needs[#needs + 1] = input.rod.name end
+  needs[#needs + 1] = input.pump.name
+  needs[#needs + 1] = input.pipe
+  needs[#needs + 1] = input.pipe_to_ground.name
+  return needs
+end
+
+local function first_locked(input, needs)
+  for _, name in ipairs(needs) do
+    if not input.enabled[name] then return { code = "locked", tech = input.unlocked_by[name] } end
+  end
+  return nil
+end
+
 function M.unlock_error(input)
+  local chain = refinery_of(input)
+  if chain then return first_locked(input, refinery_needs(input, chain)) end
   local needs = {}
   if input.kind == "mining" then
     needs[#needs + 1] = input.drill.name
@@ -1284,10 +1583,7 @@ function M.unlock_error(input)
     needs[#needs + 1] = input.long_inserter.name
     needs[#needs + 1] = input.underground.name
   end
-  for _, name in ipairs(needs) do
-    if not input.enabled[name] then return { code = "locked", tech = input.unlocked_by[name] } end
-  end
-  return nil
+  return first_locked(input, needs)
 end
 
 function M.generate(input)

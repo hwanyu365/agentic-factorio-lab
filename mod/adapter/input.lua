@@ -139,10 +139,14 @@ end
 local function recipe_table(proto)
   local ingredients, results = {}, {}
   for _, i in pairs(proto.ingredients) do
-    ingredients[#ingredients + 1] = { type = i.type, name = i.name, amount = i.amount, spoils = spoils(i) }
+    ingredients[#ingredients + 1] = {
+      type = i.type, name = i.name, amount = i.amount, spoils = spoils(i), box = i.fluidbox_index,
+    }
   end
   for _, p in pairs(proto.products) do
-    results[#results + 1] = { type = p.type, name = p.name, amount = calc.product_amount(p), spoils = spoils(p) }
+    results[#results + 1] = {
+      type = p.type, name = p.name, amount = calc.product_amount(p), spoils = spoils(p), box = p.fluidbox_index,
+    }
   end
   return { name = proto.name, energy = proto.energy, ingredients = ingredients, results = results }
 end
@@ -352,6 +356,34 @@ end
 
 M.block_area = grid.block_area
 
+-- 정유 결과를 원료로 받는 분해 레시피 후보다. 고르는 것은 생성기가 한다 (D#81).
+local function cracking(force, recipe, items)
+  local seen, names = {}, {}
+  for _, r in ipairs(recipe.results) do
+    if r.type == "fluid" then
+      local filters = { { filter = "has-ingredient-fluid", elem_filters = { { filter = "name", name = r.name } } } }
+      for name, p in pairs(prototypes.get_recipe_filtered(filters)) do
+        if not seen[name] and not p.hidden and not p.parameter then
+          seen[name] = true
+          names[#names + 1] = name
+        end
+      end
+    end
+  end
+  table.sort(names)
+  local out = {}
+  for _, name in ipairs(names) do
+    local p = prototypes.recipe[name]
+    local t = recipe_table(p)
+    local m = machine(p, items, t)
+    if m then
+      local fr = force.recipes[name]
+      out[#out + 1] = { recipe = t, machine = m, research_prod = fr.productivity_bonus, enabled = fr.enabled }
+    end
+  end
+  return out
+end
+
 function M.production(force, surface, cfg, request)
   local proto = prototypes.recipe[request.recipe]
   if not proto then return nil, { code = "no_recipe" } end
@@ -377,6 +409,18 @@ function M.production(force, surface, cfg, request)
   if input.long_inserter then add_buildings(input, { input.long_inserter.name }, items) end
   input.enabled[proto.name] = r.enabled
   if not r.enabled then input.unlocked_by[proto.name] = unlocking_tech(proto.name) end
+  local fluids = 0
+  for _, it in ipairs(recipe.results) do
+    if it.type == "fluid" then fluids = fluids + 1 end
+  end
+  if fluids >= 2 then
+    input.cracking = cracking(force, recipe, items)
+    for _, c in ipairs(input.cracking) do
+      input.enabled[c.recipe.name] = c.enabled
+      if not c.enabled then input.unlocked_by[c.recipe.name] = unlocking_tech(c.recipe.name) end
+      add_buildings(input, { c.machine.name }, items)
+    end
+  end
   return input
 end
 
