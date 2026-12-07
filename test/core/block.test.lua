@@ -1182,16 +1182,13 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
     F.fluid({ recipe = recipe({ coal, b, gas }, { x }), machine = no_out }),
     F.fluid({ recipe = recipe({ coal, b, gas }, { x, a }) }),
     F.fluid({ recipe = recipe({ coal, b, gas }, { a }), machine = F.am2() }),
-    F.fluid({ recipe = recipe({ a, b, coal, gas }, { a }) }),
     F.fluid({ machine = F.am2() }),
     F.fluid({ recipe = recipe({ coal, gas, water }, { a }), machine = narrow }),
     F.fluid({ recipe = recipe({ coal, gas }, { x }), machine = narrow }),
-    F.fluid({ recipe = recipe({ a, b, coal, gas }, { a }), machine = narrow }),
     F.fluid({ recipe = recipe({ coal, gas }, { a, b }), machine = narrow }),
     F.fluid({ recipe = recipe({ coal, gas }, { a }), machine = one_x }),
     F.fluid({ recipe = recipe({ coal, b, gas }, { a }), machine = one_x }),
     F.fluid({ recipe = recipe({ coal, gas, water }, { x }), machine = F.foundry() }),
-    F.fluid({ recipe = recipe({ coal, b, gas, water }, { a }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ coal, gas, water }, { a }), machine = one_x }),
     F.fluid({ recipe = recipe({ coal, gas }, { a, b }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ gas, coal }, { x, a }), machine = F.foundry() }),
@@ -4075,4 +4072,42 @@ TestBlock["test TC#247 분해 사슬이 없는 고급 원유 처리와 기본 �
     lu.assertNil(plan)
     lu.assertEquals(err, { code = "does_not_fit", reason = "fluid" })
   end
+end
+
+TestBlock["test TC#250 재료가 4종 이상인 유체 레시피는 기계와 무관하게 재료 정거장 수 초과로 거부된다"] = function()
+  local function recipe(ings, res)
+    local list = {}
+    for _, i in ipairs(ings) do list[#list + 1] = { type = i[1], name = i[2], amount = 1 } end
+    local out = {}
+    for _, r in ipairs(res) do out[#out + 1] = { type = r[1], name = r[2], amount = 1 } end
+    return { name = "superconductor", energy = 5, ingredients = list, results = out }
+  end
+  local a, b, c, d = { "item", "a" }, { "item", "b" }, { "item", "c" }, { "item", "d" }
+  local oil, water, x = { "fluid", "light-oil" }, { "fluid", "water" }, { "fluid", "x" }
+  local em = {
+    name = "electromagnetic-plant", w = 4, speed = 2, base_productivity = 0.5,
+    fluid_inputs = { { x = -1.5, y = 0.5, dir = 12 }, { x = 1.5, y = -0.5, dir = 4 } },
+    fluid_outputs = { { x = 0.5, y = 1.5, dir = 8 }, { x = -0.5, y = -1.5, dir = 0 } },
+  }
+  local long = { name = "long-handed-inserter", rotation = 0.02, hand = 1 }
+  local shapes = {
+    recipe({ a, b, c, oil }, { a }),
+    recipe({ a, b, c, d, oil }, { a }),
+    recipe({ a, b, water, oil }, { a }),
+    recipe({ a, b, c, oil }, { x }),
+    recipe({ oil, a, b, c }, { a }),
+  }
+  for i, r in ipairs(shapes) do
+    for _, m in ipairs({ em, F.chem(), F.foundry(), F.am3() }) do
+      local plan, err = block.generate(F.fluid({ recipe = r, machine = m, long_inserter = long }))
+      lu.assertNil(plan, "shape " .. i .. " " .. m.name)
+      lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_inputs" }, "shape " .. i .. " " .. m.name)
+    end
+  end
+  local spoiling = recipe({ a, b, c, oil }, { a })
+  spoiling.ingredients[1].spoils = true
+  local _, err = block.generate(F.fluid({ recipe = spoiling, machine = em }))
+  lu.assertEquals(err, { code = "does_not_fit", reason = "spoils" })
+  _, err = block.generate(F.three({ recipe = recipe({ a, b, c, d }, { a }) }))
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" })
 end

@@ -646,6 +646,10 @@ local function production_shape(input, f)
       if i.spoils then return nil, { code = "does_not_fit", reason = "spoils" } end
     end
   end
+  -- 재료를 받는 정거장 띠가 북·서·동 셋뿐이다 → 재료 넷은 기계·모양을 바꿔도 받을 자리가 없다 (D#82).
+  if #recipe.ingredients >= 4 and has_fluid_input(recipe) then
+    return nil, { code = "does_not_fit", reason = "too_many_inputs" }
+  end
   local fluid = fluid_kind(input)
   if fluid == false then return nil, { code = "does_not_fit", reason = "fluid" } end
   if #recipe.ingredients > ((fluid and not fluid.solid2 and not fluid.fluid2) and 2 or 3) then
