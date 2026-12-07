@@ -66,11 +66,14 @@ local function primary(parent, name, caption)
   return parent.add({ type = "button", name = name, caption = caption, style = "green_button" })
 end
 
+local function wrap(label, width)
+  label.style.single_line = false
+  label.style.maximal_width = width
+  return label
+end
+
 local function message(parent)
-  local l = parent.add({ type = "label", visible = false })
-  l.style.single_line = false
-  l.style.maximal_width = WIDTH - 24
-  return l
+  return wrap(parent.add({ type = "label", visible = false }), WIDTH - 24)
 end
 
 local function say(label, caption)
@@ -324,8 +327,8 @@ function M.fill_results(player, record, actions, reason_text)
   end
   for _, res in ipairs(record.results) do
     local head = res.index .. ". " .. tostring(actions[res.index])
-    r.results.add({ type = "label", caption = { "", head, " ", { "afl-gui.status-" .. res.status } } })
-    r.results.add({ type = "label", caption = reason_text(res) })
+    wrap(r.results.add({ type = "label", caption = { "", head, " ", { "afl-gui.status-" .. res.status } } }), 200)
+    wrap(r.results.add({ type = "label", caption = reason_text(res) }), WIDTH - 240)
   end
 end
 
@@ -333,7 +336,7 @@ function M.fill_todos(player, todos)
   local r = refs(player.index)
   if not alive(r.todos) then return end
   r.todos.clear()
-  for _, t in ipairs(todos) do r.todos.add({ type = "label", caption = t.text }) end
+  for _, t in ipairs(todos) do wrap(r.todos.add({ type = "label", caption = t.text }), WIDTH - 24) end
 end
 
 function M.set_exported(player, tick, path)
@@ -380,7 +383,7 @@ function M.fill_upgrades(player, surface_index, rows)
     return
   end
   for _, row in ipairs(rows) do
-    r.upgrades.add({ type = "label", caption = row_caption(row) })
+    wrap(r.upgrades.add({ type = "label", caption = row_caption(row) }), WIDTH - 140)
     r.upgrades.add({
       type = "button", name = "afl-upgrade-" .. row.bx .. "_" .. row.by, caption = { "afl-gui.upgrade-approve" },
       tags = { afl_upgrade = true, surface = surface_index, bx = row.bx, by = row.by },
