@@ -1143,12 +1143,18 @@ local function mining(input, f)
   }
 end
 
-function M.generate(input)
-  if not M.SUPPORTED_PLANETS[input.planet or ""] then
-    return nil, { code = "unsupported_planet", planet = input.planet }
-  end
+function M.unlock_error(input)
   local needs = {}
-  if input.kind ~= "mining" then needs[#needs + 1] = input.recipe.name end
+  if input.kind == "mining" then
+    needs[#needs + 1] = input.drill.name
+  else
+    needs[#needs + 1] = input.recipe.name
+    needs[#needs + 1] = input.machine.name
+  end
+  needs[#needs + 1] = input.belt.name
+  needs[#needs + 1] = input.splitter
+  needs[#needs + 1] = input.inserter
+  needs[#needs + 1] = input.pole.name
   needs[#needs + 1] = input.rail
   needs[#needs + 1] = input.stop
   needs[#needs + 1] = input.signal
@@ -1167,8 +1173,17 @@ function M.generate(input)
     needs[#needs + 1] = input.underground.name
   end
   for _, name in ipairs(needs) do
-    if not input.enabled[name] then return nil, { code = "locked", tech = input.unlocked_by[name] } end
+    if not input.enabled[name] then return { code = "locked", tech = input.unlocked_by[name] } end
   end
+  return nil
+end
+
+function M.generate(input)
+  if not M.SUPPORTED_PLANETS[input.planet or ""] then
+    return nil, { code = "unsupported_planet", planet = input.planet }
+  end
+  local locked = M.unlock_error(input)
+  if locked then return nil, locked end
   local f = frame(input)
   local plan, err
   if input.kind == "mining" then

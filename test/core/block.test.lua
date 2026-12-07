@@ -947,6 +947,28 @@ TestBlock["test TC#73 미해금 건물이 있으면 블록 생성이 레시피·
   lu.assertNotNil(block.generate(F.production(with_locked({ "lightning-rod" }))))
 end
 
+TestBlock["test TC#231 기계·벨트·분배기·인서터·전주 중 미해금이 있으면 레시피 다음 선로 앞 순서로 그 해금 기술과 함께 거부된다"] = function()
+  local cases = {
+    { F.production(with_locked({ "iron-gear-wheel", "assembling-machine-2" })), "tech-iron-gear-wheel" },
+    { F.production(with_locked({ "assembling-machine-2", "transport-belt" })), "tech-assembling-machine-2" },
+    { F.production(with_locked({ "transport-belt", "splitter" })), "tech-transport-belt" },
+    { F.production(with_locked({ "splitter", "inserter" })), "tech-splitter" },
+    { F.production(with_locked({ "inserter", "small-electric-pole" })), "tech-inserter" },
+    { F.production(with_locked({ "small-electric-pole", "straight-rail" })), "tech-small-electric-pole" },
+    { F.mining(with_locked({ "electric-mining-drill", "transport-belt" })), "tech-electric-mining-drill" },
+    { F.mining(with_locked({ "inserter", "small-electric-pole" })), "tech-inserter" },
+    { F.mining(with_locked({ "small-electric-pole", "train-stop" })), "tech-small-electric-pole" },
+  }
+  for i, c in ipairs(cases) do
+    local plan, err = block.generate(c[1])
+    lu.assertNil(plan, "case " .. i)
+    lu.assertEquals(err, { code = "locked", tech = c[2] }, "case " .. i)
+    lu.assertEquals(block.unlock_error(c[1]), err, "case " .. i)
+  end
+  lu.assertNil(block.unlock_error(F.mining()))
+  lu.assertNil(block.unlock_error(F.production()))
+end
+
 TestBlock["test TC#116 정거장마다 양 끝 분기 S자 조각과 분기점 신호 3개가 정해진 칸에 진행 방향 반대 방향 값으로 들어가고 다른 건물과 겹치지 않는다"] = function()
   local plan = assert(block.generate(F.production()))
   local got = {}
