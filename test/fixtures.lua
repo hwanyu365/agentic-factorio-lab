@@ -152,6 +152,18 @@ function F.tungsten_plate()
   }
 end
 
+function F.concrete()
+  return {
+    name = "concrete-from-molten-iron",
+    energy = 10,
+    ingredients = {
+      { type = "fluid", name = "molten-iron", amount = 20 }, { type = "fluid", name = "water", amount = 100 },
+      { type = "item", name = "stone-brick", amount = 5 },
+    },
+    results = { { type = "item", name = "concrete", amount = 10 } },
+  }
+end
+
 function F.foundry()
   return {
     name = "foundry", w = 5, speed = 4, base_productivity = 0.5,
