@@ -160,3 +160,76 @@ TestProgress["test TC#276 어댑터 변환은 연구 완료 기술만, 생산 �
   for name in pairs(names) do lu.assertEquals(zero[name], 0) end
   lu.assertEquals(zero["iron-plate"], 0)
 end
+
+TestProgress["test TC#337 단계 도구는 start 초반 배치, power 증기 전력, logistics 메인버스, oil 석유, robots 물류 로봇이고 나머지는 없다"] = function()
+  local tools = {}
+  for _, s in ipairs(progress.STAGES) do tools[s.id] = s.tool or false end
+  lu.assertEquals(tools, {
+    start = "early", power = "steam", logistics = "bus", oil = "oil", rail = false, robots = "robots",
+    science = false, megabase = false,
+  })
+end
+
+TestProgress["test TC#338 판정은 첫 미달성 목표 순번을 next 로 내고 goals_at 은 다른 단계도 같은 규칙이다"] = function()
+  local r = progress.evaluate({ ["steam-power"] = true }, {})
+  lu.assertEquals(r.index, 1)
+  lu.assertEquals(r.next, 2)
+  r = progress.evaluate({ ["steam-power"] = true, electronics = true }, { ["iron-plate"] = 30 })
+  lu.assertEquals(r.next, 4)
+  lu.assertNil(progress.evaluate(all_done()).next)
+  local oil = progress.goals_at(4, { ["oil-processing"] = true, plastics = true }, {})
+  lu.assertEquals(#oil.goals, 6)
+  lu.assertTrue(oil.goals[1].done)
+  lu.assertEquals(oil.next, 3)
+  local researched, production = all_done()
+  lu.assertNil(progress.goals_at(4, researched, production).next)
+  lu.assertEquals(progress.goals_at(1, {}, {}).goals, progress.evaluate({}, {}).goals)
+end
+
+TestProgress["test TC#339 보기는 보이는 단계 제목·다음 할 일 순번·목표 종류별 방법 안내·도구를 담고 로캘 키가 있다"] = function()
+  local researched = { ["steam-power"] = true }
+  local result = progress.evaluate(researched, {})
+  local v = progress.view(result)
+  lu.assertEquals(v.title, { "afl-progress.title", 1, 8, { "afl-progress.stage-start" } })
+  lu.assertEquals(v.next, 2)
+  lu.assertEquals(v.how, { "afl-progress.how-start-tech-electronics" })
+  lu.assertEquals(v.tool, "early")
+  lu.assertEquals(v.shown, 1)
+  local shown = progress.goals_at(4, researched, {})
+  shown.index = 4
+  v = progress.view(result, shown)
+  lu.assertEquals(v.title, { "afl-progress.title-view", 4, 8, { "afl-progress.stage-oil" }, 1 })
+  lu.assertEquals(v.next, 1)
+  lu.assertEquals(v.how, { "afl-progress.how-oil-tech-oil-processing" })
+  lu.assertEquals(v.hint, { "afl-progress.hint-oil" })
+  lu.assertEquals(v.tool, "oil")
+  lu.assertEquals(v.shown, 4)
+  local first = { "afl-progress.goal-tech", { "afl-progress.todo" }, { "technology-name.oil-processing" } }
+  lu.assertEquals(v.goals[1], first)
+  local power = progress.goals_at(2, { ["automation-science-pack"] = true, automation = true }, {})
+  power.index = 2
+  lu.assertEquals(progress.view(result, power).how, { "afl-progress.how-power-item-automation-science-pack" })
+  local science = progress.goals_at(7, researched, {})
+  science.index = 7
+  lu.assertEquals(progress.view(result, science).next, 1)
+  lu.assertNil(progress.view(result, science).how)
+  local rail = progress.goals_at(5, researched, {})
+  rail.index = 5
+  lu.assertNil(progress.view(result, rail).tool)
+  v = progress.view(progress.evaluate(all_done()))
+  lu.assertNil(v.next)
+  lu.assertNil(v.how)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    lu.assertTrue(keys["afl-progress.title-view"], lang .. " title-view")
+    lu.assertTrue(keys["afl-progress.next"], lang .. " next")
+    lu.assertTrue(keys["afl-gui.progress-stage"], lang .. " progress-stage")
+    for i = 1, 6 do
+      local s = progress.STAGES[i]
+      for _, g in ipairs(progress.goals_at(i, {}, {}).goals) do
+        local key = "afl-progress.how-" .. s.id .. "-" .. g.kind .. "-" .. g.name
+        lu.assertTrue(keys[key], lang .. " " .. key)
+      end
+    end
+  end
+end
