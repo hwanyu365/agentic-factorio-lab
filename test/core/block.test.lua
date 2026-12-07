@@ -1158,6 +1158,8 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, b, gas }, { x }) })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ a, b }, { x }), machine = F.foundry() })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ a }, { x }), machine = F.foundry() })))
+  lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ a, b }, { x }) })))
+  lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ a }, { x }) })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, gas }, { a }), machine = F.foundry() })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, gas, water }, { a }), machine = F.foundry() })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, b, gas }, { a }), machine = F.foundry() })))
@@ -1195,7 +1197,6 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
     F.fluid({ recipe = recipe({ coal, gas }, { x }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ gas }, { x }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ water, gas }, { a }), machine = F.foundry() }),
-    F.fluid({ recipe = recipe({ a, b }, { x }) }),
     F.fluid({ recipe = recipe({ a }, { x }), machine = F.am2() }),
     F.fluid({ recipe = recipe({ a, b, coal }, { x }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ a, b }, { x, a }), machine = F.foundry() }),
@@ -2443,7 +2444,8 @@ TestBlock["test TC#211 유체 변 블록은 입력 변이 넣는 행을 향하�
     local rows = {}
     for _, e in ipairs(entities) do
       if e.name == input.machine.name then
-        local top = (e.y - C) % (2 * w + 7 + (input.planet == "fulgora" and 1 or 0)) < w
+        local extra = input.planet == "fulgora" and 1 or 0
+        local top = (e.y - C - extra) % (2 * w + 7 + extra) < w
         local want = (top == south_in) and "north" or "south"
         lu.assertEquals(e.direction, want, "machine at " .. e.x .. "," .. e.y)
         local in_y = e.direction == "south" and (south_in and e.y - 1 or e.y + w) or (south_in and e.y + w or e.y - 1)
@@ -2558,12 +2560,19 @@ local function melting_inputs()
   south_out.fluid_inputs = { { x = -1, y = -2, dir = 0 }, { x = 1, y = -2, dir = 0 } }
   south_out.fluid_outputs = { { x = -1, y = 2, dir = 8 }, { x = 1, y = 2, dir = 8 } }
   local melt = F.iron_ore_melting()
+  local ice = {
+    name = "ice-melting", energy = 1,
+    ingredients = { { type = "item", name = "ice", amount = 1 } },
+    results = { { type = "fluid", name = "water", amount = 20 } },
+  }
   return {
     F.fluid({ recipe = melt, machine = F.foundry(), target = 1000000, belt = turbo }),
     F.fluid({ recipe = melt, machine = F.foundry(), target = 20000 }),
     F.fluid({ recipe = melt, machine = F.foundry(), target = 1000000, belt = turbo, planet = "fulgora" }),
     F.fluid({ recipe = one, machine = F.foundry(), target = 1000000, belt = turbo }),
     F.fluid({ recipe = melt, machine = south_out, target = 1000000, belt = turbo }),
+    F.fluid({ recipe = ice, machine = F.chem(), target = 1000000, belt = turbo }),
+    F.fluid({ recipe = ice, machine = F.chem(), target = 1000000, belt = turbo, planet = "fulgora" }),
   }
 end
 
@@ -2577,7 +2586,8 @@ TestBlock["test TC#215 용해 블록은 출력 변이 빼는 행을 향하고 �
     for _, e in ipairs(entities) do
       lu.assertNotEquals(e.name, input.pipe_to_ground.name)
       if e.name == input.machine.name then
-        local top = (e.y - C) % (2 * w + 7 + (input.planet == "fulgora" and 1 or 0)) < w
+        local extra = input.planet == "fulgora" and 1 or 0
+        local top = (e.y - C - extra) % (2 * w + 7 + extra) < w
         lu.assertEquals(e.direction, (top == north_out) and "north" or "south", "machine at " .. e.x .. "," .. e.y)
         local out_y, in_y = top and e.y - 1 or e.y + w, top and e.y + w or e.y - 1
         outs[out_y] = outs[out_y] or {}
@@ -2649,8 +2659,10 @@ TestBlock["test TC#216 용해 블록은 북쪽·서쪽 하역과 남쪽 유체 �
       end
     end
     table.sort(stops)
-    local west = #input.recipe.ingredients == 2 and "calcite" or "iron-ore"
-    lu.assertEquals(stops, { "north 하역 [item=iron-ore]", "south 유체 적재", "west 하역 [item=" .. west .. "]" })
+    local ings = input.recipe.ingredients
+    lu.assertEquals(stops, {
+      "north 하역 [item=" .. ings[1].name .. "]", "south 유체 적재", "west 하역 [item=" .. ings[#ings].name .. "]",
+    })
     local used = {}
     for _, e in ipairs(entities) do
       for x = e.x, e.x + e.w - 1 do
@@ -2703,6 +2715,34 @@ TestBlock["test TC#218 용해 레시피는 유체 변 출력 기계 후보 중 �
   lu.assertEquals(#block.machine_candidates({ fast, F.foundry() }, melt), 1)
 end
 
+TestBlock["test TC#251 유체 모서리 출력 기계도 고체 재료 1·2종 → 유체 결과 레시피를 용해 블록으로 만들고 기계 후보에 든다"] = function()
+  local function melt_of(n)
+    local list = {}
+    for i = 1, n do list[i] = { type = "item", name = "s" .. i, amount = 1 } end
+    local water = { { type = "fluid", name = "water", amount = 20 } }
+    return { name = "ice-melting", energy = 1, ingredients = list, results = water }
+  end
+  for n = 1, 2 do
+    local input = F.fluid({ recipe = melt_of(n), machine = F.chem() })
+    local plan = assert(block.generate(input))
+    local seen = false
+    for _, e in ipairs(plan.blocks[1].entities) do
+      if e.name == "chemical-plant" then seen = true end
+      lu.assertNotEquals(e.name, input.pipe_to_ground.name)
+    end
+    lu.assertTrue(seen)
+  end
+  local fast = { name = "fast", w = 3, speed = 9, fluid_inputs = {}, fluid_outputs = {} }
+  local candidates = block.machine_candidates({ fast, F.chem() }, melt_of(1))
+  lu.assertEquals(#candidates, 1)
+  lu.assertEquals(candidates[1].name, "chemical-plant")
+  lu.assertEquals(block.choose_machine({ fast, F.chem() }, melt_of(1)).name, "chemical-plant")
+  local no_out = F.chem()
+  no_out.fluid_outputs = { { x = 0, y = 1, dir = 8 } }
+  local _, err = block.generate(F.fluid({ recipe = melt_of(1), machine = no_out }))
+  lu.assertEquals(err, { code = "does_not_fit", reason = "fluid" })
+end
+
 local function tungsten_inputs()
   local turbo = { name = "turbo-transport-belt", speed = 0.5 }
   local w = F.tungsten_plate()
@@ -2730,7 +2770,8 @@ TestBlock["test TC#219 유체 변 고체 블록은 넣는 행이 기계마다 �
     local rows = {}
     for _, e in ipairs(entities) do
       if e.name == input.machine.name then
-        local top = (e.y - C) % (2 * w + 7 + (input.planet == "fulgora" and 1 or 0)) < w
+        local extra = input.planet == "fulgora" and 1 or 0
+        local top = (e.y - C - extra) % (2 * w + 7 + extra) < w
         lu.assertEquals(e.direction, (top == south_in) and "north" or "south", "machine at " .. e.x .. "," .. e.y)
         local in_y = top and e.y + w or e.y - 1
         rows[in_y] = rows[in_y] or { top = top }
@@ -3003,7 +3044,8 @@ TestBlock["test TC#236 동쪽 유체 변 고체 블록은 넣는 행 지하 배�
     local rows = {}
     for _, e in ipairs(entities) do
       if e.name == input.machine.name then
-        local top = (e.y - C) % (2 * w + 7 + (input.planet == "fulgora" and 1 or 0)) < w
+        local extra = input.planet == "fulgora" and 1 or 0
+        local top = (e.y - C - extra) % (2 * w + 7 + extra) < w
         lu.assertEquals(e.direction, top and "north" or "south", "machine at " .. e.x .. "," .. e.y)
         local in_y = top and e.y + w or e.y - 1
         rows[in_y] = rows[in_y] or {}
