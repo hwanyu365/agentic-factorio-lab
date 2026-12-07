@@ -4596,3 +4596,146 @@ TestBlock["test TC#250 재료가 4종 이상인 레시피는 기계와 무관하
   _, err = block.generate(F.three({ recipe = recipe({ a, b, c, d, { "item", "e" } }, { a }) }))
   lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_inputs" })
 end
+
+local function middle(recipe, overrides)
+  local m = { recipe = recipe, research_prod = 0, enabled = true, machine_ok = true }
+  for k, v in pairs(overrides or {}) do m[k] = v end
+  return m
+end
+
+local function staged(overrides)
+  local input = F.production({
+    recipe = circuit(), target = 2000, intermediates = { ["copper-cable"] = middle(cable()) },
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
+local function stations_of(input)
+  local stations = two_belt_sides(input)
+  return stations
+end
+
+TestBlock["test TC#348 중간재가 있으면 기계 행에 중간재 기계와 결과 기계를 짝으로 두고 원재료만 하역한다"] = function()
+  local input = staged()
+  local plan = assert(block.generate(input))
+  local entities = plan.blocks[1].entities
+  local w = input.machine.w
+  local at = {}
+  for _, e in ipairs(entities) do at[e.x .. "," .. e.y] = e end
+  local cables, circuits = 0, 0
+  for _, e in ipairs(entities) do
+    if e.name == input.machine.name then
+      local mid = e.x + math.floor(w / 2)
+      local feeds = 0
+      for _, y in ipairs({ e.y - 1, e.y + w }) do
+        local i = at[mid .. "," .. y]
+        if i and i.name == input.inserter then feeds = feeds + 1 end
+      end
+      if e.recipe == "copper-cable" then
+        cables = cables + 1
+        lu.assertEquals(feeds, 1, "중간재 기계는 넣는 인서터만")
+        local partner = at[(e.x + w + 1) .. "," .. e.y]
+        lu.assertTrue(partner and partner.recipe == "electronic-circuit", "중간재 기계 동쪽 짝")
+        local between = at[(e.x + w) .. "," .. (e.y + math.floor(w / 2))]
+        lu.assertTrue(between and between.name == input.inserter and between.direction == "west", "사이 인서터")
+      else
+        circuits = circuits + 1
+        lu.assertEquals(e.recipe, "electronic-circuit")
+        lu.assertEquals(feeds, 2, "결과 기계는 넣는·빼는 인서터")
+        local partner = at[(e.x - w - 1) .. "," .. e.y]
+        lu.assertTrue(partner and partner.recipe == "copper-cable", "결과 기계 서쪽 짝")
+      end
+    end
+  end
+  lu.assertTrue(circuits > 0)
+  lu.assertEquals(cables, circuits)
+  local used = {}
+  local kinds = {
+    [input.machine.name] = true, [input.inserter] = true, [input.pole.name] = true, [input.belt.name] = true,
+  }
+  for _, e in ipairs(entities) do
+    if kinds[e.name] then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          lu.assertNil(used[x .. "," .. y], "겹침 " .. e.name .. " at " .. x .. "," .. y)
+          used[x .. "," .. y] = true
+        end
+      end
+    end
+  end
+  lu.assertEquals(stations_of(input), { "적재 other", "하역 [item=copper-plate] west", "하역 [item=iron-plate] north" })
+  lu.assertEquals(plan.stage, { item = "copper-cable", machines = plan.machines })
+  lu.assertEquals(plan.ingredients, {
+    { icon = "[item=copper-plate]", rate = 3000 }, { icon = "[item=iron-plate]", rate = 2000 },
+  })
+  assert_inside_frame(input)
+  assert_powered(input)
+end
+
+TestBlock["test TC#349 2단 블록의 기계당 생산량·재료 간선·인서터 한도는 중간재 기계와 사이 인서터를 반영한다"] = function()
+  local plan = assert(block.generate(staged({ inserter_rotation = 0.014, inserter_hand = 1 })))
+  lu.assertEquals(plan.per_machine, 60)
+  lu.assertEquals(plan.limits.input, 300)
+  local machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 0.93 / 3 * 60, 1e-9)
+  lu.assertEquals(plan.capacity, 300)
+  local prod = assert(block.generate(staged({
+    intermediates = { ["copper-cable"] = middle(cable(), { research_prod = 0.5 }) },
+  })))
+  lu.assertEquals(prod.per_machine, 90)
+  lu.assertEquals(prod.limits.input, 450)
+end
+
+TestBlock["test TC#350 중간재 조건을 만족하지 않으면 2단 블록이 아니고 두 재료가 중간재면 많이 드는 쪽을 고른다"] = function()
+  local two = cable()
+  two.ingredients[2] = { type = "item", name = "tin", amount = 1 }
+  local wet = cable()
+  wet.ingredients[2] = { type = "fluid", name = "water", amount = 1 }
+  local double = cable()
+  double.results[2] = { type = "item", name = "scrap", amount = 1 }
+  local cases = {
+    { ["copper-cable"] = middle(cable(), { enabled = false }) },
+    { ["copper-cable"] = middle(two) },
+    { ["copper-cable"] = middle(wet) },
+    { ["copper-cable"] = middle(double) },
+    { ["copper-cable"] = middle(cable(), { machine_ok = false }) },
+  }
+  for i, m in ipairs(cases) do
+    local input = staged({ intermediates = m })
+    local plan = assert(block.generate(input))
+    lu.assertNil(plan.stage, "case " .. i)
+    lu.assertEquals(stations_of(input), { "적재 other", "하역 [item=copper-cable] west", "하역 [item=iron-plate] north" })
+  end
+  local one = { name = "x", energy = 1, ingredients = { { type = "item", name = "copper-cable", amount = 3 } },
+    results = { { type = "item", name = "x", amount = 1 } } }
+  lu.assertNil(assert(block.generate(staged({ recipe = one }))).stage)
+  local three = F.three({ intermediates = { ["copper-cable"] = middle(cable()) } })
+  three.recipe.ingredients[1] = { type = "item", name = "copper-cable", amount = 3 }
+  lu.assertNil(assert(block.generate(three)).stage)
+
+  local gear = F.gear()
+  local both = circuit()
+  both.ingredients[1] = { type = "item", name = "iron-gear-wheel", amount = 1 }
+  local input = staged({ recipe = both, intermediates = {
+    ["copper-cable"] = middle(cable()), ["iron-gear-wheel"] = middle(gear),
+  } })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.stage.item, "copper-cable")
+  lu.assertEquals(stations_of(input), { "적재 other", "하역 [item=copper-plate] west", "하역 [item=iron-gear-wheel] north" })
+end
+
+TestBlock["test TC#351 원재료가 다른 재료와 같으면 한 재료로 합쳐 북쪽·서쪽 하역이 모두 그 재료다"] = function()
+  local recipe = {
+    name = "pair", energy = 0.5,
+    ingredients = {
+      { type = "item", name = "iron-plate", amount = 1 }, { type = "item", name = "iron-gear-wheel", amount = 1 },
+    },
+    results = { { type = "item", name = "pair", amount = 1 } },
+  }
+  local input = staged({ recipe = recipe, intermediates = { ["iron-gear-wheel"] = middle(F.gear()) } })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.stage.item, "iron-gear-wheel")
+  lu.assertEquals(plan.limits.input, 900 / 3)
+  lu.assertEquals(stations_of(input), { "적재 other", "하역 [item=iron-plate] north", "하역 [item=iron-plate] west" })
+end

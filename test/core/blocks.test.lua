@@ -270,6 +270,23 @@ TestBlocks["test TC#84 블록 항목은 기계 역할 건물 수를 담는다"] 
   lu.assertEquals(blocks.machine_count(planned, "assembling-machine-3"), 0)
 end
 
+TestBlocks["test TC#353 2단 블록 항목의 기계 수는 블록 레시피 기계만 센다"] = function()
+  local base = {
+    kind = "production", machine = { name = "assembling-machine-2" }, belt = { name = "transport-belt" },
+    inserter = "inserter", pole = { name = "small-electric-pole" },
+  }
+  local planned = {
+    { name = "assembling-machine-2", x = 0, y = 0, w = 3, h = 3, recipe = "copper-cable" },
+    { name = "assembling-machine-2", x = 4, y = 0, w = 3, h = 3, recipe = "electronic-circuit" },
+    { name = "assembling-machine-2", x = 7, y = 0, w = 3, h = 3, recipe = "copper-cable" },
+    { name = "assembling-machine-2", x = 11, y = 0, w = 3, h = 3, recipe = "electronic-circuit" },
+  }
+  local e = blocks.new_entry(base, { recipe = "electronic-circuit" }, "player", ORIGIN, planned)
+  lu.assertEquals(e.machines, 2)
+  lu.assertEquals(blocks.machine_count(planned, "assembling-machine-2", "electronic-circuit"), 2)
+  lu.assertEquals(blocks.machine_count(planned, "assembling-machine-2"), 4)
+end
+
 TestBlocks["test TC#78 다시 세는 계기가 아닌 이벤트는 블록 전체를 다시 세지 않는다"] = function()
   local map = {}
   blocks.put(map, 1, 0, entry(belts(4), "planned"))

@@ -125,6 +125,13 @@ local function production_plan(player, request, base)
   return memo.get(plan_cache, key, function() return block.generate(base) end)
 end
 
+local function stage_line(plan)
+  if not plan.stage then return "" end
+  return { "", "\n", notice.localise({
+    code = "two_stage", item = "[item=" .. plan.stage.item .. "]", machines = plan.stage.machines,
+  }) }
+end
+
 local function calculate(player)
   local request = gui.request(player)
   local base, err = base_input(player, request)
@@ -152,7 +159,7 @@ local function calculate(player)
   gui.message(player, "plan_msg", { "", notice.localise({
     code = "calculated", machines = plan.machines, per_machine = fmt(plan.per_machine),
     capacity = fmt(plan.capacity), blocks = plan.blocks_needed,
-  }), "\n", table.concat(lines, "  ") })
+  }), "\n", table.concat(lines, "  "), stage_line(plan) })
 end
 
 local function place_button(player)

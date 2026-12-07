@@ -757,6 +757,11 @@ local function production_shape(input, f)
     -- 결과 유체 블록은 T·B 행 끝 배관과 결과 간선 열 배관 사이에 한 칸을 더 비워 넣는 망과 빼는 망을 떼어 둔다.
     s.per_row = math.floor((s.W - (fluid.out and 3 or 2)) / s.step)
   end
+  if input.stage then
+    s.stage = true
+    s.step = 2 * w + 1
+    s.per_row = math.floor(s.W / s.step)
+  end
   if s.pairs < 1 or s.per_row < 1 then
     return nil, { code = "does_not_fit", reason = "machine_too_big" }
   end
@@ -836,6 +841,16 @@ local function three_limit(input, ings, per_output)
   return (upper + lower) / 2 * 60, math.max(upper, lower) * 60
 end
 
+-- 넣는 인서터는 재료마다 따로 집고, 사이 인서터는 기계에서 집어 기계에 넣으므로 벨트 줄·놓기 한도가 없다.
+local function stage_limit(input, solids, per_output)
+  local lanes = #solids == 1 and 2 or 1
+  local limit
+  local function low(v) if v then limit = math.min(limit or math.huge, v) end end
+  for _, ing in ipairs(solids) do low(inserter_limit(input, { ing }, per_output, lanes)) end
+  low(inserter_limit(input, { { amount = input.stage.amount } }, per_output, math.huge, true))
+  return limit
+end
+
 -- 용량이 줄 한도의 합이면 나눗셈 오차로 한 대가 더 세어져 그 줄 한도를 넘는다.
 local function machines_for(amount, e) return math.ceil(amount / e - 1e-9) end
 
@@ -858,6 +873,8 @@ local function production_limits(input, f, s, per_machine)
   local per_inserter, inserter_max
   if s.three then
     per_inserter, inserter_max = three_limit(input, solids, per_output)
+  elseif s.stage then
+    per_inserter = stage_limit(input, solids, per_output)
   elseif not (out and not s.fluid.solid) then
     per_inserter = inserter_limit(input, solids, per_output, lanes, out)
   end
@@ -1147,6 +1164,14 @@ local function build_production(input, f, s, machines)
       for i = 0, s.per_row - 1 do
         if #xs < quota then
           local x0 = s.first_x + i * s.step + ((two and n == 2) and 2 or 0)
+          if s.stage then
+            lay:add(input.machine.name, x0, r.machine_y, w, w, r.dir, { recipe = input.stage.recipe.name })
+            lay:add(input.inserter, x0 + math.floor(w / 2), r.in_y, 1, 1, r.from)
+            lay:add(input.inserter, x0 + w, r.machine_y + math.floor(w / 2), 1, 1, "west")
+            lay:pole(x0, r.out_y)
+            lay:pole(x0, r.in_y)
+            x0 = x0 + w + 1
+          end
           local mid = x0 + math.floor(w / 2)
           lay:add(input.machine.name, x0, r.machine_y, w, w, r.dir, { recipe = recipe.name })
           if not fluid_out then lay:add(input.inserter, mid, r.out_y, 1, 1, r.from) end
@@ -1288,6 +1313,12 @@ local function production_plan(input, f)
   local s, err = production_shape(input, f)
   if not s then return nil, err end
   local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
+  local stage = input.stage
+  if stage then
+    local per_output = input.recipe.results[1].amount * (1 + calc.productivity(input.machine, input.research_prod))
+    local fed = calc.machine_rate(stage.recipe, input.machine, stage.research_prod) / stage.amount * per_output
+    per_machine = math.min(per_machine, fed)
+  end
   local limits = production_limits(input, f, s, per_machine)
   local capacity = math.min(limits.machine, limits.output, limits.input or math.huge, limits.inserter or math.huge,
     limits.fluid or math.huge)
@@ -1306,9 +1337,12 @@ local function production_plan(input, f)
       blocks[i] = shared
     end
   end
+  local machines = (count - 1) * full + last
   return {
-    capacity = capacity, limits = limits, per_machine = per_machine, machines = (count - 1) * full + last,
+    capacity = capacity, limits = limits, per_machine = per_machine, machines = machines,
     blocks_needed = count, blocks = blocks,
+    stage = stage and { item = stage.item, machines = machines },
+    ingredients = stage and calc.ingredient_lines(input.recipe, input.machine, input.research_prod, input.target),
   }
 end
 
@@ -1351,9 +1385,55 @@ local function four_sorted(input)
   return out
 end
 
+local function solid_only(recipe)
+  for _, list in ipairs({ recipe.ingredients, recipe.results }) do
+    for _, i in ipairs(list) do
+      if i.type ~= "item" then return false end
+    end
+  end
+  return true
+end
+
+local function intermediate(m, name)
+  local r = m and m.recipe
+  return r and m.enabled and m.machine_ok and solid_only(r) and #r.ingredients == 1 and #r.results == 1
+    and r.results[1].name == name
+end
+
+-- 중간재를 그 원재료로 바꿔, 재료 간선에 결과 한 번 제작당 원재료 수량을 싣는다 (D#128).
+local function stage_input(input)
+  local recipe, list = input.recipe, input.intermediates
+  if not list or #recipe.ingredients ~= 2 or #recipe.results ~= 1 or not solid_only(recipe) then return nil end
+  local k
+  for i, ing in ipairs(recipe.ingredients) do
+    if intermediate(list[ing.name], ing.name) and not (k and recipe.ingredients[k].amount >= ing.amount) then k = i end
+  end
+  if not k then return nil end
+  local ing = recipe.ingredients[k]
+  local m = list[ing.name]
+  local raw = m.recipe.ingredients[1]
+  local made = m.recipe.results[1].amount * (1 + calc.productivity(input.machine, m.research_prod))
+  local feed = { type = "item", name = raw.name, amount = ing.amount * raw.amount / made, spoils = raw.spoils }
+  local other = recipe.ingredients[3 - k]
+  local ingredients = {}
+  if other.name == feed.name then
+    ingredients[1] = { type = "item", name = feed.name, amount = feed.amount + other.amount, spoils = other.spoils }
+  else
+    ingredients[k], ingredients[3 - k] = feed, other
+  end
+  local out = {}
+  for key, v in pairs(input) do out[key] = v end
+  out.recipe = { name = recipe.name, energy = recipe.energy, ingredients = ingredients, results = recipe.results }
+  out.stage = { recipe = m.recipe, item = ing.name, amount = ing.amount, research_prod = m.research_prod }
+  return out
+end
+
 local function production(input, f)
   local chain = refinery_of(input)
   if chain then return refinery(input, f, chain) end
+  local staged = stage_input(input)
+  local stage_plan = staged and production_plan(staged, f)
+  if stage_plan then return stage_plan end
   input = four_sorted(input)
   local plan, err = production_plan(input, f)
   local two = plan and two_belt_input(input)

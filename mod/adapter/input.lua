@@ -247,6 +247,25 @@ local function fluid_buildings(input, items)
   return true
 end
 
+-- 같은 이름의 레시피로 만드는 재료는 블록 안에서 만들 수 있는지 생성기가 판정한다 (D#128).
+local function intermediates(force, recipe, m)
+  local out = {}
+  for _, ing in ipairs(recipe.ingredients) do
+    local proto = ing.type == "item" and prototypes.recipe[ing.name]
+    if proto then
+      local ok = false
+      for _, cat in pairs(proto.categories) do
+        if prototypes.entity[m.name].crafting_categories[cat] then ok = true end
+      end
+      local r = force.recipes[ing.name]
+      out[ing.name] = {
+        recipe = recipe_table(proto), research_prod = r.productivity_bonus, enabled = r.enabled, machine_ok = ok,
+      }
+    end
+  end
+  return out
+end
+
 local function has_fluid(recipe)
   for _, list in ipairs({ recipe.ingredients, recipe.results }) do
     for _, i in ipairs(list) do
@@ -414,6 +433,7 @@ function M.production(force, surface, cfg, request)
   local r = force.recipes[proto.name]
   input.kind = "production"
   input.recipe = recipe
+  input.intermediates = intermediates(force, recipe, m)
   if not fluid_buildings(input, items) and has_fluid(recipe) then return nil, { code = "no_machine" } end
   input.target = request.target
   input.machine = m
@@ -640,7 +660,7 @@ function M.upgrade_view(force)
     if current and r[current] == nil and prototypes.entity[current] then
       r[current] = machine_rate(force, entry, current)
     end
-    local count = entry.machines or blocks.machine_count(entry.entities, current)
+    local count = entry.machines or blocks.machine_count(entry.entities, current, entry.request.recipe)
     return unlock.upgrade_candidates({ level = entry.level, rates = r, machines = count }, tiers, on)
   end
 end

@@ -74,10 +74,11 @@ local function level_of(base)
   return { machine = machine.name, belt = base.belt.name, inserter = base.inserter, pole = base.pole.name }
 end
 
-function M.machine_count(entities, name)
+-- 레시피를 주면 다른 레시피를 정한 기계(2단 블록의 중간재 기계)를 세지 않는다 (D#128).
+function M.machine_count(entities, name, recipe)
   local n = 0
   for _, e in ipairs(entities) do
-    if e.name == name then n = n + 1 end
+    if e.name == name and not (recipe and e.recipe and e.recipe ~= recipe) then n = n + 1 end
   end
   return n
 end
@@ -90,7 +91,8 @@ function M.new_entry(base, request, force, origin, entities)
   end
   return {
     kind = base.kind, request = request, state = "planned", force = force, origin = origin,
-    entities = entities, total = #entities, built = 0, machines = M.machine_count(entities, level.machine),
+    entities = entities, total = #entities, built = 0,
+    machines = M.machine_count(entities, level.machine, request.recipe),
     level = level,
   }
 end
