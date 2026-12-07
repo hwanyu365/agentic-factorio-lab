@@ -649,7 +649,9 @@ TestBlock["test TC#164 서쪽·동쪽 분기 본선 신호는 철도 생성이 �
   for _, one in ipairs({ input, F.production(), F.fluid({ recipe = F.explosives() }) }) do
     lu.assertEquals(hits(one, main, function(e) return e.x < 0 end), 1)
   end
-  lu.assertEquals(hits(F.fluid({ recipe = F.explosives() }), east_main, function(e) return e.x >= L end), 1)
+  for _, recipe in ipairs({ F.explosives(), F.sulfuric_acid() }) do
+    lu.assertEquals(hits(F.fluid({ recipe = recipe }), east_main, function(e) return e.x >= L end), 1)
+  end
 end
 
 local TURN = { east = "north", north = "west", west = "south", south = "east" }
@@ -1126,6 +1128,7 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ water, gas }, { a }) })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ water, gas }, { x }) })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, b, gas }, { a }) })))
+  lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, b, gas }, { x }) })))
   local no_out = F.chem()
   no_out.fluid_outputs = { { x = 0, y = 1, dir = 8 } }
   local cases = {
@@ -1139,7 +1142,8 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
     F.fluid({ recipe = recipe({ coal, gas }, { a, x }) }),
     F.fluid({ recipe = recipe({ coal, gas, { "fluid", "water" } }, { a }) }),
     F.fluid({ recipe = recipe({ gas }, { a, b }) }),
-    F.fluid({ recipe = recipe({ coal, b, gas }, { x }) }),
+    F.fluid({ recipe = recipe({ coal, b, gas }, { x }), machine = no_out }),
+    F.fluid({ recipe = recipe({ coal, b, gas }, { x, a }) }),
     F.fluid({ recipe = recipe({ coal, b, gas }, { a }), machine = F.am2() }),
     F.fluid({ recipe = recipe({ a, b, coal, gas }, { a }) }),
     F.fluid({ machine = F.am2() }),
@@ -2161,3 +2165,147 @@ TestBlock["test TC#204 동쪽 유체 블록은 고체 재료마다 북쪽·서�
     lu.assertEquals(err, { code = "locked", tech = c[2] })
   end
 end
+
+local TURBO = { name = "turbo-transport-belt", speed = 0.5 }
+
+local function acid_inputs()
+  return {
+    F.fluid({ recipe = F.sulfuric_acid(), target = 100000, belt = TURBO }),
+    F.fluid({ recipe = F.sulfuric_acid(), target = 300 }),
+    F.fluid({ recipe = F.sulfuric_acid(), target = 100000, belt = TURBO, planet = "fulgora" }),
+  }
+end
+
+TestBlock["test TC#206 동쪽 유체 결과 블록은 넣는 쪽이 동쪽 유체 블록, 빼는 쪽이 유체 결과 블록 무늬이고 입력·출력 모서리가 동쪽·남쪽 펌프와 다른 망이다"] = function()
+  for _, input in ipairs(acid_inputs()) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L, C, w = fluid_frame(input)
+    local per_row = math.floor((L - 2 * C - 4) / w)
+    local rows = {}
+    for _, e in ipairs(entities) do
+      if e.name == input.machine.name then
+        rows[e.y] = rows[e.y] or {}
+        table.insert(rows[e.y], e.x)
+      end
+    end
+    local full = 0
+    for y, xs in pairs(rows) do
+      table.sort(xs)
+      lu.assertTrue(#xs <= per_row, "row " .. y)
+      for i, x in ipairs(xs) do lu.assertEquals(x, C + 2 + w * (i - 1), "row " .. y) end
+      if #xs == per_row then full = full + 1 end
+    end
+    if input.target == 100000 then lu.assertTrue(full > 0) end
+    assert_fluid_rows_east(input, entities)
+    local ptg, pipe, pole = input.pipe_to_ground.name, input.pipe, input.pole.name
+    for y, xs in pairs(out_rows(input, entities)) do
+      table.sort(xs)
+      local function name_at(x)
+        local e = covering(entities, x, y)
+        if not e then return "none" end
+        if e.name == ptg then return ptg .. " " .. e.direction end
+        return e.name
+      end
+      for j = 1, #xs, 2 do
+        local x0 = xs[j]
+        local want = { pole, ptg .. " east", pipe }
+        if xs[j + 1] then
+          for _, n in ipairs({ pipe, ptg .. " west", pole }) do want[#want + 1] = n end
+        end
+        local got = {}
+        for i = 1, #want do got[i] = name_at(x0 + i - 1) end
+        lu.assertEquals(got, want, "out row " .. y .. " pair x " .. x0)
+      end
+      lu.assertEquals(name_at(L - C - 1), pipe, "out row " .. y)
+    end
+    for y in pairs(out_rows(input, entities)) do
+      for x = C + 1, L - C - 1 do
+        local e = covering(entities, x, y)
+        local bad = e and (e.name == input.inserter or e.name == input.belt.name)
+        lu.assertFalse(bad or false, "out row " .. y .. " x " .. x)
+      end
+    end
+    local nodes = fluid_network(input, entities)
+    local east, south
+    for i, n in ipairs(nodes) do
+      if n.e.name == input.pump.name then
+        if n.e.direction == "west" then east = east or i else south = south or i end
+      end
+    end
+    lu.assertNotNil(east)
+    lu.assertNotNil(south)
+    local inn, out = fluid_reach(nodes, east), fluid_reach(nodes, south)
+    local machines = 0
+    for i, n in ipairs(nodes) do
+      local at = n.e.name .. " " .. tostring(n.side) .. " at " .. n.e.x .. "," .. n.e.y
+      lu.assertFalse(inn[i] and out[i] or false, at .. " joins input and output")
+      if n.e.name == input.machine.name then
+        if n.side == "in" then lu.assertTrue(inn[i] or false, at); machines = machines + 1 end
+        if n.side == "out" then lu.assertTrue(out[i] or false, at) end
+      end
+      if n.e.name == input.pump.name then
+        lu.assertTrue((n.e.direction == "west" and inn[i]) or (n.e.direction == "south" and out[i]) or false, at)
+      end
+    end
+    lu.assertTrue(machines > 0)
+    assert_powered(input)
+    assert_inside_frame(input, true)
+  end
+end
+
+TestBlock["test TC#207 동쪽 유체 결과 블록은 고체 북쪽·서쪽, 유체 동쪽 하역과 남쪽 유체 적재 정거장을 두고 결과 제약은 남쪽 펌프, 인서터 한도는 집기 처리량만이다"] = function()
+  local both = { F.fluid({ recipe = F.sulfuric_acid() }), F.fluid({ recipe = F.sulfuric_acid(), planet = "fulgora" }) }
+  for _, input in ipairs(both) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L, C = fluid_frame(input)
+    local stops = {}
+    for _, e in ipairs(entities) do
+      if e.tags and e.tags.station then
+        local side = e.x >= L - 6 and "east" or e.x < C and "west" or e.y < C and "north" or "south"
+        stops[#stops + 1] = side .. " " .. e.tags.station .. " " .. e.tags.limit
+      end
+    end
+    table.sort(stops)
+    lu.assertEquals(stops, {
+      "east 하역 [fluid=water] 1", "north 하역 [item=sulfur] 1", "south 유체 적재 1", "west 하역 [item=iron-plate] 1",
+    })
+    local filters = { north = {}, west = {} }
+    for _, e in ipairs(entities) do
+      if e.name == input.inserter and e.y == 2 and e.x >= C then filters.north[tostring(e.filter)] = true end
+      if e.name == input.inserter and e.x == 2 and e.y >= C then filters.west[tostring(e.filter)] = true end
+    end
+    lu.assertEquals(filters, { north = { sulfur = true }, west = { ["iron-plate"] = true } })
+    local used = {}
+    for _, e in ipairs(entities) do
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = x .. "," .. y
+          lu.assertNil(used[k], e.name .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+          used[k] = e.name
+        end
+      end
+    end
+  end
+  local input = F.fluid({ recipe = F.sulfuric_acid(), inserter_rotation = 0.04, inserter_hand = 1 })
+  local plan = assert(block.generate(input))
+  local P = input.belt.speed * 480 * 60
+  local pump_rate = 12 * 1200 * 60
+  lu.assertEquals(plan.limits.input, P / 2 * 50 / 5)
+  lu.assertEquals(plan.limits.output, pump_rate)
+  lu.assertEquals(plan.limits.fluid, pump_rate * 50 / 100)
+  local machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 2.73 * 50 / 6 * 60, 1e-6)
+  local stacked = F.fluid({
+    recipe = F.sulfuric_acid(), inserter_rotation = 0.04, inserter_hand = 1, inserter_belt_stack = true,
+  })
+  lu.assertAlmostEquals(assert(block.generate(stacked)).limits.inserter, machines * 2.73 * 50 / 6 * 60, 1e-6)
+  local locks = {
+    { "pump", "tech-pump" }, { "pipe", "tech-pipe" }, { "pipe-to-ground", "tech-pipe-to-ground" },
+    { "underground-belt", "tech-underground-belt" },
+  }
+  for _, c in ipairs(locks) do
+    local _, err = block.generate(F.fluid(with_locked({ c[1] }, { recipe = F.sulfuric_acid() })))
+    lu.assertEquals(err, { code = "locked", tech = c[2] })
+  end
+end
+

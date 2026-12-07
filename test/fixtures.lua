@@ -108,6 +108,19 @@ function F.explosives()
   }
 end
 
+function F.sulfuric_acid()
+  return {
+    name = "sulfuric-acid",
+    energy = 1,
+    ingredients = {
+      { type = "item", name = "sulfur", amount = 5 },
+      { type = "item", name = "iron-plate", amount = 1 },
+      { type = "fluid", name = "water", amount = 100 },
+    },
+    results = { { type = "fluid", name = "sulfuric-acid", amount = 50 } },
+  }
+end
+
 function F.chem()
   return {
     name = "chemical-plant", w = 3, speed = 1, base_productivity = 0,
