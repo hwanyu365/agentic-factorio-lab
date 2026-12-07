@@ -38,12 +38,16 @@ local function sorted_free(map, list)
   return out
 end
 
-function M.pick_production(map, list, needed)
+function M.pick_production(map, list, needed, fits)
   local free = sorted_free(map, list)
-  if #free < needed then return nil, { code = "not_enough_blocks", needed = needed, candidates = #free } end
-  local out = {}
-  for i = 1, needed do out[i] = free[i] end
-  return out
+  local out, skipped = {}, 0
+  for _, b in ipairs(free) do
+    if #out == needed then break end
+    if not fits or fits(b, #out + 1) then out[#out + 1] = b else skipped = skipped + 1 end
+  end
+  if #out == needed then return out, skipped end
+  if skipped == 0 then return nil, { code = "not_enough_blocks", needed = needed, candidates = #free } end
+  return nil, { code = "not_enough_clear_blocks", needed = needed, candidates = #free, skipped = skipped }
 end
 
 local BLOCK_ERRORS = { no_resource = true, blocked_tiles = true }
@@ -56,7 +60,7 @@ function M.pick_mining(map, list, target, generate)
     if plan then
       out[#out + 1] = { bx = b.bx, by = b.by, plan = plan }
       total = total + plan.capacity
-      if total >= target then return out end
+      if total >= target then return out, skipped end
     else
       skipped = skipped + 1
     end
