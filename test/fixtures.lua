@@ -141,6 +141,17 @@ function F.iron_ore_melting()
   }
 end
 
+function F.tungsten_plate()
+  return {
+    name = "tungsten-plate",
+    energy = 10,
+    ingredients = {
+      { type = "item", name = "tungsten-ore", amount = 4 }, { type = "fluid", name = "molten-iron", amount = 10 },
+    },
+    results = { { type = "item", name = "tungsten-plate", amount = 1 } },
+  }
+end
+
 function F.foundry()
   return {
     name = "foundry", w = 5, speed = 4, base_productivity = 0.5,
