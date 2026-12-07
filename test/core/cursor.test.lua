@@ -194,3 +194,19 @@ TestCursor["test TC#137 채우는 중 플레이어가 접속 중이 아니면 �
   cursor.step(pending, 21, nil, on)
   lu.assertEquals(pending, {})
 end
+
+TestCursor["test TC#333 변환 틱은 결과에 실린 격자를 변환에 넘기고, 격자 없는 결과는 nil 을 넘긴다"] = function()
+  local seen = {}
+  local function convert(plan, kind, cfg)
+    seen[#seen + 1] = { plan = plan, kind = kind, cfg = cfg }
+    return { lists = {} }
+  end
+  local cfg = { origin = { x = -150, y = 40 }, pitch = 100 }
+  local function noop() end
+  cursor.deliver({ plan = "p", kind = "production", grid = cfg }, convert, noop, noop, noop)
+  cursor.deliver({ plan = "q", kind = "production" }, convert, noop, noop, noop)
+  lu.assertEquals(seen, {
+    { plan = "p", kind = "production", cfg = cfg },
+    { plan = "q", kind = "production", cfg = nil },
+  })
+end
