@@ -121,7 +121,7 @@ local function calculate(player)
     lines[#lines + 1] = l.icon .. " " .. fmt(l.rate)
   end
   gui.message(player, "plan_msg", { "", notice.localise({
-    code = "calculated", machines = math.ceil(base.target / plan.per_machine), per_machine = fmt(plan.per_machine),
+    code = "calculated", machines = plan.machines, per_machine = fmt(plan.per_machine),
     capacity = fmt(plan.capacity), blocks = plan.blocks_needed,
   }), "\n", table.concat(lines, "  ") })
 end
