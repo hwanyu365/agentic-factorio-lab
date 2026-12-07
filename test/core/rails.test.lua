@@ -96,7 +96,7 @@ TestRails["test TC#164 세로 변 북행 선로는 t = p − C − 10, 남행 �
   local plan = rails.generate(input())
   local got = {}
   for _, sg in ipairs(plan.signals) do
-    if sg.main then
+    if sg.main and sg.edge:sub(1, 1) == "v" then
       local k = sg.edge .. "|" .. sg.track
       lu.assertNil(got[k], "two main signals on " .. k)
       got[k] = { sg.type, sg.position.x, sg.position.y, sg.direction }
@@ -108,6 +108,27 @@ TestRails["test TC#164 세로 변 북행 선로는 t = p − C − 10, 남행 �
       local e = "v:" .. bx .. "," .. by
       want[e .. "|2"] = { "rail", bx * 100 + 8.5, by * 100 + 76.5, 8 }
       want[e .. "|1"] = { "rail", bx * 100 + 1.5, by * 100 + 31.5, 0 }
+    end
+  end
+  lu.assertEquals(got, want)
+end
+
+TestRails["test TC#311 가로 변 동행 선로는 t = B + C + 10, 서행 선로는 t = B + C + 2S + T↑2 − 10 끝점에 일반 신호 하나가 선다"] = function()
+  local plan = rails.generate(input())
+  local got = {}
+  for _, sg in ipairs(plan.signals) do
+    if sg.main and sg.edge:sub(1, 1) == "h" then
+      local k = sg.edge .. "|" .. sg.track
+      lu.assertNil(got[k], "two main signals on " .. k)
+      got[k] = { sg.type, sg.position.x, sg.position.y, sg.direction }
+    end
+  end
+  local want = {}
+  for _, bx in ipairs({ 0, 1 }) do
+    for _, by in ipairs({ 0, 1, 2 }) do
+      local e = "h:" .. bx .. "," .. by
+      want[e .. "|2"] = { "rail", bx * 100 + 33.5, by * 100 + 8.5, 12 }
+      want[e .. "|1"] = { "rail", bx * 100 + 78.5, by * 100 + 1.5, 4 }
     end
   end
   lu.assertEquals(got, want)
@@ -232,6 +253,16 @@ TestRails["test TC#164 경사로·고가 구간에 걸리는 세로 변 본선 �
   lu.assertNotNil(of_edge(plan.segments, "v:1,1")[1].elevated)
   lu.assertEquals(mains(plan)["v:1,1|1"], 131.5)
   lu.assertNil(mains(plan)["v:1,1|2"])
+end
+
+TestRails["test TC#311 가로 변이 고가로 건너도 본선 신호는 경사로 밖이라 선다"] = function()
+  local plan = rails.generate(fulgora({ blocked = sea_with("water", 152, 159) }))
+  lu.assertNotNil(of_edge(plan.segments, "h:1,0")[1].elevated)
+  local got = {}
+  for _, sg in ipairs(of_edge(plan.signals, "h:1,0")) do
+    if sg.main then got[sg.track] = sg.position.x end
+  end
+  lu.assertEquals(got, { 178.5, 133.5 })
 end
 
 TestRails["test TC#21 바다를 건널 수 없으면 사유와 함께 건너뛴다"] = function()

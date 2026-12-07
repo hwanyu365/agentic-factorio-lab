@@ -687,6 +687,39 @@ TestBlock["test TC#164 서쪽·동쪽 분기 본선 신호는 철도 생성이 �
   end
 end
 
+TestBlock["test TC#311 북쪽·남쪽 분기 본선 신호는 철도 생성이 그 가로 변에 두는 본선 신호와 이름·칸·방향이 같다"] = function()
+  local input = F.production({ target = 2000, recipe = circuit() })
+  local plan = assert(rails.generate({
+    pitch = input.pitch, origin = { x = 0, y = 0 }, blocks = { { 0, 0 } }, blocked = {}, planet = "nauvis",
+    elevated_unlocked = false, foundations_unlocked = false, support_range = 11, ramp_range = 9,
+    station_length = 35, rail = "straight-rail", chain_signal = "rail-chain-signal", signal = input.signal,
+    enabled = setmetatable({}, { __index = function() return true end }), unlocked_by = {},
+  }))
+  local north, south
+  for _, sg in ipairs(plan.signals) do
+    if sg.main and sg.edge == "h:0,0" and sg.track == 2 then north = sg end
+    if sg.main and sg.edge == "h:0,1" and sg.track == 1 then south = sg end
+  end
+  lu.assertNotNil(north)
+  lu.assertNotNil(south)
+  local B = grid.CONST.B
+  local L = input.pitch - B
+  local function hits(one, want, side)
+    local hit = 0
+    for _, e in ipairs(assert(block.generate(one)).blocks[1].entities) do
+      if e.name == one.signal and side(e) then
+        local same = e.x + B + 0.5 == want.position.x and e.y + B + 0.5 == want.position.y
+        if same and e.direction == want.direction then hit = hit + 1 end
+      end
+    end
+    return hit
+  end
+  for _, one in ipairs({ input, F.production() }) do
+    lu.assertEquals(hits(one, north, function(e) return e.y < 0 end), 1)
+    lu.assertEquals(hits(one, south, function(e) return e.y >= L end), 1)
+  end
+end
+
 local TURN = { east = "north", north = "west", west = "south", south = "east" }
 
 local function turned(e, L)
