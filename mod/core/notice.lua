@@ -13,6 +13,7 @@ local PARAMS = {
   job_running = {},
   not_enough_blocks = { "needed", "candidates" },
   not_enough_capacity = { "target", "total", "skipped" },
+  too_many_blocks = { "needed", "max" },
   no_cursor_for_mining = {},
   locked = { "tech" },
   unsupported_planet = { "planet" },

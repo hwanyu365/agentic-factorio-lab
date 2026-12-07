@@ -2,6 +2,14 @@ local M = {}
 
 M.CONST = { B = 10, C = 14, D = 6, S = 14, J = 12 }
 
+-- 블록 목록은 필요한 블록 수만큼 항목을 만든다 → 상한이 없으면 큰 목표에서 생성이 끝나지 않는다 (D#111).
+M.MAX_BLOCKS = 1000
+
+function M.too_many_blocks(count)
+  if count > M.MAX_BLOCKS then return { code = "too_many_blocks", needed = count, max = M.MAX_BLOCKS } end
+  return nil
+end
+
 local function ceil2(n) return math.ceil(n / 2) * 2 end
 
 function M.min_pitch(cars, car_gap)

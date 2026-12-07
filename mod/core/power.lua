@@ -1,3 +1,5 @@
+local grid = require("core.grid")
+
 local M = {}
 
 M.SUPPORTED_PLANETS = { nauvis = true, vulcanus = true, gleba = true }
@@ -135,6 +137,8 @@ function M.generate(input, L)
   local capacity = a * panels * input.panel.power * input.solar * 60
   if capacity <= 0 then return nil, { code = "does_not_fit", reason = "no_sun" } end
   local count_needed = math.ceil(input.target * 1e6 / capacity - 1e-9)
+  local too_many = grid.too_many_blocks(count_needed)
+  if too_many then return nil, too_many end
   local shared = { entities = build(input, g, segs, band) }
   local blocks = {}
   for i = 1, count_needed do blocks[i] = shared end
