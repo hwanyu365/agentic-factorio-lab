@@ -1099,7 +1099,7 @@ TestBlock["test TC#178 유체 모서리 판정은 한 변 3칸이고 북향 입�
   lu.assertFalse(block.fluid_corners(m(3, { NW, { x = 1, y = -1, dir = 4 } })))
 end
 
-TestBlock["test TC#168 유체 1종·고체 0~1종 → 고체 1종 레시피와 유체 모서리 기계만 블록을 만들고 그 밖의 유체 모양은 fluid 로 실패한다"] = function()
+TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모서리 기계만 블록을 만들고 그 밖의 유체 모양은 fluid 로 실패한다"] = function()
   lu.assertNotNil(block.generate(F.fluid()))
   lu.assertNotNil(block.generate(F.fluid({ recipe = F.solid_fuel() })))
   local function recipe(ings, res)
@@ -1114,12 +1114,14 @@ TestBlock["test TC#168 유체 1종·고체 0~1종 → 고체 1종 레시피와 �
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ gas }, { x }) })))
   local water = { "fluid", "water" }
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ water, gas }, { a }) })))
+  lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ water, gas }, { x }) })))
   local no_out = F.chem()
   no_out.fluid_outputs = { { x = 0, y = 1, dir = 8 } }
   local cases = {
     F.fluid({ recipe = recipe({ gas }, { x, a }) }),
     F.fluid({ recipe = recipe({ water, gas }, { a, b }) }),
-    F.fluid({ recipe = recipe({ water, gas }, { x }) }),
+    F.fluid({ recipe = recipe({ water, gas }, { x, a }) }),
+    F.fluid({ recipe = recipe({ water, gas }, { x }), machine = no_out }),
     F.fluid({ recipe = recipe({ gas }, { a, x }) }),
     F.fluid({ recipe = recipe({ gas }, { x }), machine = no_out }),
     F.fluid({ recipe = recipe({ coal, gas }, { x }) }),
@@ -1861,6 +1863,124 @@ TestBlock["test TC#196 두 유체 블록 용량의 유체 제약은 두 유체 �
   local locks = { { "pump", "tech-pump" }, { "pipe", "tech-pipe" }, { "pipe-to-ground", "tech-pipe-to-ground" } }
   for _, c in ipairs(locks) do
     local _, err = block.generate(F.fluid(with_locked({ c[1] }, { recipe = F.sulfur() })))
+    lu.assertEquals(err, { code = "locked", tech = c[2] })
+  end
+end
+
+local function cracking_inputs()
+  return {
+    F.fluid({ recipe = F.cracking(), target = 100000 }),
+    F.fluid({ recipe = F.cracking(), target = 20000 }),
+    F.fluid({ recipe = F.cracking(), target = 700 }),
+    F.fluid({ recipe = F.cracking(), target = 100000, planet = "fulgora" }),
+    F.fluid({ recipe = F.cracking(), target = 100000, pitch = 102 }),
+  }
+end
+
+TestBlock["test TC#198 두 유체 결과 블록은 두 유체 블록 배치에 열당 floor((W − 3) ÷ 4) 대이고 빼는 행이 결과 간선 열까지 배관이며 인서터·벨트가 없다"] = function()
+  for _, input in ipairs(cracking_inputs()) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L, C, w = fluid_frame(input)
+    local per_row = math.floor((L - 2 * C - 2 - 3) / 4)
+    local top, bottom = two_fluid_machines(input, entities)
+    lu.assertTrue(#top > 0)
+    lu.assertTrue(#bottom <= #top)
+    local rows = {}
+    for _, list in ipairs({ top, bottom }) do
+      for _, e in ipairs(list) do
+        rows[e.y] = rows[e.y] or {}
+        table.insert(rows[e.y], e.x)
+      end
+    end
+    for y, xs in pairs(rows) do
+      table.sort(xs)
+      lu.assertTrue(#xs <= per_row, "row " .. y)
+      if input.target == 100000 then lu.assertEquals(#xs, per_row, "row " .. y) end
+      local south = covering(entities, xs[1], y).direction == "south"
+      for i, x in ipairs(xs) do lu.assertEquals(x, C + 2 + 4 * (i - 1) + (south and 0 or 2), "row " .. y) end
+      local out_y = south and y - 1 or y + w
+      for x = C + 2, L - C - 1 do
+        local e = covering(entities, x, out_y)
+        lu.assertEquals(e and e.name, input.pipe, "out row " .. out_y .. " x " .. x)
+      end
+    end
+    for _, e in ipairs(entities) do
+      for _, bad in ipairs({ input.inserter, input.belt.name, input.splitter, input.underground.name }) do
+        lu.assertNotEquals(e.name, bad, e.name .. " at " .. e.x .. "," .. e.y)
+      end
+    end
+    assert_powered(input)
+    assert_inside_frame(input)
+  end
+end
+
+TestBlock["test TC#199 두 유체 결과 블록은 첫째 유체 모서리가 서쪽 펌프, 둘째 유체 모서리가 북쪽 펌프, 출력 모서리가 남쪽 펌프와 한 망이고 세 망은 다르다"] = function()
+  for _, input in ipairs(cracking_inputs()) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local nodes = fluid_network(input, entities, true)
+    local north, west, south
+    for i, n in ipairs(nodes) do
+      if n.e.name == input.pump.name then
+        if n.e.direction ~= "south" then west = west or i
+        elseif n.e.y <= 2 then north = north or i
+        else south = south or i end
+      end
+    end
+    lu.assertNotNil(north)
+    lu.assertNotNil(west)
+    lu.assertNotNil(south)
+    local a, b, o = fluid_reach(nodes, west), fluid_reach(nodes, north), fluid_reach(nodes, south)
+    local machines = 0
+    for i, n in ipairs(nodes) do
+      local at = n.e.name .. " " .. tostring(n.side) .. " at " .. n.e.x .. "," .. n.e.y
+      local hits = (a[i] and 1 or 0) + (b[i] and 1 or 0) + (o[i] and 1 or 0)
+      lu.assertTrue(hits <= 1, at .. " joins two networks")
+      if n.side == "f1" then lu.assertTrue(a[i] or false, at); machines = machines + 1 end
+      if n.side == "f2" then lu.assertTrue(b[i] or false, at) end
+      if n.side == "out" then lu.assertTrue(o[i] or false, at) end
+      if n.e.name == input.pump.name then lu.assertEquals(hits, 1, at) end
+    end
+    lu.assertTrue(machines > 0)
+  end
+end
+
+TestBlock["test TC#200 두 유체 결과 블록은 서쪽·북쪽 유체 하역과 남쪽 유체 적재 정거장을 두고 결과 제약은 남쪽 펌프 처리량, 유체 제약은 두 유체 중 작은 값이다"] = function()
+  local both = { F.fluid({ recipe = F.cracking() }), F.fluid({ recipe = F.cracking(), planet = "fulgora" }) }
+  for _, input in ipairs(both) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L = fluid_frame(input)
+    local stops = {}
+    for _, e in ipairs(entities) do
+      if e.tags and e.tags.station then stops[#stops + 1] = e.tags.station .. " " .. e.tags.limit end
+    end
+    table.sort(stops)
+    lu.assertEquals(stops, { "유체 적재 1", "하역 [fluid=heavy-oil] 1", "하역 [fluid=water] 1" })
+    local south = 0
+    for _, e in ipairs(entities) do
+      if e.name == input.pump.name and e.direction == "south" and e.y == L - 4 then south = south + 1 end
+    end
+    lu.assertEquals(south, 12)
+    local used = {}
+    for _, e in ipairs(entities) do
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = x .. "," .. y
+          lu.assertNil(used[k], e.name .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+          used[k] = e.name
+        end
+      end
+    end
+  end
+  local plan = assert(block.generate(F.fluid({ recipe = F.cracking() })))
+  local pump_rate = 12 * 1200 * 60
+  lu.assertEquals(plan.limits.output, pump_rate)
+  lu.assertNil(plan.limits.inserter)
+  lu.assertNil(plan.limits.input)
+  lu.assertEquals(plan.limits.fluid, pump_rate * 30 / 40)
+  lu.assertNotNil(block.generate(F.fluid(with_locked({ "underground-belt" }, { recipe = F.cracking() }))))
+  local locks = { { "pump", "tech-pump" }, { "pipe", "tech-pipe" }, { "pipe-to-ground", "tech-pipe-to-ground" } }
+  for _, c in ipairs(locks) do
+    local _, err = block.generate(F.fluid(with_locked({ c[1] }, { recipe = F.cracking() })))
     lu.assertEquals(err, { code = "locked", tech = c[2] })
   end
 end
