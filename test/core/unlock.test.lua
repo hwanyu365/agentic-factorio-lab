@@ -212,3 +212,16 @@ TestUnlock["test TC#158 해금 판정은 해금된 제작 레시피만 센다"] 
   lu.assertFalse(unlock.crafts({ enabled = true, categories = { "crafting" }, hidden = true }))
   lu.assertFalse(unlock.crafts({ enabled = true, categories = { "parameters" }, parameter = true }))
 end
+
+TestUnlock["test TC#180 업그레이드 승인 표시는 계획 건물의 지하 벨트 입구·출구 종류를 담는다"] = function()
+  local rec = {
+    level = { underground = "underground-belt" }, rates = {}, machines = 0, origin = { x = 0, y = 0 },
+    entities = {
+      { name = "underground-belt", x = 0, y = 0, w = 1, h = 1, direction = "east", type = "input" },
+      { name = "underground-belt", x = 3, y = 0, w = 1, h = 1, direction = "east", type = "output" },
+    },
+  }
+  local candidates = { { role = "underground", from = "underground-belt", to = "fast-underground-belt" } }
+  local marks = unlock.approve(rec, candidates, function() return false end)
+  lu.assertEquals({ marks[1].type, marks[2].type }, { "input", "output" })
+end

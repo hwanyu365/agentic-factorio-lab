@@ -474,3 +474,15 @@ TestBlocks["test TC#139 저장된 블록 항목의 위치 색인을 지운다"] 
   lu.assertNil(blocks.get(all[3], 0, 2).index)
   lu.assertEquals(blocks.get(all[3], 0, 2).state, "done")
 end
+
+TestBlocks["test TC#176 블록에 지하 벨트가 있으면 해금 수준에 지하 벨트 역할이 그 이름으로 있다"] = function()
+  local base = {
+    kind = "production", machine = { name = "chemical-plant" }, belt = { name = "transport-belt" },
+    splitter = "splitter", underground = { name = "underground-belt", max = 5 }, inserter = "inserter",
+    pole = { name = "small-electric-pole" },
+  }
+  local with = { { name = "underground-belt", x = 0, y = 0, w = 1, h = 1, type = "input" } }
+  local made = blocks.new_entry(base, { recipe = "x" }, "player", ORIGIN, with)
+  lu.assertEquals(made.level.underground, "underground-belt")
+  lu.assertNil(blocks.new_entry(base, { recipe = "x" }, "player", ORIGIN, PLANNED).level.underground)
+end

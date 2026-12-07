@@ -6,14 +6,16 @@ M.WAIT = "대기"
 M.FUEL = "연료"
 M.LIMIT = 1
 
-function M.name(role, item)
+function M.name(role, item, kind)
   if role == "load" then return ROLE.load end
-  return ROLE[role] .. " [item=" .. item .. "]"
+  return ROLE[role] .. " [" .. (kind or "item") .. "=" .. item .. "]"
 end
 
 local ITEM_PARAMETER = { type = "virtual", name = "signal-item-parameter" }
 local FUEL_PARAMETER = { type = "virtual", name = "signal-fuel-parameter" }
+local FLUID_PARAMETER = { type = "virtual", name = "signal-fluid-parameter" }
 local UNLOAD_TARGET = ROLE.unload .. " [virtual-signal=signal-item-parameter]"
+local FLUID_TARGET = ROLE.unload .. " [virtual-signal=signal-fluid-parameter]"
 local WAIT_TICKS = 300
 local LOW_FUEL = 5
 
@@ -21,7 +23,7 @@ local function not_full(station)
   return { type = "specific_destination_not_full", station = station, compare_type = "and" }
 end
 
-function M.schedule_data()
+local function full_schedule()
   return {
     records = { { station = M.WAIT, wait_conditions = { { type = "time", ticks = WAIT_TICKS } } } },
     interrupts = {
@@ -39,6 +41,14 @@ function M.schedule_data()
         targets = { { station = UNLOAD_TARGET, wait_conditions = { { type = "empty" } } } },
       },
       {
+        name = "fluid_to_unload",
+        conditions = {
+          { type = "fluid_count", condition = { first_signal = FLUID_PARAMETER, comparator = ">", constant = 0 } },
+          not_full(FLUID_TARGET),
+        },
+        targets = { { station = FLUID_TARGET, wait_conditions = { { type = "empty" } } } },
+      },
+      {
         name = "fuel",
         inside_interrupt = true,
         conditions = {
@@ -51,6 +61,48 @@ function M.schedule_data()
       },
     },
   }
+end
+
+-- 품목 적재 정거장은 인서터로 채운다 → 유체 열차가 가면 가득 차지 않아 그 정거장을 막는다.
+function M.schedule_kind(cargo_wagons, fluid_wagons)
+  if cargo_wagons == 0 and fluid_wagons > 0 then return "fluid" end
+  return nil
+end
+
+local FLUID_ONLY = { fluid_to_unload = true, fuel = true }
+
+function M.schedule_data(kind)
+  local data = full_schedule()
+  if kind ~= "fluid" then return data end
+  local kept = {}
+  for _, i in ipairs(data.interrupts) do
+    if FLUID_ONLY[i.name] then kept[#kept + 1] = i end
+  end
+  data.interrupts = kept
+  return data
+end
+
+local function names_of(kind)
+  local out = {}
+  for _, i in ipairs(M.schedule_data(kind).interrupts) do out[#out + 1] = i.name end
+  return out
+end
+
+local function same(a, b)
+  if #a ~= #b then return false end
+  for i = 1, #a do
+    if a[i] ~= b[i] then return false end
+  end
+  return true
+end
+
+-- 화차를 하나씩 붙이면 붙일 때마다 새 열차가 되고 앞 일정이 남는다 → 범용 일정 그대로인 열차만 새 구성에 맞게 바꾼다.
+function M.schedule_action(enabled, current, kind)
+  if not enabled then return nil end
+  if M.should_apply(enabled, current) then return "apply" end
+  if current.records ~= 1 or same(current.names, names_of(kind)) then return nil end
+  if same(current.names, names_of(nil)) or same(current.names, names_of("fluid")) then return "replace" end
+  return nil
 end
 
 function M.should_apply(enabled, current)

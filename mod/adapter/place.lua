@@ -23,6 +23,7 @@ function M.bp_entity(i, e)
     entity_number = i, name = e.name, position = e.position, direction = export.direction(e.direction, DIR),
   }
   if e.recipe then b.recipe = e.recipe end
+  if e.type then b.type = e.type end
   if e.filter then
     b.use_filters = true
     b.filters = { { index = 1, name = e.filter } }
