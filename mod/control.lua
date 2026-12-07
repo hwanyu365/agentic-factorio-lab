@@ -24,6 +24,7 @@ local bind = require("directive.bind")
 local progress = require("core.progress")
 local consult = require("core.consult")
 local early = require("core.early")
+local steam = require("core.steam")
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
@@ -682,6 +683,55 @@ local function early_give(player)
   cursor.defer(storage.cursor_pending, player.index, game.tick, early.cursor_result(r))
 end
 
+local function steam_protos()
+  local entity, out = prototypes.entity, {}
+  local pump = entity["offshore-pump"]
+  if pump then out.pump = { name = pump.name, pumping_speed = pump.get_pumping_speed() } end
+  local b = entity["boiler"]
+  if b then
+    out.boiler = {
+      name = b.name, tile_width = b.tile_width, tile_height = b.tile_height,
+      max_energy_usage = b.get_max_energy_usage(), target_temperature = b.target_temperature,
+    }
+  end
+  local e = entity["steam-engine"]
+  if e then
+    out.engine = {
+      name = e.name, tile_width = e.tile_width, tile_height = e.tile_height,
+      fluid_usage_per_tick = e.get_fluid_usage_per_tick(), maximum_temperature = e.maximum_temperature,
+      effectivity = e.effectivity,
+    }
+  end
+  local water, vapor = prototypes.fluid["water"], prototypes.fluid["steam"]
+  if water and vapor then
+    out.water_temperature, out.steam_heat_capacity = water.default_temperature, vapor.heat_capacity
+  end
+  local pole = entity["small-electric-pole"]
+  if pole then
+    out.pole = {
+      name = pole.name, supply_area_distance = pole.get_supply_area_distance(),
+      max_wire_distance = pole.get_max_wire_distance(),
+    }
+  end
+  if entity["pipe"] then out.pipe = "pipe" end
+  local coal = prototypes.item["coal"]
+  if coal then out.fuel_value = coal.fuel_value end
+  return out
+end
+
+local function steam_give(player)
+  cancel_cursor(player, "steam_msg")
+  local researched = {}
+  for _, tech in ipairs(steam.TECHS) do
+    local t = player.force.technologies[tech]
+    researched[tech] = t ~= nil and t.researched
+  end
+  local r, err = steam.generate(steam.inputs(gui.steam_input(player), researched, steam_protos()))
+  if not r then return notify(player, "steam_msg", err) end
+  gui.message(player, "steam_msg", steam.view(r))
+  cursor.defer(storage.cursor_pending, player.index, game.tick, steam.cursor_result(r))
+end
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -698,6 +748,7 @@ local CLICKS = {
   ["afl-progress-refresh"] = show_progress,
   ["afl-consult-export"] = export_consult,
   ["afl-early-give"] = early_give,
+  ["afl-steam-give"] = steam_give,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)
