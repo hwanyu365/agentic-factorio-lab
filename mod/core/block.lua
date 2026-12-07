@@ -246,10 +246,10 @@ function Layout:station(role, item, opts)
   local extra = opts.filter and { filter = opts.filter } or nil
   for _, s in ipairs(spans) do
     for x = s[1], s[2] do
-      put(input.inserter, x, ins_y, 1, 1, "north", extra)
+      put(input.inserter, x, ins_y, 1, 1, opts.east and "south" or "north", extra)
     end
   end
-  if opts.west then
+  if opts.west or opts.east then
     return pole_y, first, last, xs + run
   elseif north then
     for x = f.C + 1, last do self:belt(x, belt_y, "west") end
@@ -288,6 +288,19 @@ function Layout:west_fluid(fluid, last_in_y)
   self:pole(C - 1, C + 1)
 end
 
+-- 동쪽 정거장 셋째 재료는 x = L − 4 열을 북쪽으로 흘러 y = C 행에서 서쪽으로 꺾이고, 동쪽 띠 둘째 간선 첫 칸에 동쪽 옆에서 들어간다.
+function Layout:east_unload(item, trunk_x, first_pole_y, first_row_last)
+  local f = self.f
+  local L, C = f.L, f.C
+  local _, first = self:station("unload", item, { east = true, filter = item })
+  local bottom = L - first - 1
+  for y = C + 1, bottom do self:belt(L - 4, y, "north") end
+  for x = trunk_x + 1, L - 4 do self:belt(x, C, "west") end
+  for _, y in ipairs(self:row_xs(C + 1, bottom)) do self:pole(L - 5, y) end
+  self:pole(first_row_last, first_pole_y)
+  self:connect_row(first_pole_y, first_row_last, L - 5)
+end
+
 function M.nearest_tile(cands, ex, ey, range2)
   local best, best_d
   for _, c in ipairs(cands) do
@@ -301,7 +314,7 @@ function M.nearest_tile(cands, ex, ey, range2)
   return best
 end
 
-function Layout:rods(rod_rows, rod_x)
+function Layout:rods(rod_rows, rod_cols)
   local input, f = self.input, self.f
   local range2 = input.rod.range ^ 2
   local rods = {}
@@ -322,7 +335,7 @@ function Layout:rods(rod_rows, rod_x)
       if self:free(x, y, 1, 1) then cands[#cands + 1] = { x, y } end
     end
   end
-  if rod_x then
+  for _, rod_x in ipairs(rod_cols or {}) do
     for y = f.C, f.L - f.C - 1 do
       if self:free(rod_x, y, 1, 1) then cands[#cands + 1] = { rod_x, y } end
     end
@@ -530,6 +543,9 @@ function Layout:east_fluid(fluid, first_in_y, last_in_y)
   end
 end
 
+-- 전주(x0)·가운데 넣는 인서터를 뺀 칸 중 전주에 가장 가까운 칸이다.
+function M.long_offset(w) return w == 3 and 2 or 1 end
+
 local function production_shape(input, f)
   local recipe = input.recipe
   for _, list in ipairs({ recipe.ingredients, recipe.results }) do
@@ -539,12 +555,15 @@ local function production_shape(input, f)
   end
   local fluid = fluid_kind(input)
   if fluid == false then return nil, { code = "does_not_fit", reason = "fluid" } end
-  if #recipe.ingredients > ((fluid and fluid.solid2) and 3 or 2) then
+  if #recipe.ingredients > ((fluid and not fluid.solid2) and 2 or 3) then
     return nil, { code = "does_not_fit", reason = "too_many_ingredients" }
   end
+  local three = not fluid and #recipe.ingredients == 3
+  if three and not input.long_inserter then return nil, { code = "does_not_fit", reason = "too_many_ingredients" } end
   local w = input.machine.w
   local extra = f.fulgora and 1 or 0
-  local s = { w = w, unit = 2 * w + 7 + extra, top = f.C + extra, W = f.L - 2 * f.C - 2, fluid = fluid }
+  local s = { w = w, unit = 2 * w + 7 + extra + (three and 1 or 0), top = f.C + extra, W = f.L - 2 * f.C - 2,
+    fluid = fluid, three = three }
   s.pairs = math.floor((f.L - 2 * f.C - extra) / s.unit)
   -- 유체 블록은 분배기 동쪽 칸을 비워 행 첫 지하 배관이 그 밑을 지난다.
   local piped = fluid and fluid.fluid
@@ -552,6 +571,12 @@ local function production_shape(input, f)
   -- 유체 결과 블록은 마지막 짝 동쪽 지하 배관 한 칸을 더 비운다.
   s.per_row = math.floor((piped and s.W - (fluid.out and 2 or 1) or s.W) / w)
   s.step = w
+  if three then
+    -- 롱 인서터가 재료 벨트 A 끝(x = L − C − 3)을 넘지 않는 기계까지만 둔다.
+    while s.per_row > 0 and s.first_x + (s.per_row - 1) * w + M.long_offset(w) > f.L - f.C - 3 do
+      s.per_row = s.per_row - 1
+    end
+  end
   if fluid and fluid.second then
     s.step = w + 1
     -- 결과 유체 블록은 T·B 행 끝 배관과 결과 간선 열 배관 사이에 한 칸을 더 비워 넣는 망과 빼는 망을 떼어 둔다.
@@ -585,6 +610,9 @@ local HAND = {
   },
 }
 
+-- 설치본 2.1.25 측정(터보 벨트·철판): 롱 인서터의 2칸 떨어진 벨트 집기 (D#74).
+local LONG_PICK = { [0.02] = { 1.2, 2.33, 3.4, 4.53 } }
+
 local function by_belt(rows, speed)
   local list = rows[1][2]
   for _, row in ipairs(rows) do
@@ -609,6 +637,30 @@ local function inserter_limit(input, solids, per_output, lanes, no_drop)
   return math.min(drop, pick * per_output / need) * 60
 end
 
+local function pick_rate(list, hand, lane)
+  if not (list and hand) then return nil end
+  return math.min(by_hand(list, hand), lane)
+end
+
+-- 위쪽 기계는 A(첫째·둘째 재료)를 넣는 인서터, B(셋째 재료)를 롱 인서터로 받고 아래쪽 기계는 그 반대다.
+local function three_limit(input, ings, per_output)
+  local lane = input.belt.speed * 240
+  local long = input.long_inserter
+  local t = HAND[input.inserter_rotation]
+  local near = pick_rate(t and t.pick, input.inserter_hand, lane)
+  local far = pick_rate(LONG_PICK[long.rotation], long.hand, lane)
+  if not (near or far) then return nil end
+  local drop = math.huge
+  if t and input.inserter_hand and not input.inserter_belt_stack then
+    drop = math.min(by_hand(by_belt(t.drop, input.belt.speed), input.inserter_hand), lane)
+  end
+  local a, b = ings[1].amount + ings[2].amount, ings[3].amount
+  local function rate(r, need) return r and r * per_output / need or math.huge end
+  local upper = math.min(drop, rate(near, a), rate(far, b))
+  local lower = math.min(drop, rate(near, b), rate(far, a))
+  return (upper + lower) / 2 * 60
+end
+
 local function production_limits(input, f, s, per_machine)
   local recipe = input.recipe
   local prod = calc.productivity(input.machine, input.research_prod)
@@ -623,7 +675,12 @@ local function production_limits(input, f, s, per_machine)
   -- 유체 블록의 고체 재료와 재료 2종 블록의 재료는 재료마다 벨트 한 줄에 실린다.
   local lanes = (#recipe.ingredients == 1 and not (s.fluid and s.fluid.fluid)) and 2 or 1
   local out = s.fluid and s.fluid.out
-  local per_inserter = not (out and not s.fluid.solid) and inserter_limit(input, solids, per_output, lanes, out) or nil
+  local per_inserter
+  if s.three then
+    per_inserter = three_limit(input, solids, per_output)
+  elseif not (out and not s.fluid.solid) then
+    per_inserter = inserter_limit(input, solids, per_output, lanes, out)
+  end
   local fluid, pump_rate
   if s.fluid then
     pump_rate = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
@@ -800,16 +857,18 @@ local function build_production(input, f, s, machines)
   local used_pairs = math.ceil(machines / (2 * s.per_row))
   local placed = 0
   local first_pole_y, last_pole_y, last_in_y, last_t_y, first_out_y, first_in_y, first_row_last
+  local trunk_b, last_b_y = f.L - f.C + 2, nil
   for k = 0, used_pairs - 1 do
     local y0 = s.top + k * s.unit
     -- 인서터 방향은 집는 쪽을 가리킨다 (설치본 관측).
     -- 유체 블록 기계는 유체 입력 변이 가운데 재료 벨트를 향한다.
     local flip = fluid and (fluid.side == "south" or melt == "north")
+    local g = s.three and 1 or 0
     local rows = {
       { machine_y = y0 + 2, out_y = y0 + 1, in_y = y0 + 2 + w, from = "south",
         dir = (fluid and not flip) and "south" or "north" },
       {
-        machine_y = y0 + 5 + w, out_y = y0 + 5 + 2 * w, in_y = y0 + 4 + w, from = "north",
+        machine_y = y0 + 5 + w + g, out_y = y0 + 5 + 2 * w + g, in_y = y0 + 4 + w + g, from = "north",
         dir = flip and "south" or "north",
       },
     }
@@ -818,7 +877,16 @@ local function build_production(input, f, s, machines)
     for x = f.C + 1, trunk_out - 1 do
       if not fluid_out then lay:belt(x, y0, "east") end
       if x < trunk_out - 1 and (not piped or (fluid.side and solid)) then lay:belt(x, material_y, "east") end
-      if not fluid_out then lay:belt(x, y0 + 6 + 2 * w, "east") end
+      if not fluid_out then lay:belt(x, y0 + 6 + 2 * w + g, "east") end
+    end
+    if s.three then
+      local b_y = material_y + 1
+      last_b_y = b_y
+      if k < used_pairs - 1 then lay:add(input.splitter, trunk_b - 1, material_y, 2, 1, "south") end
+      lay:belt(trunk_b - 1, b_y, "west")
+      lay:add(input.underground.name, trunk_out + 1, b_y, 1, 1, "west", { type = "input" })
+      lay:add(input.underground.name, trunk_out - 1, b_y, 1, 1, "west", { type = "output" })
+      for x = f.C + 2, trunk_out - 2 do lay:belt(x, b_y, "west") end
     end
     local row_xs = {}
     for n, r in ipairs(rows) do
@@ -830,6 +898,11 @@ local function build_production(input, f, s, machines)
           lay:add(input.machine.name, x0, r.machine_y, w, w, r.dir, { recipe = recipe.name })
           if not fluid_out then lay:add(input.inserter, mid, r.out_y, 1, 1, r.from) end
           if not piped then lay:add(input.inserter, mid, r.in_y, 1, 1, r.from) end
+          if s.three then
+            -- 분배기 자리라 x0 전주가 없는 기계는 다음 기계 전주 쪽 칸을 쓴다.
+            local off = lay:free(x0, r.in_y, 1, 1) and M.long_offset(w) or w - 1
+            lay:add(input.long_inserter.name, x0 + off, r.in_y, 1, 1, r.from)
+          end
           if not fluid_out then lay:pole(x0, r.out_y) end
           if not piped then lay:pole(x0, r.in_y) end
           xs[#xs + 1] = x0
@@ -854,7 +927,7 @@ local function build_production(input, f, s, machines)
         if (two or melt) and fluid_out then
           -- 결과 유체 상자 하나가 두 출력 모서리에 모두 붙어 빼는 행 배관 한 줄이 모든 기계를 한 망으로 잇는다.
           for x = f.C + 2, trunk_out do lay:add(input.pipe, x, r.out_y, 1, 1) end
-          local pole_y = n == 1 and y0 or y0 + 6 + 2 * w
+          local pole_y = n == 1 and y0 or y0 + 6 + 2 * w + g
           lay:pole_row(pole_y, f.C + 1, f.L - f.C - 2)
           first_pole_y = first_pole_y or pole_y
           last_pole_y = math.max(last_pole_y or 0, pole_y, melt and r.in_y or 0)
@@ -869,6 +942,12 @@ local function build_production(input, f, s, machines)
     if two and #row_xs[1] > 0 then
       two_fluid_rows(lay, rows, row_xs[1], #row_xs[2])
       last_in_y, last_t_y = rows[2].in_y, rows[1].in_y
+    end
+  end
+  if s.three then
+    lay:belt(trunk_b, f.C, "south")
+    for y = f.C + 1, last_b_y do
+      if lay:free(trunk_b, y, 1, 1) then lay:belt(trunk_b, y, y == last_b_y and "west" or "south") end
     end
   end
   if solid then
@@ -917,6 +996,7 @@ local function build_production(input, f, s, machines)
   elseif piped then
     lay:west_fluid(fluid.fluid.name, last_in_y)
   else
+    if s.three then lay:east_unload(recipe.ingredients[3].name, trunk_b, first_pole_y, first_row_last) end
     -- 하역 인서터는 벨트 한 줄에만 놓는다 → 재료가 1종이어도 서쪽 정거장이 간선 다른 줄을 채운다.
     local west_item = second and second.name or first_item
     -- 용해 블록의 첫 전주 행 (C − 1, C) 칸은 서쪽 하역 벨트라 한 행 아래에서 잇는다.
@@ -925,7 +1005,7 @@ local function build_production(input, f, s, machines)
   if f.fulgora then
     local rows = { 5, f.L - 6 }
     for k = 0, s.pairs do rows[#rows + 1] = f.C + k * s.unit end
-    lay:rods(rows, 5)
+    lay:rods(rows, { 5, (s.three or (fluid and fluid.east)) and f.L - 7 or nil })
   end
   return { entities = lay.entities, tracks = lay.tracks }
 end
@@ -1045,6 +1125,10 @@ function M.generate(input)
       needs[#needs + 1] = input.pipe_to_ground.name
       if fluid.solid and not fluid.side then needs[#needs + 1] = input.underground.name end
     end
+  end
+  if input.kind ~= "mining" and fluid == nil and #input.recipe.ingredients == 3 and input.long_inserter then
+    needs[#needs + 1] = input.long_inserter.name
+    needs[#needs + 1] = input.underground.name
   end
   for _, name in ipairs(needs) do
     if not input.enabled[name] then return nil, { code = "locked", tech = input.unlocked_by[name] } end
