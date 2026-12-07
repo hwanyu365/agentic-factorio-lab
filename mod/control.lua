@@ -70,7 +70,8 @@ local function holding_tool(player)
 end
 
 local function give(player, where, set)
-  local ok, err = cursor.give(function() return player.clear_cursor() end, set)
+  local ok, err = cursor.give(function() return player.cursor_stack ~= nil end,
+    function() return player.clear_cursor() end, set)
   if not ok then notify(player, where, err) end
   return ok
 end

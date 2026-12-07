@@ -5,7 +5,7 @@ TestCursor = {}
 
 TestCursor["test TC#67 커서를 비우지 못하면 쥐여 주지 않고 안내한다"] = function()
   local given = 0
-  local ok, err = cursor.give(function() return false end, function() given = given + 1 end)
+  local ok, err = cursor.give(function() return true end, function() return false end, function() given = given + 1 end)
   lu.assertNil(ok)
   lu.assertEquals(err, "cursor-not-empty")
   lu.assertEquals(given, 0)
@@ -13,8 +13,19 @@ end
 
 TestCursor["test TC#67 커서를 비우면 쥐여 준다"] = function()
   local given = 0
-  lu.assertTrue(cursor.give(function() return true end, function() given = given + 1 end))
+  lu.assertTrue(cursor.give(function() return true end, function() return true end, function() given = given + 1 end))
   lu.assertEquals(given, 1)
+end
+
+TestCursor["test TC#303 커서 스택이 없으면 비우거나 쥐여 주지 않고 no-cursor 를 돌려준다"] = function()
+  local cleared, given = 0, 0
+  local ok, err = cursor.give(function() return false end,
+    function() cleared = cleared + 1; return true end,
+    function() given = given + 1 end)
+  lu.assertNil(ok)
+  lu.assertEquals(err, "no-cursor")
+  lu.assertEquals(cleared, 0)
+  lu.assertEquals(given, 0)
 end
 
 TestCursor["test TC#76 커서 결과는 만든 틱에는 대상이 아니고 뒤 틱에 한 번만 대상이 되며 그때 지워진다"] = function()

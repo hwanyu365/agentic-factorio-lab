@@ -5,6 +5,7 @@ local PARAMS = {
   ["no-grid"] = {},
   ["no-blocks"] = {},
   ["cursor-not-empty"] = {},
+  ["no-cursor"] = {},
   blocks_exist = {},
   invalid_origin = {},
   no_origin = {},

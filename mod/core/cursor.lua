@@ -31,7 +31,8 @@ local function incomplete(result)
   return { code = "book_incomplete", filled = result.rest.next - 1, pages = #result.payload.pages }
 end
 
-function M.give(clear, set)
+function M.give(has, clear, set)
+  if not has() then return nil, "no-cursor" end
   if not clear() then return nil, "cursor-not-empty" end
   set()
   return true
