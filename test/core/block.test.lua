@@ -178,8 +178,11 @@ local function assert_inside_frame(input, east)
   local plan = assert(block.generate(input))
   local L = input.pitch - grid.CONST.B
   local C = grid.CONST.C
+  local checked = {}
   for _, b in ipairs(plan.blocks) do
-    for _, e in ipairs(b.entities) do
+    local entities = checked[b.entities] and {} or b.entities
+    checked[b.entities] = true
+    for _, e in ipairs(entities) do
       if not BAND[e.name] then
         local msg = e.name .. " at " .. e.x .. "," .. e.y
         local west = e.x >= 0 and e.x + e.w <= C and e.y >= C and e.y + e.h <= L - C
@@ -241,33 +244,60 @@ end
 local function assert_powered(input)
   local plan = assert(block.generate(input))
   local consumers = F.consumers()
+  local checked = {}
   for _, b in ipairs(plan.blocks) do
+    if checked[b.entities] then goto continue end
+    checked[b.entities] = true
     local poles = {}
     for _, e in ipairs(b.entities) do if e.name == input.pole.name then poles[#poles + 1] = e end end
     lu.assertTrue(#poles > 0)
+    -- 큰 블록은 전주·소비 건물이 수천 개라 모든 쌍을 보면 테스트가 수십 초 걸린다 → 전주를 칸으로 묶어 닿을 수 있는 칸만 본다.
+    local EMPTY = {}
+    local function buckets(size)
+      local cells = {}
+      for i, p in ipairs(poles) do
+        local px, py = center(p)
+        local k = math.floor(px / size) * 65536 + math.floor(py / size)
+        cells[k] = cells[k] or {}
+        table.insert(cells[k], i)
+      end
+      return function(x1, y1, x2, y2, fn)
+        for cx = math.floor(x1 / size), math.floor(x2 / size) do
+          for cy = math.floor(y1 / size), math.floor(y2 / size) do
+            for _, i in ipairs(cells[cx * 65536 + cy] or EMPTY) do
+              if fn(i) then return true end
+            end
+          end
+        end
+      end
+    end
+    local supply = input.pole.supply
+    local near = buckets(math.max(supply, 1))
     for _, e in ipairs(b.entities) do
       if consumers[e.name] then
-        local ok = false
-        for _, p in ipairs(poles) do
-          local px, py = center(p)
-          if overlaps(e, px, py, input.pole.supply) then ok = true break end
-        end
+        local ok = near(e.x - supply, e.y - supply, e.x + e.w + supply, e.y + e.h + supply, function(i)
+          local px, py = center(poles[i])
+          return overlaps(e, px, py, supply)
+        end)
         lu.assertTrue(ok, e.name .. " at " .. e.x .. "," .. e.y .. " has no power")
       end
     end
+    local wire = input.pole.wire
+    local wired = buckets(wire)
     local seen, stack = { [1] = true }, { 1 }
     while #stack > 0 do
       local i = table.remove(stack)
       local ax, ay = center(poles[i])
-      for j, q in ipairs(poles) do
-        local bx, by = center(q)
-        if not seen[j] and (ax - bx) ^ 2 + (ay - by) ^ 2 <= input.pole.wire ^ 2 then
+      wired(ax - wire, ay - wire, ax + wire, ay + wire, function(j)
+        local bx, by = center(poles[j])
+        if not seen[j] and (ax - bx) ^ 2 + (ay - by) ^ 2 <= wire ^ 2 then
           seen[j] = true
           stack[#stack + 1] = j
         end
-      end
+      end)
     end
     for j = 1, #poles do lu.assertTrue(seen[j], "pole " .. j .. " is not connected") end
+    ::continue::
   end
 end
 
