@@ -161,12 +161,12 @@ TestProgress["test TC#276 어댑터 변환은 연구 완료 기술만, 생산 �
   lu.assertEquals(zero["iron-plate"], 0)
 end
 
-TestProgress["test TC#337 단계 도구는 start 초반 배치, power 증기 전력, logistics 메인버스, oil 석유, robots 물류 로봇이고 나머지는 없다"] = function()
+TestProgress["test TC#337 단계 도구는 §4.1 대로이고 science·megabase 는 메가시티, rail 은 없다"] = function()
   local tools = {}
   for _, s in ipairs(progress.STAGES) do tools[s.id] = s.tool or false end
   lu.assertEquals(tools, {
     start = "early", power = "steam", logistics = "bus", oil = "oil", rail = false, robots = "robots",
-    science = false, megabase = false,
+    science = "city", megabase = "city",
   })
 end
 

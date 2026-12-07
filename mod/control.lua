@@ -28,6 +28,7 @@ local steam = require("core.steam")
 local robots = require("core.robots")
 local bus = require("core.bus")
 local oil = require("core.oil")
+local city = require("core.city")
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
@@ -861,6 +862,21 @@ local function oil_calc(player)
   gui.message(player, "oil_msg", oil.view(r))
 end
 
+local function city_calc(player)
+  local r, err = city.plan(city.inputs(gui.city_input(player), input.bus(player.force)))
+  gui.city_show(player, nil)
+  if not r then return notify(player, "city_msg", err) end
+  gui.message(player, "city_msg", nil)
+  gui.city_show(player, city.view(r, input.resource))
+end
+
+local function city_fill(player, element)
+  if gui.city_fill(player, element.tags) then return gui.message(player, "city_msg", nil) end
+  local text = { "afl-bus.city-missing" }
+  player.print(text)
+  gui.message(player, "city_msg", text)
+end
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -881,12 +897,14 @@ local CLICKS = {
   ["afl-robots-calc"] = robots_calc,
   ["afl-bus-calc"] = bus_calc,
   ["afl-oil-calc"] = oil_calc,
+  ["afl-city-calc"] = city_calc,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)
   if not e.element.valid then return end
   local player = game.get_player(e.player_index)
   if e.element.tags.afl_upgrade then return approve_upgrade(player, e.element) end
+  if e.element.tags.afl_city then return city_fill(player, e.element) end
   local handler = CLICKS[e.element.name]
   if handler then handler(player, e.element) end
 end)

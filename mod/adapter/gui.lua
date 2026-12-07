@@ -136,6 +136,17 @@ local function progress_tab(pane, r)
   r.oil_target = number(oil, "afl-oil-target", "30")
   primary(oil, "afl-oil-calc", { "afl-gui.oil-calc" })
   r.oil_msg = message(flow)
+  flow = tool("city")
+  heading(flow, { "afl-gui.city-title" })
+  local city = line_row(flow)
+  city.add({ type = "label", caption = { "afl-gui.city-target" } })
+  r.city_target = number(city, "afl-city-target", "60")
+  primary(city, "afl-city-calc", { "afl-gui.city-calc" })
+  r.city_msg = message(flow)
+  local scroll = flow.add({ type = "scroll-pane", vertical_scroll_policy = "auto", horizontal_scroll_policy = "never" })
+  scroll.style.maximal_height = 300
+  r.city_table = scroll.add({ type = "table", column_count = 4 })
+  r.city_table.style.horizontal_spacing = 12
   flow = tool("robots")
   heading(flow, { "afl-gui.robots-title" })
   local robots = line_row(flow)
@@ -175,6 +186,7 @@ local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4 }
 
 local function plan_tab(pane, r)
   local flow = content(pane, { "afl-gui.tab-plan" })
+  r.plan_tab = #pane.tabs
   local row = line_row(flow)
   r.kind = row.add({
     type = "drop-down", name = "afl-kind", selected_index = 1,
@@ -525,6 +537,56 @@ function M.oil_input(player)
   local r = refs(player.index)
   if not alive(r.oil_target) then return nil end
   return tonumber(r.oil_target.text)
+end
+
+function M.city_input(player)
+  local r = refs(player.index)
+  if not alive(r.city_target) then return nil end
+  return tonumber(r.city_target.text)
+end
+
+local function city_line(t, line, caption)
+  t.add({ type = "label", caption = "[" .. line.kind .. "=" .. line.item .. "]" })
+  t.add({ type = "label", caption = { "afl-bus.city-rate", line.rate } })
+  t.add({ type = "label", caption = line.machine and { "afl-bus.city-machine", "[item=" .. line.machine .. "]",
+    line.machines } or "" })
+  if line.action then
+    local a = line.action
+    local b = t.add({
+      type = "button", caption = caption, tags = { afl_city = a.kind, name = a.name, target = a.target },
+    })
+    b.style.height = 24
+    b.style.minimal_width = 0
+  else
+    t.add({ type = "empty-widget" })
+  end
+end
+
+function M.city_show(player, view)
+  local r = refs(player.index)
+  if not alive(r.city_table) then return end
+  r.city_table.clear()
+  if not view then return end
+  for _, line in ipairs(view.rows) do city_line(r.city_table, line, { "afl-gui.city-block" }) end
+  for _, line in ipairs(view.raw) do city_line(r.city_table, line, { "afl-gui.city-mine" }) end
+end
+
+-- 버튼 태그는 계산 당시 원형 이름이다 → 모드가 바뀐 뒤 옛 표의 버튼일 수 있다.
+function M.city_fill(player, tags)
+  local r = refs(player.index)
+  if not (alive(r.kind) and alive(r.pane)) then return false end
+  local mining = tags.afl_city == "mining"
+  local entity = mining and prototypes.entity[tags.name]
+  if mining and not (entity and entity.type == "resource") then return false end
+  if not mining and not prototypes.recipe[tags.name] then return false end
+  r.kind.selected_index = KIND_INDEX[tags.afl_city]
+  r.recipe.elem_value = not mining and tags.name or nil
+  r.resource.elem_value = mining and tags.name or nil
+  r.target.text = tostring(tags.target)
+  r.pane.selected_tab_index = r.plan_tab
+  local product = mining and "item" or (prototypes.item[tags.name] and "item" or "fluid")
+  say(r.plan_msg, { "afl-bus.city-filled", "[" .. product .. "=" .. tags.name .. "]", tags.target })
+  return true
 end
 
 function M.robots_input(player)

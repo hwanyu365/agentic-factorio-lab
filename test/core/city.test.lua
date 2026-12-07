@@ -1,0 +1,210 @@
+local lu = require("luaunit")
+local city = require("core.city")
+local bus = require("core.bus")
+local notice = require("core.notice")
+
+local function I(name, amount) return { type = "item", name = name, amount = amount } end
+local function F(name, amount) return { type = "fluid", name = name, amount = amount } end
+
+local function R(energy, ingredients, results)
+  return { energy = energy, ingredients = ingredients, results = results, categories = { "crafting" }, enabled = true }
+end
+
+-- 2.1.25 덤프의 과학 팩 5종 트리 레시피
+local function recipes()
+  local t = {
+    ["automation-science-pack"] = R(5, { I("copper-plate", 1), I("iron-gear-wheel", 1) },
+      { I("automation-science-pack", 1) }),
+    ["copper-plate"] = R(3.2, { I("copper-ore", 1) }, { I("copper-plate", 1) }),
+    ["iron-gear-wheel"] = R(0.5, { I("iron-plate", 2) }, { I("iron-gear-wheel", 1) }),
+    ["iron-plate"] = R(3.2, { I("iron-ore", 1) }, { I("iron-plate", 1) }),
+    ["logistic-science-pack"] = R(6, { I("inserter", 1), I("transport-belt", 1) }, { I("logistic-science-pack", 1) }),
+    ["inserter"] = R(0.5, { I("electronic-circuit", 1), I("iron-gear-wheel", 1), I("iron-plate", 1) },
+      { I("inserter", 1) }),
+    ["electronic-circuit"] = R(0.5, { I("iron-plate", 1), I("copper-cable", 3) }, { I("electronic-circuit", 1) }),
+    ["copper-cable"] = R(0.5, { I("copper-plate", 1) }, { I("copper-cable", 2) }),
+    ["transport-belt"] = R(0.5, { I("iron-plate", 1), I("iron-gear-wheel", 1) }, { I("transport-belt", 2) }),
+    ["chemical-science-pack"] = R(24, { I("engine-unit", 2), I("advanced-circuit", 3), I("sulfur", 1) },
+      { I("chemical-science-pack", 2) }),
+    ["engine-unit"] = R(10, { I("steel-plate", 1), I("iron-gear-wheel", 1), I("pipe", 2) }, { I("engine-unit", 1) }),
+    ["steel-plate"] = R(16, { I("iron-plate", 5) }, { I("steel-plate", 1) }),
+    ["pipe"] = R(0.5, { I("iron-plate", 1) }, { I("pipe", 1) }),
+    ["advanced-circuit"] = R(6, { I("electronic-circuit", 2), I("plastic-bar", 2), I("copper-cable", 4) },
+      { I("advanced-circuit", 1) }),
+    ["plastic-bar"] = R(1, { F("petroleum-gas", 20), I("coal", 1) }, { I("plastic-bar", 2) }),
+    ["sulfur"] = R(1, { F("water", 30), F("petroleum-gas", 30) }, { I("sulfur", 2) }),
+    ["production-science-pack"] = R(21, { I("electric-furnace", 1), I("productivity-module", 1), I("rail", 30) },
+      { I("production-science-pack", 3) }),
+    ["electric-furnace"] = R(5, { I("steel-plate", 10), I("advanced-circuit", 5), I("stone-brick", 10) },
+      { I("electric-furnace", 1) }),
+    ["stone-brick"] = R(3.2, { I("stone", 2) }, { I("stone-brick", 1) }),
+    ["productivity-module"] = R(15, { I("advanced-circuit", 5), I("electronic-circuit", 5) },
+      { I("productivity-module", 1) }),
+    ["rail"] = R(0.5, { I("stone", 1), I("iron-stick", 1), I("steel-plate", 1) }, { I("rail", 2) }),
+    ["iron-stick"] = R(0.5, { I("iron-plate", 1) }, { I("iron-stick", 2) }),
+    ["utility-science-pack"] = R(21, { I("low-density-structure", 3), I("processing-unit", 2),
+      I("flying-robot-frame", 1) }, { I("utility-science-pack", 3) }),
+    ["low-density-structure"] = R(15, { I("steel-plate", 2), I("copper-plate", 20), I("plastic-bar", 5) },
+      { I("low-density-structure", 1) }),
+    ["processing-unit"] = R(10, { I("electronic-circuit", 20), I("advanced-circuit", 2), F("sulfuric-acid", 5) },
+      { I("processing-unit", 1) }),
+    ["sulfuric-acid"] = R(1, { I("sulfur", 5), I("iron-plate", 1), F("water", 100) }, { F("sulfuric-acid", 50) }),
+    ["flying-robot-frame"] = R(20, { I("electric-engine-unit", 1), I("battery", 2), I("steel-plate", 1),
+      I("electronic-circuit", 3) }, { I("flying-robot-frame", 1) }),
+    ["electric-engine-unit"] = R(10, { I("engine-unit", 1), F("lubricant", 15), I("electronic-circuit", 2) },
+      { I("electric-engine-unit", 1) }),
+    ["lubricant"] = R(1, { F("heavy-oil", 10) }, { F("lubricant", 10) }),
+    ["battery"] = R(4, { F("sulfuric-acid", 20), I("iron-plate", 1), I("copper-plate", 1) }, { I("battery", 1) }),
+  }
+  for name, r in pairs(t) do r.name = name end
+  return t
+end
+
+local MACHINE = { name = "assembling-machine-3", speed = 1, base_productivity = 0 }
+
+local function protos(t, machine)
+  t = t or recipes()
+  return {
+    recipe = function(name) return t[name] end,
+    machine = function() return machine == nil and MACHINE or machine end,
+  }
+end
+
+local function by_item(list)
+  local out = {}
+  for _, e in ipairs(list) do out[e.item] = e end
+  return out
+end
+
+local function order(list)
+  local out = {}
+  for _, e in ipairs(list) do out[#out + 1] = e.item end
+  return out
+end
+
+TestCity = {}
+
+TestCity["test TC#369 과학 팩 5종 각 60/분의 레시피 줄·원료 줄과 분당 양 순서"] = function()
+  local r = assert(city.plan(city.inputs(60, protos())))
+  local rows = by_item(r.rows)
+  for item, rate in pairs({
+    rail = 600, ["electric-furnace"] = 20, ["productivity-module"] = 20, ["low-density-structure"] = 60,
+    ["processing-unit"] = 40, ["flying-robot-frame"] = 20, ["sulfuric-acid"] = 1000, lubricant = 300,
+  }) do
+    lu.assertNotNil(rows[item], item)
+    lu.assertAlmostEquals(rows[item].rate, rate, 1e-6, item)
+  end
+  lu.assertEquals(rows["sulfuric-acid"].kind, "fluid")
+  lu.assertEquals(rows.lubricant.kind, "fluid")
+  lu.assertEquals(rows.rail.kind, "item")
+  lu.assertEquals(rows.rail.machines, 3)
+  lu.assertEquals(rows.rail.machine, "assembling-machine-3")
+  lu.assertEquals(order(r.raw), { "petroleum-gas", "iron-ore", "copper-ore", "water", "stone", "coal", "heavy-oil" })
+  local raw = by_item(r.raw)
+  for item, rate in pairs({
+    ["petroleum-gas"] = 12350, ["iron-ore"] = 6320, ["copper-ore"] = 4740, water = 3950, stone = 700, coal = 520,
+    ["heavy-oil"] = 300,
+  }) do
+    lu.assertAlmostEquals(raw[item].rate, rate, 1e-6, item)
+  end
+  lu.assertEquals(raw["heavy-oil"].kind, "fluid")
+  lu.assertEquals(raw.stone.kind, "item")
+  lu.assertNil(raw["sulfuric-acid"])
+  lu.assertNil(raw.lubricant)
+  for i = 2, #r.rows do
+    local a, b = r.rows[i - 1], r.rows[i]
+    lu.assertTrue(a.rate > b.rate or (a.rate == b.rate and a.item < b.item), b.item)
+  end
+end
+
+TestCity["test TC#370 목표·꺼진 레시피·기계 없음·유체 순환 실패와 메인버스 계획은 유체를 따라가지 않는다"] = function()
+  for _, t in ipairs({ 0, -1, math.huge, 0 / 0, "60" }) do
+    local r, err = city.plan(city.inputs(t, protos()))
+    lu.assertNil(r)
+    lu.assertEquals(err, { code = "bad_target" }, tostring(t))
+  end
+  local t = recipes()
+  t["rail"].enabled, t["rail"].tech = false, "railway"
+  t["battery"].enabled, t["battery"].tech = false, "battery"
+  t["sulfur"].enabled, t["sulfur"].tech = false, "sulfur-processing"
+  local _, err = city.plan(city.inputs(60, protos(t)))
+  lu.assertEquals(err, { code = "locked", tech = "sulfur-processing" })
+  t = recipes()
+  t["rail"].enabled, t["rail"].tech = false, "railway"
+  t["battery"].enabled, t["battery"].tech = false, "battery"
+  _, err = city.plan(city.inputs(60, protos(t)))
+  lu.assertEquals(err, { code = "locked", tech = "railway" })
+  _, err = city.plan(city.inputs(60, protos(nil, false)))
+  lu.assertEquals(err, { code = "bus_no_machine" })
+  t = recipes()
+  t["lubricant"].ingredients = { F("lubricant", 10) }
+  _, err = city.plan(city.inputs(60, protos(t)))
+  lu.assertEquals(err, { code = "bus_cycle" })
+  local p = protos()
+  p.belt = { name = "transport-belt", speed = 0.03125 }
+  local b = assert(bus.plan({ target = 60, targets = city.TARGETS, recipe = p.recipe, machine = p.machine,
+    belt = p.belt }))
+  local raw = by_item(b.raw)
+  lu.assertEquals(raw["sulfuric-acid"].kind, "fluid")
+  lu.assertEquals(raw.lubricant.kind, "fluid")
+  lu.assertNil(by_item(b.lines)["sulfuric-acid"])
+end
+
+local function locale_keys(lang)
+  local keys, section = {}, nil
+  for line in io.lines("mod/locale/" .. lang .. "/locale.cfg") do
+    local name = line:match("^%[(.+)%]$")
+    if name then
+      section = name
+    else
+      local k = line:match("^([^=]+)=")
+      if k then keys[section .. "." .. k] = true end
+    end
+  end
+  return keys
+end
+
+TestCity["test TC#371 보기는 레시피 줄마다 블록 버튼, 자원 원광 원료 줄에만 채굴 버튼을 담고 문구 키가 있다"] = function()
+  local r = {
+    rows = {
+      { item = "sulfuric-acid", kind = "fluid", rate = 1000, machines = 2, machine = "chemical-plant" },
+      { item = "rail", kind = "item", rate = 600.04, machines = 3, machine = "assembling-machine-3" },
+    },
+    raw = {
+      { item = "petroleum-gas", kind = "fluid", rate = 12350 },
+      { item = "iron-ore", kind = "item", rate = 6320.01 },
+      { item = "wood", kind = "item", rate = 2 },
+    },
+  }
+  local asked = {}
+  local v = city.view(r, function(item)
+    asked[#asked + 1] = item
+    return item == "iron-ore"
+  end)
+  lu.assertEquals(v.rows, {
+    { kind = "fluid", item = "sulfuric-acid", rate = 1000, machine = "chemical-plant", machines = 2,
+      action = { kind = "production", name = "sulfuric-acid", target = 1000 } },
+    { kind = "item", item = "rail", rate = 600, machine = "assembling-machine-3", machines = 3,
+      action = { kind = "production", name = "rail", target = 601 } },
+  })
+  lu.assertEquals(v.raw, {
+    { kind = "fluid", item = "petroleum-gas", rate = 12350 },
+    { kind = "item", item = "iron-ore", rate = 6320, action = { kind = "mining", name = "iron-ore", target = 6321 } },
+    { kind = "item", item = "wood", rate = 2 },
+  })
+  lu.assertEquals(asked, { "iron-ore", "wood" })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    for _, k in ipairs({ "afl-gui.city-title", "afl-gui.city-target", "afl-gui.city-calc", "afl-gui.city-block",
+      "afl-gui.city-mine", "afl-bus.city-rate", "afl-bus.city-machine",
+      "afl-bus.city-filled", "afl-bus.city-missing", "afl-notice.bad_target",
+      "afl-notice.locked", "afl-notice.bus_no_machine", "afl-notice.bus_cycle" }) do
+      lu.assertTrue(keys[k], lang .. " " .. k)
+    end
+  end
+  lu.assertEquals(notice.localise({ code = "bus_no_machine" }), { "afl-notice.bus_no_machine" })
+  local text = io.open("mod/core/city.lua"):read("*a")
+  for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do
+    lu.assertNil(text:find("%f[%w_]" .. name .. "%f[^%w_]"), name)
+  end
+end

@@ -35,8 +35,11 @@ M.STAGES = {
     id = "robots", tool = "robots", how = true,
     techs = { "construction-robotics", "solar-energy", "electric-energy-accumulators" }, items = {},
   },
-  { id = "science", techs = { "production-science-pack", "utility-science-pack" }, items = each_science(60) },
-  { id = "megabase", techs = {}, items = each_science(1000) },
+  {
+    id = "science", tool = "city", techs = { "production-science-pack", "utility-science-pack" },
+    items = each_science(60),
+  },
+  { id = "megabase", tool = "city", techs = {}, items = each_science(1000) },
 }
 
 local function goals_of(stage, researched, production)
