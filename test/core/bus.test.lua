@@ -221,3 +221,30 @@ TestBus["test TC#319 메인버스 계획 모듈은 게임 전역을 쓰지 않�
   end
   lu.assertTrue(#text > 0)
 end
+
+TestBus["test TC#374 범주별 최선 기계 중 최선은 전체 후보에서 고른 최선과 같다"] = function()
+  local function m(name, speed, prod) return { name = name, speed = speed, base_productivity = prod } end
+  local cats = {
+    crafting = { m("assembling-machine-2", 0.75, 0), m("assembling-machine-3", 1.25, 0), m("b-same", 1.25, 0) },
+    electronics = { m("electromagnetic-plant", 2, 0.5), m("a-fast", 2, 0.5), m("slow", 2, 0) },
+    metallurgy = { m("foundry", 4, 0.5) },
+  }
+  local function pick(list)
+    local chosen = false
+    for _, x in ipairs(list) do if bus.better(x, chosen) then chosen = x end end
+    return chosen
+  end
+  for _, names in ipairs({ { "crafting" }, { "crafting", "electronics" }, { "electronics", "crafting" },
+    { "metallurgy", "crafting", "electronics" } }) do
+    local all, per = {}, {}
+    for _, c in ipairs(names) do
+      for _, x in ipairs(cats[c]) do all[#all + 1] = x end
+      per[#per + 1] = pick(cats[c])
+    end
+    lu.assertEquals(pick(per), pick(all), table.concat(names, ","))
+  end
+  lu.assertEquals(pick(cats.crafting).name, "assembling-machine-3")
+  lu.assertEquals(pick(cats.electronics).name, "a-fast")
+  lu.assertEquals(pick({ m("x", 2, 0), m("y", 2, 0.5) }).name, "y")
+  lu.assertFalse(bus.better(m("z", 1, 0), m("z", 1, 0)))
+end
