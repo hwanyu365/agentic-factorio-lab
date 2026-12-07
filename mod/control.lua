@@ -27,6 +27,7 @@ local early = require("core.early")
 local steam = require("core.steam")
 local robots = require("core.robots")
 local bus = require("core.bus")
+local oil = require("core.oil")
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
@@ -772,6 +773,12 @@ local function bus_calc(player)
   gui.message(player, "bus_msg", bus.view(r))
 end
 
+local function oil_calc(player)
+  local r, err = oil.plan(oil.inputs(gui.oil_input(player), input.bus(player.force)))
+  if not r then return notify(player, "oil_msg", err) end
+  gui.message(player, "oil_msg", oil.view(r))
+end
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -791,6 +798,7 @@ local CLICKS = {
   ["afl-steam-give"] = steam_give,
   ["afl-robots-calc"] = robots_calc,
   ["afl-bus-calc"] = bus_calc,
+  ["afl-oil-calc"] = oil_calc,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)

@@ -35,6 +35,7 @@ local function sorted(list)
   end)
   return list
 end
+M.sorted = sorted
 
 function M.plan(a)
   if not positive(a.target) then return nil, { code = "bad_target" } end
@@ -68,7 +69,7 @@ function M.plan(a)
     end
     return nil
   end
-  for _, t in ipairs(M.TARGETS) do
+  for _, t in ipairs(a.targets or M.TARGETS) do
     local err = visit(t, "item", a.target, 1)
     if err then return nil, err end
   end
@@ -89,7 +90,7 @@ function M.plan(a)
   return out
 end
 
-local function round(v)
+function M.round(v)
   return math.floor(v * 10 + 0.5) / 10
 end
 
@@ -98,7 +99,7 @@ local function icon(kind, name)
 end
 
 -- 로컬라이즈 문자열 하나는 매개변수 20개까지다 → 넘으면 앞부분을 한 겹 감싼다.
-local function join(parts)
+function M.join(parts)
   local out = { "" }
   for i, p in ipairs(parts) do
     if i > 1 then out[#out + 1] = ", " end
@@ -112,19 +113,19 @@ function M.view(r)
   local bus, lines, raw = {}, {}, {}
   for _, e in ipairs(r.bus) do
     bus[#bus + 1] = {
-      "afl-bus.bus-item", icon("item", e.item), round(e.rate), e.belts, icon("item", e.machine), e.machines,
+      "afl-bus.bus-item", icon("item", e.item), M.round(e.rate), e.belts, icon("item", e.machine), e.machines,
     }
   end
   for _, e in ipairs(r.lines) do
     lines[#lines + 1] = {
-      "afl-bus.line-item", icon("item", e.item), round(e.rate), icon("item", e.machine), e.machines,
+      "afl-bus.line-item", icon("item", e.item), M.round(e.rate), icon("item", e.machine), e.machines,
     }
   end
   for _, e in ipairs(r.raw) do
-    raw[#raw + 1] = { "afl-bus.raw-item", icon(e.kind, e.item), round(e.rate) }
+    raw[#raw + 1] = { "afl-bus.raw-item", icon(e.kind, e.item), M.round(e.rate) }
   end
   return {
-    "", { "afl-bus.bus", join(bus) }, "\n", { "afl-bus.lines", join(lines) }, "\n", { "afl-bus.raw", join(raw) },
+    "", { "afl-bus.bus", M.join(bus) }, "\n", { "afl-bus.lines", M.join(lines) }, "\n", { "afl-bus.raw", M.join(raw) },
   }
 end
 
