@@ -38,6 +38,9 @@ local function recipe_filters()
   return out
 end
 
+local KINDS = { "production", "mining", "power" }
+local KIND_INDEX = { production = 1, mining = 2, power = 3 }
+
 local function plan_tab(pane, r)
   local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-plan" } })
   local flow = pane.add({ type = "flow", direction = "vertical" })
@@ -45,7 +48,7 @@ local function plan_tab(pane, r)
   local row = flow.add({ type = "flow", direction = "horizontal" })
   r.kind = row.add({
     type = "drop-down", name = "afl-kind", selected_index = 1,
-    items = { { "afl-gui.kind-production" }, { "afl-gui.kind-mining" } },
+    items = { { "afl-gui.kind-production" }, { "afl-gui.kind-mining" }, { "afl-gui.kind-power" } },
   })
   r.recipe = row.add({
     type = "choose-elem-button", name = "afl-recipe", elem_type = "recipe", elem_filters = recipe_filters(),
@@ -270,7 +273,7 @@ end
 
 local function restore(r, last)
   if not last then return end
-  r.kind.selected_index = last.kind == "mining" and 2 or 1
+  r.kind.selected_index = KIND_INDEX[last.kind] or 1
   if last.recipe and prototypes.recipe[last.recipe] then r.recipe.elem_value = last.recipe end
   if last.resource and prototypes.entity[last.resource] then r.resource.elem_value = last.resource end
   if last.target then r.target.text = tostring(last.target) end
@@ -344,10 +347,11 @@ end
 function M.request(player)
   local r = refs(player.index)
   if not alive(r.kind) then return nil end
+  local kind = KINDS[r.kind.selected_index] or "production"
   return {
-    kind = r.kind.selected_index == 2 and "mining" or "production",
-    recipe = r.recipe.elem_value,
-    resource = r.resource.elem_value,
+    kind = kind,
+    recipe = kind ~= "power" and r.recipe.elem_value or nil,
+    resource = kind ~= "power" and r.resource.elem_value or nil,
     target = tonumber(r.target.text),
     cursor = r.delivery.selected_index == 2,
   }

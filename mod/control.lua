@@ -92,6 +92,7 @@ local function base_input(player, request, surface)
     if not request.resource then return nil, { code = "no_resource_selected" } end
     return input.mining(player.force, surface, cfg, request)
   end
+  if request.kind == "power" then return input.power(player.force, surface, cfg, request) end
   if not request.recipe then return nil, { code = "no_recipe" } end
   return input.production(player.force, surface, cfg, request)
 end
@@ -118,6 +119,12 @@ local function calculate(player)
   local plan
   plan, err = production_plan(player, request, base)
   if not plan then return notify(player, "plan_msg", err) end
+  if base.kind == "power" then
+    return gui.message(player, "plan_msg", notice.localise({
+      code = "power_calculated", capacity = fmt(plan.capacity / 1e6), panels = plan.panels,
+      accumulators = plan.accumulators, blocks = plan.blocks_needed,
+    }))
+  end
   local lines = {}
   local list = plan.ingredients or calc.ingredient_lines(base.recipe, base.machine, base.research_prod, base.target)
   for _, l in ipairs(list) do
