@@ -4772,6 +4772,13 @@ TestBlock["test TC#354 비컨 틀 용량이 크면 기계 행에 비컨과 기�
     end
   end
   lu.assertTrue(machines > 0)
+  local rows = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.machine.name then rows[e.y] = true end
+  end
+  local row_count = 0
+  for _ in pairs(rows) do row_count = row_count + 1 end
+  lu.assertEquals(beacons, machines + row_count)
   local bonus = 2 * 2 * 0.5 * 1.5 * 0.7071
   lu.assertAlmostEquals(plan.per_machine, 60 * 0.75 * (1 + bonus) / 100, 1e-9)
   lu.assertEquals(plan.beacon, { name = "beacon", module = "speed-module-3", count = beacons })
