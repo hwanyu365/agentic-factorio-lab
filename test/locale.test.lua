@@ -91,7 +91,7 @@ TestLocale["test TC#80 안내는 코드별 로캘 키와 정한 순서의 값으
     { "afl-notice.upgrade_ordered", 4, 3, 0 })
   lu.assertEquals(notice.localise({ code = "does_not_fit", reason = "fluid" }), { "afl-notice.does_not_fit-fluid" })
   lu.assertEquals(notice.localise("no-grid"), { "afl-notice.no-grid" })
-  for _, reason in ipairs({ "fluid", "too_many_ingredients", "machine_too_big", "no_resource" }) do
+  for _, reason in ipairs({ "fluid", "too_many_ingredients", "too_many_inputs", "machine_too_big", "no_resource" }) do
     lu.assertTrue(notice.KEYS["does_not_fit-" .. reason], reason)
   end
 end
