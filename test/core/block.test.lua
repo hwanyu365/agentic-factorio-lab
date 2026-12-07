@@ -3270,4 +3270,8 @@ TestBlock["test TC#228 블록이 여럿이면 앞 블록 기계 수는 ceil(용�
   local slots = plan.limits.machine / 90
   local e = math.min(90, plan.limits.inserter / slots, 1800)
   lu.assertEquals(#output_drops(input, plan.blocks[1].entities), math.ceil(plan.capacity / e))
+  local total = 0
+  for _, b in ipairs(plan.blocks) do total = total + #output_drops(input, b.entities) end
+  lu.assertEquals(plan.machines, total)
+  lu.assertTrue(plan.machines > math.ceil(100000 / 90))
 end

@@ -1037,15 +1037,19 @@ local function production(input, f)
   local full = machines_for(capacity, s.e)
   local blocks = {}
   local shared
+  local last = machines_for(input.target - (count - 1) * capacity, s.e)
   for i = 1, count do
     if i == count then
-      blocks[i] = build_production(input, f, s, machines_for(input.target - (count - 1) * capacity, s.e))
+      blocks[i] = build_production(input, f, s, last)
     else
       shared = shared or build_production(input, f, s, full)
       blocks[i] = shared
     end
   end
-  return { capacity = capacity, limits = limits, per_machine = per_machine, blocks_needed = count, blocks = blocks }
+  return {
+    capacity = capacity, limits = limits, per_machine = per_machine, machines = (count - 1) * full + last,
+    blocks_needed = count, blocks = blocks,
+  }
 end
 
 local function drill_reaches(drill, x0, y0, tiles)
