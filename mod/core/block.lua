@@ -401,7 +401,7 @@ local function fluid_kind(input)
     if r.type == "fluid" then fluid_out = true end
   end
   if #fluids == 0 and not fluid_out then return nil end
-  if fluid_out or #fluids ~= 1 or #solids ~= 1 or #recipe.results ~= 1 or not M.fluid_corners(input.machine) then
+  if fluid_out or #fluids ~= 1 or #solids > 1 or #recipe.results ~= 1 or not M.fluid_corners(input.machine) then
     return false
   end
   return { solid = solids[1], fluid = fluids[1] }
@@ -473,6 +473,7 @@ local function inserter_limit(input, solids, per_output, lanes)
   local drop = input.inserter_belt_stack and math.huge or math.min(by_hand(drop_table, input.inserter_hand), lane)
   local need = 0
   for _, ing in ipairs(solids) do need = need + ing.amount end
+  if need == 0 then return drop * 60 end
   return math.min(drop, pick * per_output / need) * 60
 end
 
@@ -482,9 +483,9 @@ local function production_limits(input, f, s, per_machine)
   local per_output = recipe.results[1].amount * (1 + prod)
   local solids = s.fluid and { s.fluid.solid } or recipe.ingredients
   local lane = #recipe.ingredients == 1 and f.P or f.P / 2
-  local limit_in = math.huge
+  local limit_in
   for _, ing in ipairs(solids) do
-    limit_in = math.min(limit_in, lane * per_output / ing.amount)
+    limit_in = math.min(limit_in or math.huge, lane * per_output / ing.amount)
   end
   local machines = s.pairs * 2 * s.per_row
   -- 유체 블록은 고체 재료가 북쪽 정거장으로만 들어와 가운데 벨트 한 줄에 실린다.
@@ -505,19 +506,19 @@ local function production_limits(input, f, s, per_machine)
 end
 
 -- 기계 쌍 안쪽 모서리 배관이 두 기계에 하나씩 붙고, 쌍 사이는 바깥 인서터 밑 지하 배관 짝이 잇는다.
-local function fluid_inserter_row(lay, r, xs)
+local function fluid_inserter_row(lay, r, xs, feed)
   local input = lay.input
   local ptg = input.pipe_to_ground.name
   lay:add(ptg, lay.f.C - 1, r.in_y, 1, 1, "west")
   for i, x0 in ipairs(xs) do
     if i % 2 == 1 then
-      lay:add(input.inserter, x0, r.in_y, 1, 1, r.from)
+      if feed then lay:add(input.inserter, x0, r.in_y, 1, 1, r.from) end
       lay:add(ptg, x0 + 1, r.in_y, 1, 1, "east")
       lay:add(input.pipe, x0 + 2, r.in_y, 1, 1)
     else
       lay:add(input.pipe, x0, r.in_y, 1, 1)
       lay:add(ptg, x0 + 1, r.in_y, 1, 1, "west")
-      lay:add(input.inserter, x0 + 2, r.in_y, 1, 1, r.from)
+      if feed then lay:add(input.inserter, x0 + 2, r.in_y, 1, 1, r.from) end
     end
   end
 end
@@ -550,8 +551,9 @@ local function build_production(input, f, s, machines)
   local recipe = input.recipe
   local fluid = s.fluid
   local second = not fluid and recipe.ingredients[2]
-  local first_item = fluid and fluid.solid.name or recipe.ingredients[1].name
-  local north_pole_y = lay:station("unload", first_item, { filter = second and first_item })
+  local solid = not fluid or fluid.solid ~= nil
+  local first_item = solid and (fluid and fluid.solid.name or recipe.ingredients[1].name)
+  local north_pole_y = solid and lay:station("unload", first_item, { filter = second and first_item })
   local south_pole_y = lay:station("load", recipe.results[1].name)
   local w = s.w
   local trunk_in, trunk_out = f.C, f.L - f.C - 1
@@ -567,7 +569,7 @@ local function build_production(input, f, s, machines)
       { machine_y = y0 + 5 + w, out_y = y0 + 5 + 2 * w, in_y = y0 + 4 + w, from = "north", dir = "north" },
     }
     local material_y = y0 + 3 + w
-    if k < used_pairs - 1 then lay:add(input.splitter, trunk_in, material_y - 1, 2, 1, "south") end
+    if solid and k < used_pairs - 1 then lay:add(input.splitter, trunk_in, material_y - 1, 2, 1, "south") end
     for x = f.C + 1, trunk_out - 1 do
       lay:belt(x, y0, "east")
       if x < trunk_out - 1 and not fluid then lay:belt(x, material_y, "east") end
@@ -592,24 +594,31 @@ local function build_production(input, f, s, machines)
       row_xs[n] = xs
       if #xs > 0 then
         if fluid then
-          fluid_inserter_row(lay, r, xs)
+          fluid_inserter_row(lay, r, xs, solid)
           last_in_y = r.in_y
         end
         first_pole_y = first_pole_y or r.out_y
         last_pole_y = math.max(last_pole_y or 0, r.out_y, fluid and r.out_y or r.in_y)
       end
     end
-    if fluid then fluid_material_row(lay, material_y, row_xs[1]) end
+    if fluid and solid then fluid_material_row(lay, material_y, row_xs[1]) end
   end
-  local last_material = s.top + (used_pairs - 1) * s.unit + 3 + w
-  lay:belt(trunk_in, 2, "south")
-  for y = 3, last_material do
-    if lay:free(trunk_in, y, 1, 1) then lay:belt(trunk_in, y, y == last_material and "east" or "south") end
+  if solid then
+    local last_material = s.top + (used_pairs - 1) * s.unit + 3 + w
+    lay:belt(trunk_in, 2, "south")
+    for y = 3, last_material do
+      if lay:free(trunk_in, y, 1, 1) then lay:belt(trunk_in, y, y == last_material and "east" or "south") end
+    end
   end
   for y = s.top, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
   local px = f.C + 1
-  lay:pole_row(north_pole_y, lay:north_pole_span())
-  lay:connect_column(px, north_pole_y, first_pole_y)
+  if north_pole_y then
+    lay:pole_row(north_pole_y, lay:north_pole_span())
+    lay:connect_column(px, north_pole_y, first_pole_y)
+  else
+    lay:pole(px, first_pole_y)
+    lay:connect_column(px, first_pole_y, last_pole_y)
+  end
   lay:pole(px, last_pole_y)
   lay:connect_column(px, last_pole_y, south_pole_y)
   lay:pole_row(south_pole_y, px, f.L - f.C - 2)
@@ -633,7 +642,7 @@ local function production(input, f)
   if not s then return nil, err end
   local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
   local limits = production_limits(input, f, s, per_machine)
-  local capacity = math.min(limits.machine, limits.output, limits.input, limits.inserter or math.huge,
+  local capacity = math.min(limits.machine, limits.output, limits.input or math.huge, limits.inserter or math.huge,
     limits.fluid or math.huge)
   local count = math.ceil(input.target / capacity)
   local full = math.ceil(capacity / per_machine)
@@ -739,7 +748,7 @@ function M.generate(input)
     needs[#needs + 1] = input.pump.name
     needs[#needs + 1] = input.pipe
     needs[#needs + 1] = input.pipe_to_ground.name
-    needs[#needs + 1] = input.underground.name
+    if fluid_kind(input).solid then needs[#needs + 1] = input.underground.name end
   end
   for _, name in ipairs(needs) do
     if not input.enabled[name] then return nil, { code = "locked", tech = input.unlocked_by[name] } end
