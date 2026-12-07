@@ -435,6 +435,21 @@ function M.fluid_side_feed(machine)
   return left and right
 end
 
+function M.fluid_side_feed_out(machine)
+  local ins, outs = machine.fluid_inputs or {}, machine.fluid_outputs or {}
+  if machine.w ~= 5 or #outs == 0 or not one_side(5, ins) then return false end
+  local edge = ins[1].y
+  local left, right = false, false
+  for _, c in ipairs(ins) do
+    if c.x == -1 then left = true end
+    if c.x == 1 then right = true end
+  end
+  for _, c in ipairs(outs) do
+    if c.y ~= -edge or c.dir ~= (edge > 0 and 0 or 8) then return false end
+  end
+  return left and right
+end
+
 function M.fluid_side_out(machine)
   return one_side(machine.w, machine.fluid_outputs, machine.fluid_inputs)
 end
@@ -596,6 +611,11 @@ local function fluid_kind(input)
   if #fluids == 1 and #solids == 2 and #recipe.results == 1 and not fluid_out
     and M.fluid_side_feed(input.machine) then
     return { solid = solids[1], solid2 = solids[2], fluid = fluids[1], east = true,
+      side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
+  end
+  if #fluids == 1 and #solids == 2 and #recipe.results == 1 and fluid_out
+    and not M.fluid_corners(input.machine) and M.fluid_side_feed_out(input.machine) then
+    return { solid = solids[1], solid2 = solids[2], fluid = fluids[1], east = true, out = true,
       side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
   end
   if #fluids == 1 and #solids == 1 and #recipe.results == 1 and not fluid_out
@@ -1109,13 +1129,13 @@ local function build_production(input, f, s, machines)
           last_in_y = r.in_y
         end
         first_out_y = first_out_y or r.out_y
-        if (two or melt) and fluid_out then
+        if fluid_out and (two or melt or fluid.side) then
           -- 결과 유체 상자 하나가 두 출력 모서리에 모두 붙어 빼는 행 배관 한 줄이 모든 기계를 한 망으로 잇는다.
           for x = f.C + 2, trunk_out do lay:add(input.pipe, x, r.out_y, 1, 1) end
           local pole_y = n == 1 and y0 or y0 + 6 + 2 * w + g
           lay:pole_row(pole_y, f.C + 1, f.L - f.C - 2)
           first_pole_y = first_pole_y or pole_y
-          last_pole_y = math.max(last_pole_y or 0, pole_y, melt and r.in_y or 0)
+          last_pole_y = math.max(last_pole_y or 0, pole_y, (melt or fluid.side) and r.in_y or 0)
         else
           if fluid_out then fluid_output_row(lay, r.out_y, xs) end
           first_pole_y = first_pole_y or r.out_y
@@ -1181,7 +1201,9 @@ local function build_production(input, f, s, machines)
     local east_y = fluid_out and s.top or first_pole_y
     lay:pole(first_row_last, east_y)
     lay:connect_row(east_y, first_row_last, f.L - 6)
-    lay:west_unload(second and second.name or first_item, second and second.name, first_pole_y)
+    -- 빼는 행이 배관 한 줄인 블록은 첫 전주 행이 결과 벨트 행 자리라 나우비스에서 (C − 1, C) 칸이 서쪽 하역 벨트다 → 한 행 아래에서 잇는다.
+    local west_y = (fluid_out and fluid.side) and first_pole_y + 1 or first_pole_y
+    lay:west_unload(second and second.name or first_item, second and second.name, west_y)
   elseif piped then
     lay:west_fluid(fluid.fluid.name, last_in_y)
     if s.single then

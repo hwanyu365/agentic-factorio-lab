@@ -140,6 +140,17 @@ function F.refinery()
   }
 end
 
+function F.coal_liquefaction()
+  return {
+    name = "simple-coal-liquefaction", energy = 5,
+    ingredients = {
+      { type = "item", name = "coal", amount = 10 }, { type = "item", name = "calcite", amount = 2 },
+      { type = "fluid", name = "sulfuric-acid", amount = 25 },
+    },
+    results = { { type = "fluid", name = "heavy-oil", amount = 50, box = 1 } },
+  }
+end
+
 function F.explosives()
   return {
     name = "explosives",
