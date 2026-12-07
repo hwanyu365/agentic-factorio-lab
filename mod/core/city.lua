@@ -34,16 +34,19 @@ function M.plan(a)
   return { rows = bus.sorted(rows), raw = raw }
 end
 
-function M.view(r, resource)
+function M.view(r, resource, trains)
   local rows, raw = {}, {}
   for _, e in ipairs(r.rows) do
     rows[#rows + 1] = {
       kind = e.kind, item = e.item, rate = bus.round(e.rate), machine = e.machine, machines = e.machines,
       action = { kind = "production", name = e.item, target = up(e.rate) },
+      trains = trains and trains(e.item, e.kind, e.rate),
     }
   end
   for _, e in ipairs(r.raw) do
-    local line = { kind = e.kind, item = e.item, rate = bus.round(e.rate) }
+    local line = {
+      kind = e.kind, item = e.item, rate = bus.round(e.rate), trains = trains and trains(e.item, e.kind, e.rate),
+    }
     if e.kind == "item" and resource(e.item) then
       line.action = { kind = "mining", name = e.item, target = up(e.rate) }
     end

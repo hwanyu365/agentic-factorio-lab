@@ -5,6 +5,7 @@ local bus = require("core.bus")
 local blocks = require("core.blocks")
 local block = require("core.block")
 local power = require("core.power")
+local trains = require("core.trains")
 
 local M = {}
 
@@ -818,6 +819,33 @@ function M.bus(force)
     function(p) return p.belt_speed end)
   out.belt = belt and { name = belt.name, speed = belt.belt_speed }
   return out
+end
+
+local function rolling(name)
+  local p = prototypes.entity[name]
+  if not p then return nil end
+  return {
+    weight = p.weight, friction = p.friction_force, air = p.air_resistance, braking = p.braking_force,
+    max_speed = p.get_max_speed(),
+  }, p
+end
+
+function M.trains(force, distance, fuel_name)
+  local loco = rolling("locomotive")
+  local wagon, cargo = rolling("cargo-wagon")
+  local fluid_wagon, tank = rolling("fluid-wagon")
+  if wagon then wagon.slots = cargo.get_inventory_size(defines.inventory.cargo_wagon) end
+  if fluid_wagon then fluid_wagon.capacity = tank.fluid_capacity end
+  local f = fuel_name and prototypes.item[fuel_name]
+  return trains.calculator({
+    distance = distance, brake_bonus = force.train_braking_force_bonus, loco = loco, wagon = wagon,
+    fluid_wagon = fluid_wagon,
+    fuel = f and { accel = f.fuel_acceleration_multiplier, top = f.fuel_top_speed_multiplier },
+    stack = function(item)
+      local i = prototypes.item[item]
+      return i and i.stack_size
+    end,
+  })
 end
 
 return M
