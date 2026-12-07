@@ -35,10 +35,8 @@ TestDirectiveBind["test TC#100 검사 입력은 표면마다 행성·격자 유�
   lu.assertNil(c.surfaces.nauvis.blocks[3])
 end
 
-TestDirectiveBind["test TC#106 내보내기 입력은 격자가 있는 표면만, 그 세력 블록을 종류·종류별 입력·상태로 옮긴다"] = function()
-  local list = bind.export_surfaces(surfaces(), "player")
-  lu.assertEquals(#list, 1)
-  local s = list[1]
+TestDirectiveBind["test TC#106 내보내기 입력은 그 세력 블록을 종류·종류별 입력·상태로 옮긴다"] = function()
+  local s = bind.export_surfaces(surfaces(), "player")[1]
   lu.assertEquals({ s.index, s.name, s.planet }, { 1, "nauvis", "nauvis" })
   lu.assertEquals(s.grid.pitch, 100)
   lu.assertEquals(s.production, { a = { produced = 1 } })
@@ -46,6 +44,20 @@ TestDirectiveBind["test TC#106 내보내기 입력은 격자가 있는 표면만
     [1] = { [2] = { kind = "production", inputs = { recipe = "gear", per_minute = 60 }, status = "done" } },
     [5] = { [6] = { kind = "mining", inputs = { resource = "iron-ore", per_minute = 120 }, status = "building" } },
   })
+end
+
+TestDirectiveBind["test TC#268 격자 없는 행성 표면은 grid 없이 빈 블록과 생산량으로 싣고 행성 아닌 표면은 뺀다"] = function()
+  local list = surfaces()
+  list[2].production = { coal = { produced = 30 } }
+  list[3] = { index = 3, name = "platform-1", production = { b = { produced = 1 } } }
+  local out = bind.export_surfaces(list, "player")
+  lu.assertEquals(#out, 2)
+  lu.assertEquals({ out[1].name, out[2].name }, { "nauvis", "vulcanus" })
+  local v = out[2]
+  lu.assertEquals({ v.index, v.planet }, { 2, "vulcanus" })
+  lu.assertNil(v.grid)
+  lu.assertEquals(v.blocks, {})
+  lu.assertEquals(v.production, { coal = { produced = 30 } })
 end
 
 TestDirectiveBind["test TC#267 전력 블록은 종류 power 와 목표 MW 로 내보낸다"] = function()

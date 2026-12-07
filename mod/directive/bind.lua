@@ -41,7 +41,7 @@ end
 function M.export_surfaces(surfaces, force)
   local out = {}
   for _, s in ipairs(surfaces) do
-    if s.grid then
+    if s.grid or s.planet then
       out[#out + 1] = {
         index = s.index, name = s.name, planet = s.planet, grid = s.grid,
         blocks = own_blocks(s.blocks, force, block_view), production = s.production,
