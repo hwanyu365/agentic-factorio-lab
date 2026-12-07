@@ -256,7 +256,8 @@ TestPower["test TC#359 원자력 블록 출력은 원자로 열·열교환기·�
   lu.assertEquals(plan.blocks_needed, 4)
   lu.assertEquals(#plan.blocks, 4)
   lu.assertEquals({ plan.reactors, plan.exchangers, plan.turbines }, { 2, 16, 32 })
-  lu.assertAlmostEquals(plan.water, 16 * input.exchanger.steam, 1e-6)
+  lu.assertAlmostEquals(plan.water, 16 * input.exchanger.water, 1e-6)
+  lu.assertAlmostEquals(plan.water, 164.948, 1e-3)
   lu.assertAlmostEquals(plan.fuel, 0.6, 1e-9)
   local all = plan.blocks[1].entities
   lu.assertEquals(#by_name(all, "nuclear-reactor"), 2)
