@@ -25,6 +25,7 @@ local progress = require("core.progress")
 local consult = require("core.consult")
 local early = require("core.early")
 local steam = require("core.steam")
+local robots = require("core.robots")
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
@@ -733,6 +734,37 @@ local function steam_give(player)
   cursor.defer(storage.cursor_pending, player.index, game.tick, steam.cursor_result(r))
 end
 
+local function robots_protos()
+  local out = {}
+  local r, p = prototypes.entity["logistic-robot"], prototypes.entity["roboport"]
+  if r then
+    out.robot = {
+      speed = r.speed, energy_per_move = r.energy_per_move, energy_per_tick = r.energy_per_tick,
+      max_payload_size = r.max_payload_size,
+    }
+  end
+  local params = p and p.logistic_parameters
+  if params then
+    out.roboport = {
+      charging_energy = params.charging_energy, charging_station_count = params.charging_station_count,
+      logistic_radius = p.logistic_radius,
+    }
+  end
+  return out
+end
+
+local function robots_calc(player)
+  local force = player.force
+  local t = force.technologies[robots.TECH]
+  local cfg = storage.grids[player.surface.index]
+  local target, distance = gui.robots_input(player)
+  local bonus = { speed = force.worker_robots_speed_modifier, cargo = force.worker_robots_storage_bonus }
+  local r, err = robots.plan(robots.inputs(target, distance, { [robots.TECH] = t ~= nil and t.researched },
+    robots_protos(), bonus, cfg and cfg.pitch))
+  if not r then return notify(player, "robots_msg", err) end
+  gui.message(player, "robots_msg", robots.view(r))
+end
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -750,6 +782,7 @@ local CLICKS = {
   ["afl-consult-export"] = export_consult,
   ["afl-early-give"] = early_give,
   ["afl-steam-give"] = steam_give,
+  ["afl-robots-calc"] = robots_calc,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)
