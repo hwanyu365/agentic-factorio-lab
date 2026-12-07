@@ -130,6 +130,17 @@ function F.casting_iron()
   }
 end
 
+function F.iron_ore_melting()
+  return {
+    name = "iron-ore-melting",
+    energy = 32,
+    ingredients = {
+      { type = "item", name = "iron-ore", amount = 50 }, { type = "item", name = "calcite", amount = 1 },
+    },
+    results = { { type = "fluid", name = "molten-iron", amount = 500 } },
+  }
+end
+
 function F.foundry()
   return {
     name = "foundry", w = 5, speed = 4, base_productivity = 0.5,

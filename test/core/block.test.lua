@@ -1130,6 +1130,8 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, b, gas }, { a }) })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ gas }, { a }), machine = F.foundry() })))
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ coal, b, gas }, { x }) })))
+  lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ a, b }, { x }), machine = F.foundry() })))
+  lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ a }, { x }), machine = F.foundry() })))
   local no_out = F.chem()
   no_out.fluid_outputs = { { x = 0, y = 1, dir = 8 } }
   local cases = {
@@ -1151,6 +1153,10 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
     F.fluid({ recipe = recipe({ coal, gas }, { a }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ gas }, { x }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ water, gas }, { a }), machine = F.foundry() }),
+    F.fluid({ recipe = recipe({ a, b }, { x }) }),
+    F.fluid({ recipe = recipe({ a }, { x }), machine = F.am2() }),
+    F.fluid({ recipe = recipe({ a, b, coal }, { x }), machine = F.foundry() }),
+    F.fluid({ recipe = recipe({ a, b }, { x, a }), machine = F.foundry() }),
   }
   for i, input in ipairs(cases) do
     local plan, err = block.generate(input)
@@ -2347,6 +2353,7 @@ TestBlock["test TC#209 유체 변 판정은 홀수 칸이고 입력 유체 연�
   lu.assertTrue(block.fluid_side(F.foundry()))
   lu.assertTrue(block.fluid_side(m(3, { { x = 0, y = -1, dir = 0 } }, { { x = 0, y = 1, dir = 8 } })))
   lu.assertFalse(block.fluid_side(F.chem()))
+  lu.assertFalse(block.fluid_side(m(5, { { x = 0, y = 2, dir = 8 } }, { { x = -2, y = 0, dir = 12 } })))
   lu.assertFalse(block.fluid_side(m(3, { { x = 1, y = -1, dir = 0 } })))
   local cryo = { { x = -2, y = 2, dir = 8 }, { x = 0, y = 2, dir = 8 }, { x = 2, y = 2, dir = 8 } }
   lu.assertFalse(block.fluid_side(m(5, cryo)))
@@ -2470,3 +2477,175 @@ TestBlock["test TC#212 유체 변 블록은 서쪽 유체 하역·남쪽 적재�
   end
 end
 
+
+TestBlock["test TC#214 유체 변 출력 판정은 홀수 칸이고 출력 유체 연결이 모두 한 변 안쪽 열에서 바깥 방향이며 그 변에 입력이 없는 기계만 참이다"] = function()
+  local function m(w, ins, outs) return { name = "m", w = w, fluid_inputs = ins or {}, fluid_outputs = outs } end
+  lu.assertTrue(block.fluid_side_out(F.foundry()))
+  lu.assertTrue(block.fluid_side_out(m(3, {}, { { x = 0, y = 1, dir = 8 } })))
+  lu.assertFalse(block.fluid_side_out(F.chem()))
+  lu.assertFalse(block.fluid_side_out(m(5, {}, { { x = -1, y = -2, dir = 0 }, { x = 1, y = 2, dir = 8 } })))
+  lu.assertFalse(block.fluid_side_out(m(5, {}, { { x = -1, y = -2, dir = 0 }, { x = 1, y = 0, dir = 0 } })))
+  lu.assertFalse(block.fluid_side_out(m(5, {}, { { x = -1, y = -2, dir = 8 } })))
+  lu.assertFalse(block.fluid_side_out(m(5, {}, { { x = -2, y = -2, dir = 0 } })))
+  lu.assertFalse(block.fluid_side_out(m(5, { { x = 0, y = -2, dir = 0 } }, { { x = -1, y = -2, dir = 0 } })))
+  lu.assertFalse(block.fluid_side_out(m(5, { { x = 2, y = 0, dir = 4 } }, { { x = -1, y = -2, dir = 0 } })))
+  lu.assertFalse(block.fluid_side_out(m(4, {}, { { x = -0.5, y = -1.5, dir = 0 } })))
+  lu.assertFalse(block.fluid_side_out(m(5, {}, {})))
+  lu.assertFalse(block.fluid_side_out(m(5, {}, nil)))
+end
+
+local function melting_inputs()
+  local turbo = { name = "turbo-transport-belt", speed = 0.5 }
+  local one = {
+    name = "ore-melting", energy = 32,
+    ingredients = { { type = "item", name = "iron-ore", amount = 50 } },
+    results = { { type = "fluid", name = "molten-iron", amount = 500 } },
+  }
+  local south_out = F.foundry()
+  south_out.fluid_inputs = { { x = -1, y = -2, dir = 0 }, { x = 1, y = -2, dir = 0 } }
+  south_out.fluid_outputs = { { x = -1, y = 2, dir = 8 }, { x = 1, y = 2, dir = 8 } }
+  local melt = F.iron_ore_melting()
+  return {
+    F.fluid({ recipe = melt, machine = F.foundry(), target = 1000000, belt = turbo }),
+    F.fluid({ recipe = melt, machine = F.foundry(), target = 20000 }),
+    F.fluid({ recipe = melt, machine = F.foundry(), target = 1000000, belt = turbo, planet = "fulgora" }),
+    F.fluid({ recipe = one, machine = F.foundry(), target = 1000000, belt = turbo }),
+    F.fluid({ recipe = melt, machine = south_out, target = 1000000, belt = turbo }),
+  }
+end
+
+TestBlock["test TC#215 용해 블록은 출력 변이 빼는 행을 향하고 빼는 행이 배관 한 줄이며 모든 출력 연결이 남쪽 펌프와 한 망이다"] = function()
+  for _, input in ipairs(melting_inputs()) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L, C, w = fluid_frame(input)
+    local per_row = math.floor((L - 2 * C - 2) / w)
+    local north_out = input.machine.fluid_outputs[1].y < 0
+    local outs, ins = {}, {}
+    for _, e in ipairs(entities) do
+      lu.assertNotEquals(e.name, input.pipe_to_ground.name)
+      if e.name == input.machine.name then
+        local top = (e.y - C) % (2 * w + 7 + (input.planet == "fulgora" and 1 or 0)) < w
+        lu.assertEquals(e.direction, (top == north_out) and "north" or "south", "machine at " .. e.x .. "," .. e.y)
+        local out_y, in_y = top and e.y - 1 or e.y + w, top and e.y + w or e.y - 1
+        outs[out_y] = outs[out_y] or {}
+        table.insert(outs[out_y], e.x)
+        ins[in_y] = ins[in_y] or {}
+        table.insert(ins[in_y], e.x)
+      end
+    end
+    local function at(x, y)
+      local e = covering(entities, x, y)
+      return e and e.name or "none"
+    end
+    local full = 0
+    for y, xs in pairs(outs) do
+      table.sort(xs)
+      lu.assertTrue(#xs <= per_row, "row " .. y)
+      for i, x in ipairs(xs) do lu.assertEquals(x, C + 1 + w * (i - 1), "row " .. y) end
+      if #xs == per_row then full = full + 1 end
+      for x = C + 2, L - C - 1 do lu.assertEquals(at(x, y), input.pipe, "row " .. y .. " x " .. x) end
+      for x = C + 1, L - C - 1 do lu.assertNotEquals(at(x, y), input.inserter, "row " .. y .. " x " .. x) end
+    end
+    for y, xs in pairs(ins) do
+      local material = outs[y - w - 1] and y + 1 or y - 1
+      for _, x in ipairs(xs) do
+        lu.assertEquals(at(x + math.floor(w / 2), y), input.inserter, "in row " .. y)
+        lu.assertEquals(at(x + math.floor(w / 2), material), input.belt.name, "material row " .. material)
+      end
+    end
+    if input.target == 1000000 then lu.assertTrue(full > 0) end
+    local nodes = fluid_network(input, entities)
+    local south
+    for i, n in ipairs(nodes) do
+      if n.e.name == input.pump.name then
+        lu.assertEquals(n.e.direction, "south")
+        lu.assertTrue(n.e.y > 2)
+        south = south or i
+      end
+    end
+    lu.assertNotNil(south)
+    local reach = fluid_reach(nodes, south)
+    local machines = 0
+    for i, n in ipairs(nodes) do
+      local here = n.e.name .. " " .. tostring(n.side) .. " at " .. n.e.x .. "," .. n.e.y
+      if n.e.name == input.machine.name then
+        if n.side == "out" then lu.assertTrue(reach[i] or false, here); machines = machines + 1 end
+        if n.side == "in" then lu.assertFalse(reach[i] or false, here) end
+      elseif n.e.name == input.pipe then
+        lu.assertTrue(reach[i] or false, here)
+      end
+    end
+    lu.assertTrue(machines > 0)
+    local top = C + (input.planet == "fulgora" and 1 or 0)
+    lu.assertEquals(at(C - 1, top + 1), input.pole.name)
+    assert_powered(input)
+    assert_inside_frame(input)
+  end
+end
+
+TestBlock["test TC#216 용해 블록은 북쪽·서쪽 하역과 남쪽 유체 적재만 두고 결과 제약은 남쪽 펌프, 인서터 한도는 집기 처리량만이며 해금 검사는 펌프·배관이다"] = function()
+  for _, input in ipairs(melting_inputs()) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local _, C = fluid_frame(input)
+    local stops = {}
+    for _, e in ipairs(entities) do
+      lu.assertNotEquals(e.name, input.underground.name)
+      if e.tags and e.tags.station then
+        local side = e.x < C and "west" or e.y < C and "north" or "south"
+        stops[#stops + 1] = side .. " " .. e.tags.station
+      end
+    end
+    table.sort(stops)
+    local west = #input.recipe.ingredients == 2 and "calcite" or "iron-ore"
+    lu.assertEquals(stops, { "north 하역 [item=iron-ore]", "south 유체 적재", "west 하역 [item=" .. west .. "]" })
+    local used = {}
+    for _, e in ipairs(entities) do
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = x .. "," .. y
+          lu.assertNil(used[k], e.name .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+          used[k] = e.name
+        end
+      end
+    end
+  end
+  local input = F.fluid({
+    recipe = F.iron_ore_melting(), machine = F.foundry(), inserter_rotation = 0.04, inserter_hand = 1,
+  })
+  local plan = assert(block.generate(input))
+  local P = input.belt.speed * 480 * 60
+  local per_output = 500 * 1.5
+  lu.assertEquals(plan.limits.input, P / 2 * per_output / 50)
+  lu.assertEquals(plan.limits.output, 12 * 1200 * 60)
+  lu.assertNil(plan.limits.fluid)
+  local machines = plan.limits.machine / plan.per_machine
+  local L, C, w = fluid_frame(input)
+  lu.assertEquals(machines, math.floor((L - 2 * C) / (2 * w + 7)) * 2 * math.floor((L - 2 * C - 2) / w))
+  lu.assertAlmostEquals(plan.limits.inserter, machines * 2.73 * per_output / 51 * 60, 1e-6)
+  local one = melting_inputs()[4]
+  one.inserter_rotation, one.inserter_hand, one.belt = 0.04, 16, { name = "transport-belt", speed = 0.03125 }
+  local lane = one.belt.speed * 240
+  plan = assert(block.generate(one))
+  machines = plan.limits.machine / plan.per_machine
+  lu.assertAlmostEquals(plan.limits.inserter, machines * math.min(19.73, 2 * lane) * per_output / 50 * 60, 1e-6)
+  for _, name in ipairs({ "underground-belt", "pipe-to-ground" }) do
+    lu.assertNotNil(block.generate(F.fluid(with_locked({ name }, {
+      recipe = F.iron_ore_melting(), machine = F.foundry(),
+    }))))
+  end
+  for _, c in ipairs({ { "pump", "tech-pump" }, { "pipe", "tech-pipe" } }) do
+    local _, err = block.generate(F.fluid(with_locked({ c[1] }, {
+      recipe = F.iron_ore_melting(), machine = F.foundry(),
+    })))
+    lu.assertEquals(err, { code = "locked", tech = c[2] })
+  end
+end
+
+TestBlock["test TC#218 용해 레시피는 유체 변 출력 기계 후보 중 가장 빠른 기계를 고르고, 후보가 없으면 전체에서 고른다"] = function()
+  local fast = { name = "fast", w = 3, speed = 9, fluid_inputs = {}, fluid_outputs = { { x = 1, y = 1, dir = 8 } } }
+  local melt = F.iron_ore_melting()
+  lu.assertEquals(block.choose_machine({ fast, F.foundry() }, melt).name, "foundry")
+  lu.assertEquals(block.choose_machine({ fast }, melt).name, "fast")
+  lu.assertEquals(block.choose_machine({ fast, F.foundry() }, F.gear()).name, "fast")
+  lu.assertEquals(#block.machine_candidates({ fast, F.foundry() }, melt), 1)
+end
