@@ -339,7 +339,6 @@ function M.water_tiles(surface, area, origin)
   return out
 end
 
--- 용암도 물 충돌 층을 가져 물로 잡히지만, 지지대는 용암에 놓이지 않고 깊은 원유 바다는 기술 뒤에만 놓인다.
 local function fill_tiles()
   local item = prototypes.item[M.LANDFILL]
   local result = item and item.place_as_tile_result
@@ -348,12 +347,15 @@ local function fill_tiles()
   return names
 end
 
+-- 용암도 물 충돌 층을 가져 물로 잡히지만, 지지대는 용암에 놓이지 않고 깊은 원유 바다는 기술 뒤에만 놓인다.
+-- 매립 조건 타일에는 철도를 그냥 놓을 수 있는 얕은 물·습지도 있다 → 물 층으로 막힌 칸만 매립 칸으로 바꾼다.
 function M.rail_tiles(surface, area)
   local out = M.water_tiles(surface, area, { x = 0, y = 0 })
   local fill = fill_tiles()
   if #fill > 0 then
     for _, t in pairs(surface.find_tiles_filtered({ area = area, name = fill })) do
-      out[t.position.x .. "," .. t.position.y] = "fill"
+      local key = t.position.x .. "," .. t.position.y
+      if out[key] then out[key] = "fill" end
     end
   end
   for _, t in pairs(surface.find_tiles_filtered({ area = area, name = "oil-ocean-deep" })) do
