@@ -1853,6 +1853,10 @@ TestBlock["test TC#196 두 유체 블록 용량의 유체 제약은 두 유체 �
   local plan = assert(block.generate(F.fluid({ recipe = recipe })))
   lu.assertEquals(plan.limits.fluid, 12 * 1200 * 60 * 2 / 60)
   lu.assertNil(plan.limits.input)
+  local slow = F.fluid({ recipe = F.sulfur(), inserter_rotation = 0.04, inserter_hand = 1 })
+  local L, C = fluid_frame(slow)
+  local machines = 4 * 2 * math.floor((L - 2 * C - 4) / 4)
+  lu.assertAlmostEquals(assert(block.generate(slow)).limits.inserter, machines * 2.5 * 60, 1e-6)
   lu.assertNotNil(block.generate(F.fluid(with_locked({ "underground-belt" }, { recipe = F.sulfur() }))))
   local locks = { { "pump", "tech-pump" }, { "pipe", "tech-pipe" }, { "pipe-to-ground", "tech-pipe-to-ground" } }
   for _, c in ipairs(locks) do
