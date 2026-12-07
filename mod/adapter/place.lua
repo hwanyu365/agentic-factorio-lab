@@ -360,15 +360,15 @@ function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   return cells, nil, skipped
 end
 
-function M.cursor_payload(plan, kind)
-  local result, err = export.cursor_result(plan, kind)
+function M.cursor_payload(plan, kind, cfg)
+  local result, err = export.cursor_result(plan, kind, cfg)
   if not result then return nil, err end
   local function convert(entities)
     local list = {}
     for i, e in ipairs(entities) do list[i] = M.bp_entity(i, e) end
     return with_wires(list)
   end
-  if result.type == "blueprint" then return { lists = { convert(result.entities) } } end
+  if result.type == "blueprint" then return { lists = { convert(result.entities) }, snap = result.snap } end
   local lists, pages, seen = {}, {}, {}
   for i, page in ipairs(result.pages) do
     if not seen[page.entities] then
@@ -377,7 +377,14 @@ function M.cursor_payload(plan, kind)
     end
     pages[i] = seen[page.entities]
   end
-  return { lists = lists, pages = pages }
+  return { lists = lists, pages = pages, snap = result.snap }
+end
+
+local function set_snap(bp, snap)
+  if not snap then return end
+  bp.blueprint_snap_to_grid = { x = snap.size, y = snap.size }
+  bp.blueprint_absolute_snapping = true
+  bp.blueprint_position_relative_to_grid = snap.offset
 end
 
 function M.fill_book(player, payload, rest)
@@ -388,6 +395,7 @@ function M.fill_book(player, payload, rest)
     else
       book.insert({ name = "blueprint" })
       book[op.index].set_blueprint_entities(payload.lists[op.list])
+      set_snap(book[op.index], payload.snap)
     end
   end
   if not cursor.book_done(payload.pages, rest) then return rest end
@@ -404,6 +412,7 @@ function M.cursor_setter(player, payload, out)
     if not payload.pages then
       stack.set_stack({ name = "blueprint" })
       stack.set_blueprint_entities(payload.lists[1])
+      set_snap(stack, payload.snap)
       return
     end
     stack.set_stack({ name = "blueprint-book" })

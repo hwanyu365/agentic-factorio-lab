@@ -1,13 +1,18 @@
+local grid = require("core.grid")
+
 local M = {}
 
-local function center(e) return { x = e.x + e.w / 2, y = e.y + e.h / 2 } end
+local function center(e, shift)
+  shift = shift or 0
+  return { x = e.x + e.w / 2 + shift, y = e.y + e.h / 2 + shift }
+end
 
-function M.blueprint_entities(entities)
+function M.blueprint_entities(entities, shift)
   local out = {}
   for i, e in ipairs(entities) do
     out[i] = {
-      entity_number = i, name = e.name, position = center(e), direction = e.direction, tags = e.tags, recipe = e.recipe,
-      filter = e.filter, type = e.type,
+      entity_number = i, name = e.name, position = center(e, shift), direction = e.direction, tags = e.tags,
+      recipe = e.recipe, filter = e.filter, type = e.type,
     }
   end
   return out
@@ -52,17 +57,20 @@ function M.blueprints(batch, grid2)
   return out
 end
 
-function M.cursor_result(plan, kind)
+-- 격자가 있으면 블록 칸 좌상단 기준 좌표와 절대 스냅을 준다 → 놓을 때 커서가 있는 블록 칸에 붙는다 (D#120).
+function M.cursor_result(plan, kind, cfg)
   if kind == "mining" then return nil, { code = "no_cursor_for_mining" } end
+  local shift = cfg and grid.CONST.B or nil
+  local snap = cfg and { size = cfg.pitch, offset = { x = cfg.origin.x % cfg.pitch, y = cfg.origin.y % cfg.pitch } }
   if #plan.blocks == 1 then
-    return { type = "blueprint", entities = M.blueprint_entities(plan.blocks[1].entities) }
+    return { type = "blueprint", entities = M.blueprint_entities(plan.blocks[1].entities, shift), snap = snap }
   end
   local pages, made = {}, {}
   for i, b in ipairs(plan.blocks) do
-    made[b.entities] = made[b.entities] or M.blueprint_entities(b.entities)
+    made[b.entities] = made[b.entities] or M.blueprint_entities(b.entities, shift)
     pages[i] = { entities = made[b.entities] }
   end
-  return { type = "blueprint-book", pages = pages }
+  return { type = "blueprint-book", pages = pages, snap = snap }
 end
 
 local function root(parent, i)
