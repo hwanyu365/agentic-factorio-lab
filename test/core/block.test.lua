@@ -1323,6 +1323,10 @@ TestBlock["test TC#183 고체 재료가 없는 유체 생산 블록 용량에는
   lu.assertAlmostEquals(plan.limits.inserter, machines * 2.5 * 60, 1e-6)
   lu.assertEquals(plan.limits.fluid, 12 * 1200 * 60 * 1 / 20)
   lu.assertEquals(plan.capacity, math.min(machines * 30, plan.limits.output, plan.limits.inserter, plan.limits.fluid))
+  local stacked = F.fluid({
+    recipe = F.solid_fuel(), inserter_rotation = 0.04, inserter_hand = 1, inserter_belt_stack = true,
+  })
+  lu.assertEquals(assert(block.generate(stacked)).limits.inserter, math.huge)
 end
 
 TestBlock["test TC#184 고체 재료가 없는 유체 생산 블록은 지하 벨트를 해금 검사하지 않고 펌프·배관·지하 배관은 검사한다"] = function()
