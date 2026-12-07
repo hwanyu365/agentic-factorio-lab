@@ -144,7 +144,7 @@ end
 local function fluid_inputs(p)
   local out = {}
   for _, fb in pairs(p.fluidbox_prototypes or {}) do
-    if fb.production_type == "input" or fb.production_type == "input-output" then
+    if fb.production_type == "input" then
       for _, c in pairs(fb.pipe_connections) do
         local at = c.positions and c.positions[1]
         if at and c.connection_type == "normal" then
@@ -204,11 +204,23 @@ end
 -- 유체 생산 블록 건물은 해금 검사(§6.4)가 거부할 수 있게 해금 여부와 무관하게 채운다.
 local function fluid_buildings(input, items)
   local pump, ptg = prototypes.entity[M.PUMP], prototypes.entity[M.PIPE_TO_GROUND]
-  input.pump = { name = M.PUMP, speed = pump and pump.get_pumping_speed() * 60 or 0 }
+  local under = underground_for(input.belt.speed)
+  if not (pump and ptg and prototypes.entity[M.PIPE] and under) then return false end
+  input.pump = { name = M.PUMP, speed = pump.get_pumping_speed() * 60 }
   input.pipe = M.PIPE
   input.pipe_to_ground = { name = M.PIPE_TO_GROUND, max = underground_reach(ptg) }
-  input.underground = underground_for(input.belt.speed) or { name = "", max = 0 }
-  add_buildings(input, { M.PUMP, M.PIPE, M.PIPE_TO_GROUND, input.underground.name }, items)
+  input.underground = under
+  add_buildings(input, { M.PUMP, M.PIPE, M.PIPE_TO_GROUND, under.name }, items)
+  return true
+end
+
+local function has_fluid(recipe)
+  for _, list in ipairs({ recipe.ingredients, recipe.results }) do
+    for _, i in ipairs(list) do
+      if i.type == "fluid" then return true end
+    end
+  end
+  return false
 end
 
 local function near(v) return v ~= nil and math.abs(v[1]) <= 1.5 and math.abs(v[2]) <= 1.5 end
@@ -299,7 +311,7 @@ function M.production(force, surface, cfg, request)
   local r = force.recipes[proto.name]
   input.kind = "production"
   input.recipe = recipe
-  fluid_buildings(input, items)
+  if not fluid_buildings(input, items) and has_fluid(recipe) then return nil, { code = "no_machine" } end
   input.target = request.target
   input.machine = m
   input.research_prod = r.productivity_bonus

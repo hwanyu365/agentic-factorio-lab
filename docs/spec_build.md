@@ -482,7 +482,7 @@
 | 영역 선택 | 커서 전용 `selection-tool` + `defines.events.on_player_selected_area` |
 | 업그레이드 표시 | `LuaEntity.order_upgrade{force, target}`, `LuaSurface.find_entities_filtered{ghost_name}` |
 | 업그레이드 등급 | `LuaEntityPrototype.type`, `fast_replaceable_group`, `belt_speed`, `get_inserter_rotation_speed`, `mining_speed`, `LuaTechnologyPrototype.effects`, `LuaItemPrototype.place_result` |
-| 열차 일정 | `defines.events.on_train_created`, `LuaTrain.get_schedule`, `LuaSchedule.add_record`, `add_interrupt`, `LuaEntity.trains_limit`, `backer_name`, `LuaTrain.cargo_wagons`·`fluid_wagons`, 대기 조건 `fluid_count` |
+| 열차 일정 | `defines.events.on_train_created`, `LuaTrain.get_schedule`, `LuaSchedule.add_record`, `add_interrupt`, `LuaEntity.trains_limit`, `backer_name`, `LuaTrain.cargo_wagons`·`fluid_wagons`, 대기 조건 `fluid_count`, `LuaSchedule.clear_records`·`set_interrupts` |
 | 유체 생산 블록 | `LuaEntityPrototype.fluidbox_prototypes[i].production_type`·`pipe_connections`, `get_pumping_speed()`, `max_underground_distance`(지하 배관 연결·지하 벨트 원형), 청사진·유령 지하 벨트 `type` |
 | 행성 판정 | `LuaSurface.planet` |
 | 데몰리셔 영역 | `LuaSurface.get_territory_for_chunk(chunk_position)`, `LuaTerritory.get_segmented_units` |
@@ -527,7 +527,7 @@
   - 무엇을 고르는지는 창 버튼이 정한 용도로 정한다 (FR#21).
 - 오류·경고는 창 안 메시지와 `LuaPlayer.print` 로 낸다. 문구는 로캘 파일에 둔다.
   - 안내 코드마다 en·ko 문구가 있다. 값은 코드별로 정한 순서로 문구에 넣는다.
-  - 입력 오류: 목표량이 0 이하(`bad_target`), 레시피를 고르지 않음(`no_recipe`), 자원을 고르지 않음(`no_resource_selected`), 해금된 기계·채굴기 또는 벨트(같은 속도 분배기 포함)·인서터·전주가 없음(`no_machine`)
+  - 입력 오류: 목표량이 0 이하(`bad_target`), 레시피를 고르지 않음(`no_recipe`), 자원을 고르지 않음(`no_resource_selected`), 해금된 기계·채굴기 또는 벨트(같은 속도 분배기 포함)·인서터·전주가 없음, 유체가 든 레시피인데 벨트와 같은 속도의 지하 벨트·펌프·배관·지하 배관 원형이 없음(`no_machine`) → 원형이 없으면 해금할 기술이 없어 `locked` 로 안내할 수 없다
   - 격자 탭: 원점을 찍지 않고 저장(`no_origin`), 원점이 2칸 단위가 아님(`invalid_origin`)
   - 업그레이드: 연구로 새 후보가 생김(`upgrade_available`, 블록 수), 승인 결과(`upgrade_ordered`, 표시 건 건물 수·바꾼 유령 수·실패 수), 승인할 후보가 없어짐(`no_upgrade`)
 
@@ -788,6 +788,7 @@
 - 유체 생산 블록 (유체 재료 1종 + 고체 재료 1종 → 고체 결과 1종, D#64)
   - 대상: 재료가 유체 1종·고체 1종이고 결과가 고체 1종이며, 기계가 유체 모서리 기계다. 그 밖의 유체 모양은 `does_not_fit`(`fluid`) 다 (TC#168).
     - 유체 모양 판정은 재료 수 판정(`too_many_ingredients`)보다 먼저다 → 유체가 든 레시피는 고체가 몇 종이든 맞지 않으면 `fluid` 다.
+    - 상하는 품목 판정(`spoils`)은 유체 모양 판정보다 먼저다 → 상하는 품목은 유체 모양과 무관하게 블록 틀에 둘 수 없어(D#59), 유체 모양을 맞춰도 풀리지 않는 사유를 먼저 알린다 (TC#168).
     - 유체 모서리 기계: 한 변이 3칸이고, 북향 기준 입력 유체 연결이 북쪽 두 모서리 칸(기계 중심 기준 (−1, −1)·(1, −1), 북향)에 모두 있다 (바닐라: 화학 공장) (TC#178).
     - 유체 재료가 있는 레시피의 기계는 해금된 후보 중 유체 모서리 기계에서 가장 빠른 것을 고른다 → 더 빠른 극저온 공장(5×5)이 해금돼도 화학 공장을 고른다 (TC#179).
     - 유체 모서리 기계 후보가 없으면 전체 후보에서 고른다 → 생성기가 `does_not_fit`(`fluid`) 로 거부해 기계가 없다(`no_machine`)는 틀린 사유를 내지 않는다 (TC#179).
@@ -1090,7 +1091,7 @@
 | `TC#165` | 블록 조회 영역(겹침 검사·배치 불가 칸)은 블록 안과 위·아래·서쪽 철도 띠 B 칸을 덮고, 생산 블록(재료 1종·2종) 건물은 모두 그 안에 있다 | [FR#8, FR#13] | |
 | `TC#166` | 재료 1종 생산 블록의 북쪽·서쪽 하역 인서터가 놓은 재료가 넣는 인서터 칸마다 서로 다른 줄로 와 두 줄이 모두 찬다 | [FR#6, FR#7] | |
 | `TC#167` | 설치본에서 지은 재료 1종 생산 블록(톱니)에 범용 일정 열차 두 대가 오면 북쪽·서쪽 하역 정거장에 하나씩 서고, 재료 간선·열 쌍 재료 벨트의 두 줄에 모두 재료가 오며 기계가 생산한다 | [FR#6, FR#7] | (통합 — 게임 안) |
-| `TC#168` | 유체 재료 1종 + 고체 재료 1종 → 고체 1종 레시피와 유체 모서리 기계 입력은 블록을 만들고, 유체 결과·유체 재료 2종·유체 + 고체 0종·2종 레시피와 유체 모서리 기계가 아닌 기계는 `does_not_fit`(`fluid`) 로 실패한다 | [FR#6] | |
+| `TC#168` | 유체 재료 1종 + 고체 재료 1종 → 고체 1종 레시피와 유체 모서리 기계 입력은 블록을 만들고, 유체 결과·유체 재료 2종·유체 + 고체 0종·2종 레시피와 유체 모서리 기계가 아닌 기계는 `does_not_fit`(`fluid`) 로, 상하는 품목이 든 유체 레시피는 `does_not_fit`(`spoils`) 로 실패한다 | [FR#6] | |
 | `TC#169` | 유체 생산 블록의 넣는 인서터 행은 기계 쌍마다 넣는 인서터·동향 지하 배관·배관·배관·서향 지하 배관·넣는 인서터 무늬이고, 배관·지하 배관 연결을 따라가면 모든 기계의 유체 입력 모서리가 서쪽 유체 하역 정거장의 모든 펌프 출력과 한 망이며, 지하 배관 짝 거리는 최대 거리 안이다 | [FR#6] | |
 | `TC#170` | 유체 생산 블록 열 쌍 위쪽 기계는 남향, 아래쪽 기계는 북향이고 기계는 x = C + 2 부터 열당 floor((W − 1) ÷ w) 대다 | [FR#6] | |
 | `TC#171` | 유체 생산 블록의 가운데 재료 벨트 행은 넣는 인서터가 집는 칸이 벨트이고, 쌍 가운데는 지하 벨트 입구·전주 2개·출구이며, 벨트를 따라가면 모든 넣는 인서터 집는 칸에 재료가 오고 결과 간선에 들어가지 않는다. 소형 전주(공급 2.5)로도 짝 없는 행 끝 기계의 넣는 인서터를 포함한 모든 전력 소비 건물이 공급 범위 안이다 | [FR#6] | |

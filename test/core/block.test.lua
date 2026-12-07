@@ -1124,6 +1124,10 @@ TestBlock["test TC#168 유체 1종·고체 1종 → 고체 1종 레시피와 유
     lu.assertNil(plan, "case " .. i)
     lu.assertEquals(err, { code = "does_not_fit", reason = "fluid" }, "case " .. i)
   end
+  local spoiling = recipe({ coal, gas }, { x })
+  spoiling.ingredients[1].spoils = true
+  local _, err = block.generate(F.fluid({ recipe = spoiling }))
+  lu.assertEquals(err, { code = "does_not_fit", reason = "spoils" })
 end
 
 TestBlock["test TC#170 유체 생산 블록 위쪽 기계는 남향, 아래쪽 기계는 북향이고 x = C + 2 부터 열당 floor((W − 1) ÷ w) 대다"] = function()
