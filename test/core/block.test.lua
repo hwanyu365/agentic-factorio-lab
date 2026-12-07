@@ -3770,3 +3770,309 @@ TestBlock["test TC#228 블록이 여럿이면 앞 블록 기계 수는 ceil(용�
   lu.assertEquals(plan.machines, total)
   lu.assertTrue(plan.machines > math.ceil(100000 / 90))
 end
+
+local function oil_inputs()
+  return {
+    F.oil(),
+    F.oil({ target = 3000 }),
+    F.oil({ pitch = 102 }),
+    F.oil({ planet = "fulgora" }),
+  }
+end
+
+local function oil_cracking(extra)
+  local list = { { recipe = F.light_cracking(), machine = F.chem() }, { recipe = F.cracking(), machine = F.chem() } }
+  for _, c in ipairs(extra or {}) do list[#list + 1] = c end
+  return list
+end
+
+-- 띠 건물(분기 선로·신호)은 블록 밖 철도 띠에 있어 칸 색인에서 뺀다.
+local function oil_cells(entities)
+  local at = {}
+  for _, e in ipairs(entities) do
+    if not e.band then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = cell_key(x, y)
+          lu.assertNil(at[k], e.name .. " overlaps " .. (at[k] and at[k].name or "") .. " at " .. k)
+          at[k] = e
+        end
+      end
+    end
+  end
+  return at
+end
+
+-- 정유 기계는 유체 상자마다, 분해 기계는 입력 모서리마다와 출력 모서리 묶음을 노드로 둔다.
+local function oil_network(input, entities)
+  local at = oil_cells(entities)
+  local chem = input.cracking[1].machine.name
+  local nodes, port_at = {}, {}
+  local function add(e, side, ports)
+    nodes[#nodes + 1] = { e = e, side = side, ports = ports, links = {} }
+    for _, p in ipairs(ports) do port_at[cell_key(p[1], p[2]) .. ">" .. cell_key(p[3], p[4])] = #nodes end
+  end
+  local function edge(px, py, dir)
+    local s = FSTEP[dir]
+    return { px, py, px + s[1], py + s[2] }
+  end
+  for _, e in ipairs(entities) do
+    if e.name == input.machine.name then
+      local cx, cy = e.x + 2, e.y + 2
+      local t = e.direction == "south" and -1 or 1
+      local function port(c)
+        return edge(cx + t * c.x, cy + t * c.y, ((c.dir == 8) == (t == 1)) and "south" or "north")
+      end
+      for i, c in ipairs(input.machine.fluid_inputs) do add(e, "in" .. i, { port(c) }) end
+      for i, c in ipairs(input.machine.fluid_outputs) do add(e, "out" .. i, { port(c) }) end
+    elseif e.name == chem then
+      lu.assertEquals(e.direction, "north")
+      add(e, "in1", { edge(e.x, e.y, "north") })
+      add(e, "in2", { edge(e.x + 2, e.y, "north") })
+      add(e, "out", { edge(e.x, e.y + 2, "south"), edge(e.x + 2, e.y + 2, "south") })
+    elseif e.name == input.pipe or e.name == input.pipe_to_ground.name or e.name == input.pump.name then
+      add(e, "pipe", fluid_ports(input, e))
+    end
+  end
+  for _, n in ipairs(nodes) do
+    for _, p in ipairs(n.ports) do
+      local j = port_at[cell_key(p[3], p[4]) .. ">" .. cell_key(p[1], p[2])]
+      if j then n.links[#n.links + 1] = j end
+    end
+    if n.e.name == input.pipe_to_ground.name then
+      local back = FSTEP[OPPOSITE[n.e.direction]]
+      for k = 1, input.pipe_to_ground.max + 1 do
+        local c = at[cell_key(n.e.x + back[1] * k, n.e.y + back[2] * k)]
+        if c and c.name == input.pipe_to_ground.name then
+          if c.direction == OPPOSITE[n.e.direction] then
+            lu.assertTrue(k <= input.pipe_to_ground.max, "지하 배관 거리 " .. k)
+            for j, m in ipairs(nodes) do if m.e == c then n.links[#n.links + 1] = j end end
+          end
+          break
+        end
+      end
+    end
+  end
+  return nodes
+end
+
+TestBlock["test TC#242 정유 기계 판정은 5칸·입력 (−1, 2)·(1, 2) 남향·출력 (−2, −2)·(0, −2)·(2, −2) 북향 순서인 기계만 참이다"] = function()
+  lu.assertTrue(block.refinery_machine(F.refinery()))
+  lu.assertFalse(block.refinery_machine(F.foundry()))
+  lu.assertFalse(block.refinery_machine(F.chem()))
+  lu.assertFalse(block.refinery_machine(F.am2()))
+  local swapped = F.refinery()
+  swapped.fluid_outputs[1], swapped.fluid_outputs[3] = swapped.fluid_outputs[3], swapped.fluid_outputs[1]
+  lu.assertFalse(block.refinery_machine(swapped))
+end
+
+TestBlock["test TC#242 분해 사슬 판정은 정유 결과를 차례로 분해하는 두 레시피와 물·원유를 고른다"] = function()
+  local chain = block.refinery_chain(F.advanced_oil(), oil_cracking({ { recipe = F.sulfur(), machine = F.chem() } }))
+  lu.assertNotNil(chain)
+  lu.assertEquals(
+    { chain.x, chain.y, chain.z, chain.water, chain.crude, chain.x_crack.recipe.name, chain.y_crack.recipe.name },
+    { "heavy-oil", "light-oil", "petroleum-gas", "water", "crude-oil", "heavy-oil-cracking", "light-oil-cracking" })
+  lu.assertNil(block.refinery_chain(F.advanced_oil(), { { recipe = F.cracking(), machine = F.chem() } }))
+  lu.assertNil(block.refinery_chain(F.advanced_oil(), {}))
+  local steam = F.light_cracking()
+  steam.ingredients[1].name = "steam"
+  lu.assertNil(block.refinery_chain(F.advanced_oil(), { { recipe = steam, machine = F.chem() },
+    { recipe = F.cracking(), machine = F.chem() } }))
+  local second = F.light_cracking()
+  second.ingredients[1], second.ingredients[2] = second.ingredients[2], second.ingredients[1]
+  lu.assertNil(block.refinery_chain(F.advanced_oil(), { { recipe = second, machine = F.chem() },
+    { recipe = F.cracking(), machine = F.chem() } }))
+  local boxed = F.advanced_oil()
+  boxed.results[1].box = 2
+  lu.assertNil(block.refinery_chain(boxed, oil_cracking()))
+  local same = F.advanced_oil()
+  same.results[1].box = 1
+  lu.assertNotNil(block.refinery_chain(same, oil_cracking()))
+end
+
+TestBlock["test TC#243 정유 블록은 서쪽 원유·동쪽 물 하역·남쪽 유체 적재만 두고 정유소 행과 분해 행을 규칙대로 쌓는다"] = function()
+  for _, input in ipairs(oil_inputs()) do
+    local plan = assert(block.generate(input))
+    local entities = plan.blocks[1].entities
+    local L, C = input.pitch - grid.CONST.B, grid.CONST.C
+    oil_cells(entities)
+    local stops = {}
+    for name, s in pairs(stops_of(entities)) do stops[#stops + 1] = name .. " " .. s.e.direction end
+    table.sort(stops)
+    lu.assertEquals(stops, { "유체 적재 west", "하역 [fluid=crude-oil] north", "하역 [fluid=water] south" })
+    for _, e in ipairs(entities) do
+      for _, bad in ipairs({ input.inserter, input.belt.name, input.splitter, input.underground.name }) do
+        lu.assertNotEquals(e.name, bad, e.name .. " at " .. e.x .. "," .. e.y)
+      end
+    end
+    local refs, chems = {}, {}
+    for _, e in ipairs(entities) do
+      if e.name == input.machine.name then
+        lu.assertEquals(e.recipe, input.recipe.name)
+        refs[e.y] = refs[e.y] or {}
+        table.insert(refs[e.y], e)
+      elseif e.name == input.cracking[1].machine.name then
+        chems[e.y] = chems[e.y] or {}
+        table.insert(chems[e.y], e)
+      end
+    end
+    local ys = {}
+    for y in pairs(refs) do ys[#ys + 1] = y end
+    table.sort(ys)
+    lu.assertTrue(#ys > 0)
+    local last_line
+    for i, y in ipairs(ys) do
+      local k, south = math.floor((i - 1) / 2), i % 2 == 0
+      lu.assertEquals(y, C + 7 + 22 * k + (south and 10 or 0))
+      local x0 = C + 2 + k % 5 + (south and 2 or 0)
+      table.sort(refs[y], function(a, b) return a.x < b.x end)
+      for j, e in ipairs(refs[y]) do
+        lu.assertEquals({ e.x, e.direction }, { x0 + 5 * (j - 1), south and "south" or "north" }, "row " .. y)
+        lu.assertTrue(e.x + 4 <= L - C - 7)
+      end
+      if input.target == 100000 and i < #ys then
+        lu.assertEquals(#refs[y], math.floor((L - C - 7 - x0 - 4) / 5) + 1, "row " .. y)
+      end
+      last_line = south and y + 10 or y + 8
+    end
+    local cys = {}
+    for y in pairs(chems) do cys[#cys + 1] = y end
+    table.sort(cys)
+    lu.assertTrue(#cys > 0)
+    local seen_light = false
+    for i, y in ipairs(cys) do
+      lu.assertEquals(y, last_line + 6 + 9 * (i - 1), "cracking row " .. i)
+      table.sort(chems[y], function(a, b) return a.x < b.x end)
+      local recipe = chems[y][1].recipe
+      if recipe == "light-oil-cracking" then seen_light = true else
+        lu.assertEquals(recipe, "heavy-oil-cracking")
+        lu.assertFalse(seen_light)
+      end
+      for j, e in ipairs(chems[y]) do
+        lu.assertEquals({ e.x, e.direction, e.recipe }, { C + 2 + 4 * (j - 1), "north", recipe })
+        lu.assertTrue(e.x + 2 <= L - C - 7)
+      end
+    end
+    lu.assertTrue(seen_light)
+    assert_inside_frame(input, true)
+    assert_powered(input)
+    if input.planet == "fulgora" then covered_by_rods(input) end
+  end
+end
+
+TestBlock["test TC#244 정유 블록의 원유·물·X·Y·Z 망은 서로 다르고 기계 연결마다 맞는 망에 닿는다"] = function()
+  for _, input in ipairs(oil_inputs()) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local nodes = oil_network(input, entities)
+    local pump_net = { east = "crude", west = "water", south = "z" }
+    local start = {}
+    for i, n in ipairs(nodes) do
+      if n.e.name == input.pump.name then
+        local net = pump_net[n.e.direction]
+        lu.assertNotNil(net, "pump " .. n.e.direction)
+        start[net] = start[net] or i
+      elseif n.e.name == input.machine.name and (n.side == "out1" or n.side == "out2") then
+        local net = n.side == "out1" and "x" or "y"
+        start[net] = start[net] or i
+      end
+    end
+    local nets = {}
+    for _, name in ipairs({ "crude", "water", "x", "y", "z" }) do
+      lu.assertNotNil(start[name], name)
+      nets[name] = fluid_reach(nodes, start[name])
+    end
+    local refinery = { in1 = "water", in2 = "crude", out1 = "x", out2 = "y", out3 = "z" }
+    local crack = {
+      ["heavy-oil-cracking"] = { in1 = "water", in2 = "x", out = "y" },
+      ["light-oil-cracking"] = { in1 = "water", in2 = "y", out = "z" },
+    }
+    local checked = 0
+    for i, n in ipairs(nodes) do
+      local at = n.e.name .. " " .. n.side .. " at " .. n.e.x .. "," .. n.e.y
+      local hits = {}
+      for _, name in ipairs({ "crude", "water", "x", "y", "z" }) do
+        if nets[name][i] then hits[#hits + 1] = name end
+      end
+      lu.assertTrue(#hits <= 1, at .. " joins " .. table.concat(hits, ","))
+      local want
+      if n.e.name == input.machine.name then want = refinery[n.side]
+      elseif n.e.name == input.cracking[1].machine.name then want = crack[n.e.recipe][n.side]
+      elseif n.e.name == input.pump.name then want = pump_net[n.e.direction] end
+      if want then
+        lu.assertEquals(hits[1], want, at)
+        checked = checked + 1
+      end
+    end
+    lu.assertTrue(checked > 0)
+  end
+end
+
+TestBlock["test TC#245 정유 블록 용량·분해 기계 수·재료 줄은 정유소당 석유 가스와 펌프 양으로 센다"] = function()
+  for _, input in ipairs({ F.oil(), F.oil({ target = 3000 }), F.oil({ research_prod = 0.1 }) }) do
+    local plan = assert(block.generate(input))
+    local c = 60 * input.machine.speed / input.recipe.energy
+    local prod = 1 + (input.research_prod or 0)
+    local X, Y, Z = 25 * prod, 45 * prod, 55 * prod
+    local cc = 60 * 1 / 2
+    local per = c * (Z + (Y + X * 30 / 40) * 20 / 30)
+    lu.assertAlmostEquals(plan.per_machine, per, 1e-6)
+    local pump = 3 * (35 / 7 - 1) * 1200 * 60
+    local crude, water = c * 100, c * 50 + c * X / 40 * 30 + (c * Y + c * X * 30 / 40) / 30 * 30
+    lu.assertAlmostEquals(plan.limits.machine, 20 * per, 1e-6)
+    lu.assertAlmostEquals(plan.limits.input, pump / crude * per, 1e-6)
+    lu.assertAlmostEquals(plan.limits.fluid, pump / water * per, 1e-6)
+    lu.assertAlmostEquals(plan.limits.output, pump, 1e-6)
+    lu.assertAlmostEquals(plan.capacity, 20 * per, 1e-6)
+    lu.assertEquals(plan.blocks_needed, math.ceil(input.target / plan.capacity))
+    local total = 0
+    for i, b in ipairs(plan.blocks) do
+      local block_target = i < #plan.blocks and plan.capacity or input.target - (#plan.blocks - 1) * plan.capacity
+      local R = math.ceil(block_target / per - 1e-9)
+      local n, xc, yc = 0, 0, 0
+      for _, e in ipairs(b.entities) do
+        if e.name == input.machine.name then n = n + 1 end
+        if e.recipe == "heavy-oil-cracking" then xc = xc + 1 end
+        if e.recipe == "light-oil-cracking" then yc = yc + 1 end
+      end
+      lu.assertEquals(n, R, "block " .. i)
+      local xs = R * c * X
+      lu.assertEquals(xc, math.ceil(xs / (cc * 40) - 1e-9), "block " .. i)
+      lu.assertEquals(yc, math.ceil((R * c * Y + xs * 30 / 40) / (cc * 30) - 1e-9), "block " .. i)
+      total = total + n
+    end
+    lu.assertEquals(plan.machines, total)
+    local lines = {}
+    for _, l in ipairs(plan.ingredients) do lines[#lines + 1] = l.icon end
+    lu.assertEquals(lines, { "[fluid=crude-oil]", "[fluid=water]" })
+    lu.assertAlmostEquals(plan.ingredients[1].rate, input.target / per * crude, 1e-6)
+    lu.assertAlmostEquals(plan.ingredients[2].rate, input.target / per * water, 1e-6)
+  end
+end
+
+TestBlock["test TC#246 정유 블록은 분해 레시피·분해 기계 잠금을 알리고 벨트·인서터 잠금과 무관하다"] = function()
+  local cases = {
+    { { "heavy-oil-cracking" }, "tech-heavy-oil-cracking" },
+    { { "light-oil-cracking" }, "tech-light-oil-cracking" },
+    { { "chemical-plant" }, "tech-chemical-plant" },
+    { { "oil-refinery", "chemical-plant" }, "tech-oil-refinery" },
+  }
+  for _, case in ipairs(cases) do
+    local plan, err = block.generate(F.oil(with_locked(case[1])))
+    lu.assertNil(plan)
+    lu.assertEquals(err, { code = "locked", tech = case[2] })
+  end
+  lu.assertNotNil(block.generate(F.oil(with_locked({ "transport-belt", "inserter", "splitter", "underground-belt" }))))
+end
+
+TestBlock["test TC#247 분해 사슬이 없는 고급 원유 처리와 기본 원유 처리는 유체 모양으로 거부된다"] = function()
+  local cases = {
+    F.oil({ cracking = {} }),
+    F.oil({ cracking = { { recipe = F.cracking(), machine = F.chem() } } }),
+    F.oil({ recipe = F.basic_oil() }),
+  }
+  for _, input in ipairs(cases) do
+    local plan, err = block.generate(input)
+    lu.assertNil(plan)
+    lu.assertEquals(err, { code = "does_not_fit", reason = "fluid" })
+  end
+end

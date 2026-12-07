@@ -95,6 +95,51 @@ function F.cracking()
   }
 end
 
+function F.light_cracking()
+  return {
+    name = "light-oil-cracking",
+    energy = 2,
+    ingredients = {
+      { type = "fluid", name = "water", amount = 30 },
+      { type = "fluid", name = "light-oil", amount = 30 },
+    },
+    results = { { type = "fluid", name = "petroleum-gas", amount = 20 } },
+  }
+end
+
+function F.advanced_oil()
+  return {
+    name = "advanced-oil-processing",
+    energy = 5,
+    ingredients = {
+      { type = "fluid", name = "water", amount = 50 },
+      { type = "fluid", name = "crude-oil", amount = 100 },
+    },
+    results = {
+      { type = "fluid", name = "heavy-oil", amount = 25 },
+      { type = "fluid", name = "light-oil", amount = 45 },
+      { type = "fluid", name = "petroleum-gas", amount = 55 },
+    },
+  }
+end
+
+function F.basic_oil()
+  return {
+    name = "basic-oil-processing",
+    energy = 5,
+    ingredients = { { type = "fluid", name = "crude-oil", amount = 100, box = 2 } },
+    results = { { type = "fluid", name = "petroleum-gas", amount = 45, box = 3 } },
+  }
+end
+
+function F.refinery()
+  return {
+    name = "oil-refinery", w = 5, speed = 1, base_productivity = 0,
+    fluid_inputs = { { x = -1, y = 2, dir = 8 }, { x = 1, y = 2, dir = 8 } },
+    fluid_outputs = { { x = -2, y = -2, dir = 0 }, { x = 0, y = -2, dir = 0 }, { x = 2, y = -2, dir = 0 } },
+  }
+end
+
 function F.explosives()
   return {
     name = "explosives",
@@ -237,6 +282,20 @@ function F.fluid(overrides)
   return input
 end
 
+function F.oil(overrides)
+  local input = F.fluid({
+    recipe = F.advanced_oil(),
+    machine = F.refinery(),
+    target = 100000,
+    cracking = {
+      { recipe = F.light_cracking(), machine = F.chem() },
+      { recipe = F.cracking(), machine = F.chem() },
+    },
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 function F.chemical_science()
   return {
     name = "chemical-science-pack",
@@ -287,6 +346,7 @@ function F.consumers()
     ["long-handed-inserter"] = true,
     ["electric-mining-drill"] = true,
     ["chemical-plant"] = true,
+    ["oil-refinery"] = true,
     ["foundry"] = true,
     ["pump"] = true,
   }
