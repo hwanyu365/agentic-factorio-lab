@@ -551,3 +551,94 @@ TestBlocks["test TC#176 블록에 지하 벨트가 있으면 해금 수준에 �
   lu.assertEquals(made.level.underground, "underground-belt")
   lu.assertNil(blocks.new_entry(base, { recipe = "x" }, "player", ORIGIN, PLANNED).level.underground)
 end
+
+local function record(origin)
+  local ents = {
+    { name = "medium-electric-pole", x = 3, y = 4, w = 1, h = 1 }, { name = "x", x = 5, y = 5, w = 2, h = 2 },
+  }
+  local template = entry(ents)
+  template.level = { machine = "assembling-machine-2" }
+  return {
+    grid = { origin = origin or { x = 0, y = 0 }, pitch = 100 },
+    lists = { { template = template, marker = { x = 3.5, y = 4.5, direction = 0 }, check = "C" } },
+  }
+end
+
+local function built(tags, x, y, force, direction)
+  return { force = force or "player", tags = tags, position = { x = x, y = y }, direction = direction or 0 }
+end
+
+local function tag(plan, n, check) return { afl_plan = plan, afl_list = n, afl_check = check or "C" } end
+local NOT_REGISTERED = { notice = { code = "block_not_registered" } }
+
+TestBlocks["test TC#335 표지 건물 위치로 블록 칸을 구해 계획 상태 블록 항목을 만든다"] = function()
+  local plans, map = {}, {}
+  blocks.remember(plans, "player", 3, record({ x = -150, y = 40 }))
+  local cfg = { origin = { x = -150, y = 40 }, pitch = 100 }
+  local B = 10
+  local x, y = -150 + 100 + B + 3.5, 40 - 100 + B + 4.5
+  local r = blocks.claim(map, plans, cfg, built(tag(3, 1), x, y))
+  lu.assertEquals({ r.bx, r.by }, { 1, -1 })
+  local e = blocks.get(map, 1, -1)
+  lu.assertEquals(e.state, "planned")
+  lu.assertEquals(e.origin, { x = -150 + 100 + B, y = 40 - 100 + B })
+  lu.assertEquals(e.total, 2)
+  lu.assertEquals(e.plan_id, 3)
+  lu.assertEquals(e.plan_list, 1)
+  lu.assertTrue(e.pending)
+  lu.assertNotIs(e, plans.player.by_id[3].lists[1].template)
+end
+
+TestBlocks["test TC#335 같은 틀로 등록한 블록마다 단계 표가 따로다"] = function()
+  local plans, map = {}, {}
+  blocks.remember(plans, "player", 3, record())
+  blocks.claim(map, plans, CFG, built(tag(3, 1), 13.5, 14.5))
+  blocks.claim(map, plans, CFG, built(tag(3, 1), 113.5, 14.5))
+  local a, b = blocks.get(map, 0, 0), blocks.get(map, 1, 0)
+  local before = b.level.machine
+  a.level.machine = "upgraded"
+  lu.assertEquals(b.level.machine, before)
+  lu.assertEquals(plans.player.by_id[3].lists[1].template.level.machine, before)
+end
+
+TestBlocks["test TC#335 이미 항목이 있는 칸은 거부하고 같은 계획·같은 쪽이면 조용히 넘긴다"] = function()
+  local plans, map = {}, {}
+  blocks.remember(plans, "player", 3, record())
+  local ev = built(tag(3, 1), 13.5, 14.5)
+  lu.assertNotNil(blocks.claim(map, plans, CFG, ev).bx)
+  lu.assertNil(blocks.claim(map, plans, CFG, ev))
+  blocks.put(map, 1, 0, entry())
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(tag(3, 1), 113.5, 14.5)),
+    { notice = { code = "block_occupied" } })
+end
+
+TestBlocks["test TC#335 모르는 계획·다른 세력·대조값 다름·격자 없음·다른 격자·칸에 맞지 않는 위치·돌린 표지는 등록하지 않고 안내를 돌려준다"] = function()
+  local plans, map = {}, {}
+  blocks.remember(plans, "player", 3, record())
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(tag(9, 1), 13.5, 14.5)), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(tag(3, 2), 13.5, 14.5)), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(tag(3, 1), 13.5, 14.5, "enemy")), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(tag(3, 1, "D"), 13.5, 14.5)), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, CFG, built({ afl_plan = 3, afl_list = 1 }, 13.5, 14.5)), NOT_REGISTERED)
+  local moved = { origin = { x = 2, y = 0 }, pitch = 100 }
+  lu.assertEquals(blocks.claim(map, plans, moved, built(tag(3, 1), 15.5, 14.5)), NOT_REGISTERED)
+  local wider = { origin = { x = 0, y = 0 }, pitch = 120 }
+  lu.assertEquals(blocks.claim(map, plans, wider, built(tag(3, 1), 13.5, 14.5)), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(tag(3, 1), 14.5, 14.5)), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(tag(3, 1), 13.5, 14.5, nil, 4)), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, nil, built(tag(3, 1), 13.5, 14.5)), NOT_REGISTERED)
+  lu.assertNil(blocks.claim(map, plans, CFG, built(nil, 13.5, 14.5)))
+  lu.assertEquals(map, {})
+end
+
+TestBlocks["test TC#335 틀은 세력마다 최근 20개만 남는다"] = function()
+  local plans = {}
+  for id = 1, 22 do blocks.remember(plans, "player", id, record()) end
+  blocks.remember(plans, "other", 1, record())
+  lu.assertNil(plans.player.by_id[1])
+  lu.assertNil(plans.player.by_id[2])
+  lu.assertNotNil(plans.player.by_id[3])
+  lu.assertNotNil(plans.player.by_id[22])
+  lu.assertEquals(#plans.player.order, 20)
+  lu.assertNotNil(plans.other.by_id[1])
+end

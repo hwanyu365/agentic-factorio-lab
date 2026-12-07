@@ -45,6 +45,8 @@ local function init()
   storage.recounts = storage.recounts or blocks.new_queue()
   storage.plan_epoch = storage.plan_epoch or {}
   storage.consult = storage.consult or {}
+  storage.cursor_plans = storage.cursor_plans or {}
+  storage.cursor_plan_next = storage.cursor_plan_next or 0
   blocks.drop_index(storage.blocks)
   for name, n in pairs(storage.plan_epoch) do storage.plan_epoch[name] = n + 1 end
 end
@@ -149,7 +151,7 @@ end
 local function place_button(player)
   cancel_cursor(player, "plan_msg")
   local request = gui.request(player)
-  if not request.cursor then
+  if not request.cursor or request.kind == "mining" then
     storage.players[player.index] = storage.players[player.index] or {}
     storage.players[player.index].request = request
     -- 선택 틱이 생성 결과를 재사용하도록 버튼 틱에 미리 만든다 → 두 틱을 각각 4ms 안에 둔다 (NFR#4).
@@ -159,15 +161,20 @@ local function place_button(player)
     end
     return give_tool(player, "plan_msg", "place")
   end
-  if request.kind == "mining" then return notify(player, "plan_msg", { code = "no_cursor_for_mining" }) end
   local base, err = base_input(player, request)
   if not base then return notify(player, "plan_msg", err) end
   local plan
   plan, err = production_plan(player, request, base)
   if not plan then return notify(player, "plan_msg", err) end
   local cfg = storage.grids[player.surface.index]
+  local g = { origin = cfg.origin, pitch = cfg.pitch }
+  storage.cursor_plan_next = (storage.cursor_plan_next or 0) + 1
+  local id = storage.cursor_plan_next
+  storage.cursor_plans = storage.cursor_plans or {}
+  local record = place.cursor_record(plan, base, request, player.force.name, g)
+  blocks.remember(storage.cursor_plans, player.force.name, id, record)
   cursor.defer(storage.cursor_pending, player.index, game.tick, {
-    plan = plan, kind = request.kind, grid = { origin = cfg.origin, pitch = cfg.pitch },
+    plan = plan, kind = request.kind, grid = g, id = id,
   })
 end
 
@@ -1005,7 +1012,32 @@ local GONE = {
   defines.events.on_player_mined_entity, defines.events.on_robot_mined_entity,
   defines.events.on_entity_died, defines.events.script_raised_destroy,
 }
-script.on_event(BUILT, function(e) refresh_state(e.entity, false) end)
+local function claim_placed(e)
+  local entity = e.entity
+  local tags = e.tags or (entity.valid and entity.type == "entity-ghost" and entity.tags) or nil
+  if not (tags and tags.afl_plan) then return end
+  local surface = entity.surface
+  storage.blocks[surface.index] = storage.blocks[surface.index] or {}
+  local cfg = storage.grids[surface.index]
+  local r = blocks.claim(storage.blocks[surface.index], storage.cursor_plans or {}, cfg, {
+    force = entity.force.name, tags = tags, position = entity.position, direction = entity.direction,
+  })
+  if not r then return end
+  local player = e.player_index and game.get_player(e.player_index)
+  if r.notice then
+    if player then notify(player, nil, r.notice) end
+    return
+  end
+  storage.recounts = storage.recounts or blocks.new_queue()
+  local items = storage.recounts.items
+  items[#items + 1] = { surface = surface.index, bx = r.bx, by = r.by }
+  render.cell(surface.index, cfg, r.bx, r.by)
+end
+
+script.on_event(BUILT, function(e)
+  if e.name == defines.events.on_built_entity then claim_placed(e) end
+  refresh_state(e.entity, false)
+end)
 script.on_event(GONE, function(e) refresh_state(e.entity, true) end)
 
 script.on_event(defines.events.on_train_created, function(e)

@@ -57,18 +57,45 @@ function M.blueprints(batch, grid2)
   return out
 end
 
+-- 계획 번호는 저장 파일마다 1부터다 → 다른 저장 파일의 청사진과 번호가 겹쳐도 틀과 다른 쪽을 가려낸다 (D#121).
+function M.check(entities)
+  local recipe = ""
+  for _, e in ipairs(entities) do
+    if e.recipe then
+      recipe = e.recipe
+      break
+    end
+  end
+  return #entities .. ":" .. recipe
+end
+
 -- 격자가 있으면 블록 칸 좌상단 기준 좌표와 절대 스냅을 준다 → 놓을 때 커서가 있는 블록 칸에 붙는다 (D#120).
-function M.cursor_result(plan, kind, cfg)
+-- 계획 번호가 있으면 쪽 목록마다 첫 건물에 표지 태그를 단다 → 놓인 청사진을 블록으로 등록한다 (D#121).
+function M.cursor_result(plan, kind, cfg, id)
   if kind == "mining" then return nil, { code = "no_cursor_for_mining" } end
   local shift = cfg and grid.CONST.B or nil
   local snap = cfg and { size = cfg.pitch, offset = { x = cfg.origin.x % cfg.pitch, y = cfg.origin.y % cfg.pitch } }
-  if #plan.blocks == 1 then
-    return { type = "blueprint", entities = M.blueprint_entities(plan.blocks[1].entities, shift), snap = snap }
+  local made, count = {}, 0
+  local function list_of(entities)
+    if not made[entities] then
+      local out = M.blueprint_entities(entities, shift)
+      count = count + 1
+      if id and out[1] then
+        local tags = { afl_plan = id, afl_list = count, afl_check = M.check(entities) }
+        for k, v in pairs(out[1].tags or {}) do tags[k] = v end
+        out[1].tags = tags
+      end
+      made[entities] = { entities = out, list = count }
+    end
+    return made[entities]
   end
-  local pages, made = {}, {}
+  if #plan.blocks == 1 then
+    return { type = "blueprint", entities = list_of(plan.blocks[1].entities).entities, snap = snap }
+  end
+  local pages = {}
   for i, b in ipairs(plan.blocks) do
-    made[b.entities] = made[b.entities] or M.blueprint_entities(b.entities, shift)
-    pages[i] = { entities = made[b.entities] }
+    local m = list_of(b.entities)
+    pages[i] = { entities = m.entities, list = m.list }
   end
   return { type = "blueprint-book", pages = pages, snap = snap }
 end

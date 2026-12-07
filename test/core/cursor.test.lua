@@ -210,3 +210,14 @@ TestCursor["test TC#333 변환 틱은 결과에 실린 격자를 변환에 넘�
     { plan = "q", kind = "production", cfg = nil },
   })
 end
+
+TestCursor["test TC#334 변환 틱은 결과에 실린 계획 번호를 변환에 넘긴다"] = function()
+  local seen
+  local function convert(_, _, _, id)
+    seen = id
+    return { lists = {} }
+  end
+  local function noop() end
+  cursor.deliver({ plan = "p", kind = "production", grid = {}, id = 5 }, convert, noop, noop, noop)
+  lu.assertEquals(seen, 5)
+end

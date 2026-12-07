@@ -55,7 +55,7 @@ function M.deliver(result, convert, give, report, requeue, holding)
     if rest then requeue({ payload = result.payload, rest = rest, where = result.where }) end
     return
   end
-  local payload, err = convert(result.plan, result.kind, result.grid)
+  local payload, err = convert(result.plan, result.kind, result.grid, result.id)
   if payload then
     requeue({ payload = payload, where = result.where })
   else
