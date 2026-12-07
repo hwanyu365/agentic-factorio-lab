@@ -117,11 +117,9 @@ local function calculate(player)
   plan, err = production_plan(player, request, base)
   if not plan then return notify(player, "plan_msg", err) end
   local lines = {}
-  local rates = calc.ingredient_rates(base.recipe, base.machine, base.research_prod, base.target)
-  local names = {}
-  for name in pairs(rates) do names[#names + 1] = name end
-  table.sort(names)
-  for _, name in ipairs(names) do lines[#lines + 1] = "[item=" .. name .. "] " .. fmt(rates[name]) end
+  for _, l in ipairs(calc.ingredient_lines(base.recipe, base.machine, base.research_prod, base.target)) do
+    lines[#lines + 1] = l.icon .. " " .. fmt(l.rate)
+  end
   gui.message(player, "plan_msg", { "", notice.localise({
     code = "calculated", machines = math.ceil(base.target / plan.per_machine), per_machine = fmt(plan.per_machine),
     capacity = fmt(plan.capacity), blocks = plan.blocks_needed,

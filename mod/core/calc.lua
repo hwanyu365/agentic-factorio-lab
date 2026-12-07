@@ -28,6 +28,20 @@ function M.ingredient_rates(recipe, machine, research_prod, output)
   return out
 end
 
+function M.ingredient_lines(recipe, machine, research_prod, output)
+  local rates = M.ingredient_rates(recipe, machine, research_prod, output)
+  local kind = {}
+  for _, ing in ipairs(recipe.ingredients) do kind[ing.name] = ing.type == "fluid" and "fluid" or "item" end
+  local names = {}
+  for name in pairs(rates) do names[#names + 1] = name end
+  table.sort(names)
+  local out = {}
+  for _, name in ipairs(names) do
+    out[#out + 1] = { icon = "[" .. kind[name] .. "=" .. name .. "]", rate = rates[name] }
+  end
+  return out
+end
+
 function M.plan(recipe, machine, target, ctx)
   if not ctx.enabled[recipe.name] then
     return nil, { code = "locked", tech = ctx.unlocked_by[recipe.name] }
