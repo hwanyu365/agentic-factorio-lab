@@ -140,11 +140,11 @@ local function recipe_table(proto)
   return { name = proto.name, energy = proto.energy, ingredients = ingredients, results = results }
 end
 
--- 북향 기준 입력 유체 연결 칸 → 유체 생산 블록 기계 판정 (§6.4).
-local function fluid_inputs(p)
+-- 북향 기준 유체 연결 칸 → 유체 생산 블록 기계 판정 (§6.4).
+local function fluid_connections(p, production_type)
   local out = {}
   for _, fb in pairs(p.fluidbox_prototypes or {}) do
-    if fb.production_type == "input" then
+    if fb.production_type == production_type then
       for _, c in pairs(fb.pipe_connections) do
         local at = c.positions and c.positions[1]
         if at and c.connection_type == "normal" then
@@ -157,7 +157,10 @@ local function fluid_inputs(p)
 end
 
 local function machine_view(p)
-  return { name = p.name, w = p.tile_width, speed = p.get_crafting_speed(), fluid_inputs = fluid_inputs(p), proto = p }
+  return {
+    name = p.name, w = p.tile_width, speed = p.get_crafting_speed(), proto = p,
+    fluid_inputs = fluid_connections(p, "input"), fluid_outputs = fluid_connections(p, "output"),
+  }
 end
 
 local function machine(proto, items, recipe)
@@ -179,6 +182,7 @@ local function machine(proto, items, recipe)
   return {
     name = p.name, w = p.tile_width, speed = p.get_crafting_speed(), base_productivity = prod,
     fluid_inputs = chosen.fluid_inputs,
+    fluid_outputs = chosen.fluid_outputs,
   }
 end
 
