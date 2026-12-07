@@ -421,7 +421,7 @@ local function has_fluid_input(recipe)
   return false
 end
 
--- 유체 모서리 후보가 없으면 전체에서 고른다 → 생성기가 유체 모양으로 거부해 사유가 맞는다.
+-- 맞는 유체 기계 후보가 없으면 전체에서 고른다 → 생성기가 유체 모양으로 거부해 사유가 맞는다.
 function M.machine_candidates(cands, recipe)
   if not has_fluid_input(recipe) then return cands end
   local corner, side = {}, {}
@@ -445,7 +445,7 @@ function M.choose_machine(cands, recipe)
   return best
 end
 
--- 유체 재료가 없으면 nil, 지원하는 유체 모양이면 { solid, fluid }, 아니면 false 다.
+-- 유체 재료가 없으면 nil, 지원하는 유체 모양이면 { solid, fluid } 또는 유체 변 블록은 { fluid, side }, 아니면 false 다.
 local function fluid_kind(input)
   local recipe = input.recipe
   local solids, fluids, fluid_out = {}, {}, false

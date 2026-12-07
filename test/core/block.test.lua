@@ -2352,6 +2352,7 @@ TestBlock["test TC#209 유체 변 판정은 홀수 칸이고 입력 유체 연�
   lu.assertFalse(block.fluid_side(m(5, cryo)))
   lu.assertFalse(block.fluid_side(m(5, { { x = -1, y = 2, dir = 8 }, { x = 1, y = -2, dir = 0 } })))
   lu.assertFalse(block.fluid_side(m(5, { { x = -1, y = 2, dir = 0 } })))
+  lu.assertFalse(block.fluid_side(m(5, { { x = -1, y = 2, dir = 8 }, { x = 1, y = 0, dir = 8 } })))
   lu.assertFalse(block.fluid_side(m(5, { { x = -1, y = 1, dir = 8 } })))
   lu.assertFalse(block.fluid_side(m(5, { { x = -1, y = 2, dir = 8 } }, { { x = 1, y = 2, dir = 8 } })))
   lu.assertFalse(block.fluid_side(m(4, { { x = -0.5, y = 1.5, dir = 8 } })))
