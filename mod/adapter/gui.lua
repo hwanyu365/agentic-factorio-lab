@@ -31,11 +31,56 @@ local function refs(player_index)
   return p.refs, p
 end
 
+local WIDTH = 460
+
+local function content(pane, caption)
+  local tab = pane.add({ type = "tab", caption = caption })
+  local scroll = pane.add({ type = "scroll-pane", vertical_scroll_policy = "auto", horizontal_scroll_policy = "never" })
+  scroll.style.maximal_height = 520
+  scroll.style.horizontally_stretchable = true
+  pane.add_tab(tab, scroll)
+  local inner = scroll.add({ type = "frame", direction = "vertical", style = "inside_shallow_frame_with_padding" })
+  inner.style.minimal_width = WIDTH
+  inner.style.horizontally_stretchable = true
+  inner.style.minimal_height = 300
+  return inner
+end
+
+local function heading(parent, caption)
+  parent.add({ type = "label", caption = caption, style = "caption_label" })
+end
+
+local function line_row(parent)
+  local f = parent.add({ type = "flow", direction = "horizontal" })
+  f.style.vertical_align = "center"
+  return f
+end
+
+local function number(parent, name, text)
+  local f = parent.add({ type = "textfield", name = name, text = text, numeric = true })
+  f.style.width = 80
+  return f
+end
+
+local function primary(parent, name, caption)
+  return parent.add({ type = "button", name = name, caption = caption, style = "green_button" })
+end
+
+local function message(parent)
+  local l = parent.add({ type = "label", visible = false })
+  l.style.single_line = false
+  l.style.maximal_width = WIDTH - 24
+  return l
+end
+
+local function say(label, caption)
+  label.caption = caption or ""
+  label.visible = caption ~= nil and caption ~= ""
+end
+
 local function progress_tab(pane, r)
-  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-progress" } })
-  local flow = pane.add({ type = "flow", direction = "vertical" })
-  pane.add_tab(tab, flow)
-  local row = flow.add({ type = "flow", direction = "horizontal" })
+  local flow = content(pane, { "afl-gui.tab-progress" })
+  local row = line_row(flow)
   local stages = {}
   for i, s in ipairs(STAGES) do stages[i] = { "afl-progress.stage-" .. s.id } end
   r.stage_pick = row.add({
@@ -44,91 +89,73 @@ local function progress_tab(pane, r)
   })
   row.add({ type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" } })
   row.add({ type = "button", name = "afl-consult-export", caption = { "afl-gui.consult-export" } })
-  r.consulted = flow.add({ type = "label" })
-  r.stage_title = flow.add({ type = "label" })
-  r.stage_title.style.font = "default-bold"
+  r.consulted = message(flow)
+  r.stage_title = flow.add({ type = "label", style = "caption_label" })
   r.stage_goals = flow.add({ type = "flow", direction = "vertical" })
-  r.stage_how = flow.add({ type = "label" })
-  r.stage_how.style.single_line = false
-  r.stage_how.style.maximal_width = 420
-  r.stage_hint = flow.add({ type = "label" })
-  r.stage_hint.style.single_line = false
-  r.stage_hint.style.maximal_width = 420
+  r.stage_how = message(flow)
+  r.stage_hint = message(flow)
   r.tools = {}
   local body = flow
   local function tool(id)
     local f = body.add({ type = "flow", direction = "vertical" })
+    f.add({ type = "line" })
     r.tools[id] = f
     return f
   end
   flow = tool("early")
-  flow.add({ type = "label", caption = { "afl-gui.early-title" } }).style.font = "default-bold"
-  local early = flow.add({ type = "flow", direction = "horizontal" })
+  heading(flow, { "afl-gui.early-title" })
+  local early = line_row(flow)
   local items = {}
   for i, name in ipairs(EARLY_RESOURCES) do items[i] = { "item-name." .. name } end
   r.early_resource = early.add({ type = "drop-down", name = "afl-early-resource", items = items, selected_index = 1 })
   early.add({ type = "label", caption = { "afl-gui.early-target" } })
-  r.early_target = early.add({ type = "textfield", name = "afl-early-target", text = "30", numeric = true })
-  r.early_target.style.width = 60
-  early.add({ type = "button", name = "afl-early-give", caption = { "afl-gui.early-give" } })
-  r.early_msg = flow.add({ type = "label" })
+  r.early_target = number(early, "afl-early-target", "30")
+  primary(early, "afl-early-give", { "afl-gui.early-give" })
+  r.early_msg = message(flow)
   flow = tool("steam")
-  flow.add({ type = "label", caption = { "afl-gui.steam-title" } }).style.font = "default-bold"
-  local steam = flow.add({ type = "flow", direction = "horizontal" })
+  heading(flow, { "afl-gui.steam-title" })
+  local steam = line_row(flow)
   steam.add({ type = "label", caption = { "afl-gui.steam-target" } })
-  r.steam_target = steam.add({ type = "textfield", name = "afl-steam-target", text = "3", numeric = true })
-  r.steam_target.style.width = 60
-  steam.add({ type = "button", name = "afl-steam-give", caption = { "afl-gui.steam-give" } })
-  r.steam_msg = flow.add({ type = "label" })
+  r.steam_target = number(steam, "afl-steam-target", "3")
+  primary(steam, "afl-steam-give", { "afl-gui.steam-give" })
+  r.steam_msg = message(flow)
   flow = tool("bus")
-  flow.add({ type = "label", caption = { "afl-gui.bus-title" } }).style.font = "default-bold"
-  local bus = flow.add({ type = "flow", direction = "horizontal" })
+  heading(flow, { "afl-gui.bus-title" })
+  local bus = line_row(flow)
   bus.add({ type = "label", caption = { "afl-gui.bus-target" } })
-  r.bus_target = bus.add({ type = "textfield", name = "afl-bus-target", text = "30", numeric = true })
-  r.bus_target.style.width = 60
-  bus.add({ type = "button", name = "afl-bus-calc", caption = { "afl-gui.bus-calc" } })
-  r.bus_msg = flow.add({ type = "label" })
-  r.bus_msg.style.single_line = false
-  r.bus_msg.style.maximal_width = 420
+  r.bus_target = number(bus, "afl-bus-target", "30")
+  primary(bus, "afl-bus-calc", { "afl-gui.bus-calc" })
+  r.bus_msg = message(flow)
   flow = tool("oil")
-  flow.add({ type = "label", caption = { "afl-gui.oil-title" } }).style.font = "default-bold"
-  local oil = flow.add({ type = "flow", direction = "horizontal" })
+  heading(flow, { "afl-gui.oil-title" })
+  local oil = line_row(flow)
   oil.add({ type = "label", caption = { "afl-gui.oil-target" } })
-  r.oil_target = oil.add({ type = "textfield", name = "afl-oil-target", text = "30", numeric = true })
-  r.oil_target.style.width = 60
-  oil.add({ type = "button", name = "afl-oil-calc", caption = { "afl-gui.oil-calc" } })
-  r.oil_msg = flow.add({ type = "label" })
-  r.oil_msg.style.single_line = false
-  r.oil_msg.style.maximal_width = 420
+  r.oil_target = number(oil, "afl-oil-target", "30")
+  primary(oil, "afl-oil-calc", { "afl-gui.oil-calc" })
+  r.oil_msg = message(flow)
   flow = tool("robots")
-  flow.add({ type = "label", caption = { "afl-gui.robots-title" } }).style.font = "default-bold"
-  local robots = flow.add({ type = "flow", direction = "horizontal" })
+  heading(flow, { "afl-gui.robots-title" })
+  local robots = line_row(flow)
   robots.add({ type = "label", caption = { "afl-gui.robots-target" } })
-  r.robots_target = robots.add({ type = "textfield", name = "afl-robots-target", text = "600", numeric = true })
-  r.robots_target.style.width = 60
+  r.robots_target = number(robots, "afl-robots-target", "600")
   robots.add({ type = "label", caption = { "afl-gui.robots-distance" } })
-  r.robots_distance = robots.add({ type = "textfield", name = "afl-robots-distance", text = "50", numeric = true })
-  r.robots_distance.style.width = 60
-  robots.add({ type = "button", name = "afl-robots-calc", caption = { "afl-gui.robots-calc" } })
-  r.robots_msg = flow.add({ type = "label" })
+  r.robots_distance = number(robots, "afl-robots-distance", "50")
+  primary(robots, "afl-robots-calc", { "afl-gui.robots-calc" })
+  r.robots_msg = message(flow)
 end
 
 local function grid_tab(pane, r)
-  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-grid" } })
-  local flow = pane.add({ type = "flow", direction = "vertical" })
-  pane.add_tab(tab, flow)
+  local flow = content(pane, { "afl-gui.tab-grid" })
   r.surface = flow.add({ type = "label" })
   r.origin = flow.add({ type = "label" })
-  local row = flow.add({ type = "flow", direction = "horizontal" })
+  local row = line_row(flow)
   row.add({ type = "label", caption = { "afl-gui.pitch" } })
-  r.pitch = row.add({ type = "textfield", name = "afl-pitch", text = "100", numeric = true })
-  r.pitch.style.width = 60
-  local buttons = flow.add({ type = "flow", direction = "horizontal" })
+  r.pitch = number(row, "afl-pitch", "100")
+  local buttons = line_row(flow)
   buttons.add({ type = "button", name = "afl-pick-origin", caption = { "afl-gui.pick-origin" } })
-  buttons.add({ type = "button", name = "afl-save-grid", caption = { "afl-gui.save-grid" } })
+  primary(buttons, "afl-save-grid", { "afl-gui.save-grid" })
   buttons.add({ type = "button", name = "afl-pick-rails", caption = { "afl-gui.pick-rails" } })
-  r.grid_msg = flow.add({ type = "label" })
-  r.grid_msg.style.single_line = false
+  r.grid_msg = message(flow)
 end
 
 -- 재활용 범주는 recycler 모드가 있을 때만 있다 → 없는 범주로 거르면 오류다.
@@ -144,10 +171,8 @@ local KINDS = { "production", "mining", "power" }
 local KIND_INDEX = { production = 1, mining = 2, power = 3 }
 
 local function plan_tab(pane, r)
-  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-plan" } })
-  local flow = pane.add({ type = "flow", direction = "vertical" })
-  pane.add_tab(tab, flow)
-  local row = flow.add({ type = "flow", direction = "horizontal" })
+  local flow = content(pane, { "afl-gui.tab-plan" })
+  local row = line_row(flow)
   r.kind = row.add({
     type = "drop-down", name = "afl-kind", selected_index = 1,
     items = { { "afl-gui.kind-production" }, { "afl-gui.kind-mining" }, { "afl-gui.kind-power" } },
@@ -159,7 +184,7 @@ local function plan_tab(pane, r)
     type = "choose-elem-button", name = "afl-resource", elem_type = "entity",
     elem_filters = { { filter = "type", type = "resource" } },
   })
-  row = flow.add({ type = "flow", direction = "horizontal" })
+  row = line_row(flow)
   row.add({ type = "label", caption = { "afl-gui.target" } })
   r.target = row.add({ type = "textfield", name = "afl-target", text = "60", numeric = true, allow_decimal = true })
   r.target.style.width = 80
@@ -167,25 +192,20 @@ local function plan_tab(pane, r)
     type = "drop-down", name = "afl-delivery", selected_index = 2,
     items = { { "afl-gui.delivery-ghost" }, { "afl-gui.delivery-cursor" } },
   })
-  local buttons = flow.add({ type = "flow", direction = "horizontal" })
+  local buttons = line_row(flow)
   buttons.add({ type = "button", name = "afl-calc", caption = { "afl-gui.calc" } })
-  r.place = buttons.add({ type = "button", name = "afl-place", caption = { "afl-gui.place-ghost" } })
+  r.place = primary(buttons, "afl-place", { "afl-gui.place-ghost" })
   buttons.add({ type = "button", name = "afl-pick-clear", caption = { "afl-gui.pick-clear" } })
-  r.plan_msg = flow.add({ type = "label" })
-  r.plan_msg.style.single_line = false
+  r.plan_msg = message(flow)
 end
 
 local function materials_tab(pane, r)
-  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-materials" } })
-  local flow = pane.add({ type = "flow", direction = "vertical" })
-  pane.add_tab(tab, flow)
-  local buttons = flow.add({ type = "flow", direction = "horizontal" })
+  local flow = content(pane, { "afl-gui.tab-materials" })
+  local buttons = line_row(flow)
   buttons.add({ type = "button", name = "afl-materials-refresh", caption = { "afl-gui.materials-refresh" } })
   r.guide = buttons.add({ type = "button", name = "afl-guide-toggle", caption = { "afl-gui.guide-on" } })
-  r.guide_status = flow.add({ type = "label" })
-  local scroll = flow.add({ type = "scroll-pane", vertical_scroll_policy = "auto" })
-  scroll.style.maximal_height = 400
-  r.materials = scroll.add({ type = "table", column_count = 4 })
+  r.guide_status = message(flow)
+  r.materials = flow.add({ type = "table", column_count = 4, style = "bordered_table" })
   r.materials_tab = #pane.tabs
 end
 
@@ -203,7 +223,7 @@ function M.fill_materials(player, rows)
     return
   end
   for _, h in ipairs({ "materials-item", "materials-required", "materials-have", "materials-short" }) do
-    r.materials.add({ type = "label", caption = { "afl-gui." .. h } })
+    r.materials.add({ type = "label", caption = { "afl-gui." .. h }, style = "bold_label" })
   end
   for _, row in ipairs(rows) do
     r.materials.add({ type = "label", caption = "[item=" .. row.name .. "]" })
@@ -223,41 +243,36 @@ end
 function M.guide_state(player, on, status)
   local r = refs(player.index)
   if alive(r.guide) then r.guide.caption = on and { "afl-gui.guide-off" } or { "afl-gui.guide-on" } end
-  if alive(r.guide_status) then r.guide_status.caption = status or "" end
+  if alive(r.guide_status) then say(r.guide_status, status) end
 end
 
 local function upgrade_tab(pane, r)
-  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-upgrade" } })
-  local scroll = pane.add({ type = "scroll-pane", vertical_scroll_policy = "auto" })
-  scroll.style.maximal_height = 400
-  pane.add_tab(tab, scroll)
-  r.upgrade_msg = scroll.add({ type = "label" })
-  r.upgrade_msg.style.single_line = false
-  r.upgrades = scroll.add({ type = "table", column_count = 2 })
+  local flow = content(pane, { "afl-gui.tab-upgrade" })
+  r.upgrade_msg = message(flow)
+  r.upgrades = flow.add({ type = "table", column_count = 2 })
   r.upgrade_tab = #pane.tabs
 end
 
 local function directive_tab(pane, r)
-  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-directive" } })
-  local scroll = pane.add({ type = "scroll-pane", vertical_scroll_policy = "auto" })
-  scroll.style.maximal_height = 500
-  pane.add_tab(tab, scroll)
-  local row = scroll.add({ type = "flow", direction = "horizontal" })
+  local scroll = content(pane, { "afl-gui.tab-directive" })
+  local row = line_row(scroll)
   row.add({ type = "button", name = "afl-export", caption = { "afl-gui.export" } })
-  r.exported = row.add({ type = "label" })
+  r.exported = message(row)
   r.directive_text = scroll.add({ type = "text-box", name = "afl-directive-text" })
-  r.directive_text.style.width = 420
+  r.directive_text.style.minimal_width = WIDTH - 24
+  r.directive_text.style.horizontally_stretchable = true
   r.directive_text.style.height = 100
-  row = scroll.add({ type = "flow", direction = "horizontal" })
+  row = line_row(scroll)
   row.add({ type = "button", name = "afl-inspect", caption = { "afl-gui.inspect" } })
-  r.run = row.add({ type = "button", name = "afl-run", caption = { "afl-gui.run" }, enabled = false })
-  r.udp_status = row.add({ type = "label" })
-  r.directive_msg = scroll.add({ type = "label" })
-  r.directive_msg.style.single_line = false
+  r.run = primary(row, "afl-run", { "afl-gui.run" })
+  r.run.enabled = false
+  r.udp_status = message(row)
+  r.directive_msg = message(scroll)
   r.preview = scroll.add({ type = "table", column_count = 2 })
   r.results = scroll.add({ type = "table", column_count = 2 })
-  row = scroll.add({ type = "flow", direction = "horizontal" })
-  row.add({ type = "label", caption = { "afl-gui.todos" } })
+  scroll.add({ type = "line" })
+  row = line_row(scroll)
+  heading(row, { "afl-gui.todos" })
   row.add({ type = "button", name = "afl-todo-clear", caption = { "afl-gui.todo-clear" } })
   r.todos = scroll.add({ type = "table", column_count = 1 })
 end
@@ -304,7 +319,7 @@ function M.fill_results(player, record, actions, reason_text)
   if record.rejected then
     local e = record.rejected
     local reason = { "afl-reason." .. e.reason }
-    r.directive_msg.caption = { "", { "afl-gui.result-rejected" }, " ", e.path or "", " ", reason }
+    say(r.directive_msg, { "", { "afl-gui.result-rejected" }, " ", e.path or "", " ", reason })
     return
   end
   for _, res in ipairs(record.results) do
@@ -324,13 +339,13 @@ end
 function M.set_exported(player, tick, path)
   local r = refs(player.index)
   if not alive(r.exported) then return end
-  r.exported.caption = tick and { "afl-gui.exported", tick, path } or ""
+  say(r.exported, tick and { "afl-gui.exported", tick, path })
 end
 
 function M.set_udp(player, status)
   local r = refs(player.index)
   if not alive(r.udp_status) then return end
-  r.udp_status.caption = status and { "afl-gui.udp-" .. status } or ""
+  say(r.udp_status, status and { "afl-gui.udp-" .. status })
 end
 
 function M.directive_raw(player)
@@ -424,7 +439,7 @@ function M.toggle(player)
   r.pane = pane
   pane.selected_tab_index = p.window_tab or 1
   restore(r, p.last_input)
-  r.progress = frame.add({ type = "label" })
+  r.progress = message(frame)
   M.refresh(player)
 end
 
@@ -442,9 +457,8 @@ function M.show_progress(player, view)
       r.stage_goals.add({ type = "label", caption = line })
     end
   end
-  r.stage_how.caption = view.how or ""
-  r.stage_how.visible = view.how ~= nil
-  r.stage_hint.caption = view.hint
+  say(r.stage_how, view.how)
+  say(r.stage_hint, view.hint)
   if alive(r.stage_pick) then r.stage_pick.selected_index = view.shown end
   for id, f in pairs(r.tools or {}) do
     if alive(f) then f.visible = id == view.tool end
@@ -517,7 +531,7 @@ end
 function M.set_consulted(player, tick, path)
   local r = refs(player.index)
   if not alive(r.consulted) then return end
-  r.consulted.caption = tick and { "afl-gui.exported", tick, path } or ""
+  say(r.consulted, tick and { "afl-gui.exported", tick, path })
 end
 
 function M.refresh(player)
@@ -546,12 +560,12 @@ end
 function M.message(player, where, text)
   local r = refs(player.index)
   local label = r[where]
-  if alive(label) then label.caption = text end
+  if alive(label) then say(label, text) end
 end
 
 function M.progress(player, text)
   local r = refs(player.index)
-  if alive(r.progress) then r.progress.caption = text end
+  if alive(r.progress) then say(r.progress, text) end
 end
 
 function M.pitch(player)
