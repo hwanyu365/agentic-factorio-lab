@@ -4,6 +4,8 @@ M.WINDOW = "afl-window"
 
 local function alive(e) return e and e.valid end
 
+local EARLY_RESOURCES = require("core.early").RESOURCES
+
 local function refs(player_index)
   storage.players[player_index] = storage.players[player_index] or {}
   local p = storage.players[player_index]
@@ -25,6 +27,16 @@ local function progress_tab(pane, r)
   row.add({ type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" } })
   row.add({ type = "button", name = "afl-consult-export", caption = { "afl-gui.consult-export" } })
   r.consulted = flow.add({ type = "label" })
+  flow.add({ type = "label", caption = { "afl-gui.early-title" } }).style.font = "default-bold"
+  local early = flow.add({ type = "flow", direction = "horizontal" })
+  local items = {}
+  for i, name in ipairs(EARLY_RESOURCES) do items[i] = { "item-name." .. name } end
+  r.early_resource = early.add({ type = "drop-down", name = "afl-early-resource", items = items, selected_index = 1 })
+  early.add({ type = "label", caption = { "afl-gui.early-target" } })
+  r.early_target = early.add({ type = "textfield", name = "afl-early-target", text = "30", numeric = true })
+  r.early_target.style.width = 60
+  early.add({ type = "button", name = "afl-early-give", caption = { "afl-gui.early-give" } })
+  r.early_msg = flow.add({ type = "label" })
 end
 
 local function grid_tab(pane, r)
@@ -329,6 +341,12 @@ function M.show_progress(player, view)
   r.stage_goals.clear()
   for _, line in ipairs(view.goals) do r.stage_goals.add({ type = "label", caption = line }) end
   r.stage_hint.caption = view.hint
+end
+
+function M.early_input(player)
+  local r = refs(player.index)
+  if not (alive(r.early_resource) and alive(r.early_target)) then return nil end
+  return EARLY_RESOURCES[r.early_resource.selected_index], tonumber(r.early_target.text)
 end
 
 function M.set_consulted(player, tick, path)
