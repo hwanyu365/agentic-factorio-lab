@@ -1,5 +1,22 @@
 local M = {}
 
+-- 게임 mod-gui 와 같은 요소 이름·스타일이다 → 다른 모드 버튼·패널과 한 줄에 모인다.
+-- core 라이브러리 require 는 TC#25 가 막는다.
+local function button_flow(player)
+  local top = player.gui.top
+  local frame = top.mod_gui_top_frame
+    or top.add({ type = "frame", name = "mod_gui_top_frame", direction = "horizontal", style = "slot_window_frame" })
+  return frame.mod_gui_inner_frame
+    or frame.add({ type = "frame", name = "mod_gui_inner_frame", style = "mod_gui_inside_deep_frame" })
+end
+
+local function frame_flow(player)
+  local left = player.gui.left
+  return left.mod_gui_frame_flow or left.add({
+    type = "flow", name = "mod_gui_frame_flow", direction = "horizontal", style = "mod_gui_spacing_horizontal_flow",
+  })
+end
+
 M.WINDOW = "afl-window"
 
 local function alive(e) return e and e.valid end
@@ -368,14 +385,35 @@ end
 function M.toggle(player)
   local screen = player.gui.screen
   if screen[M.WINDOW] then
-    local _, p = refs(player.index)
+    local r, p = refs(player.index)
     p.last_input = M.request(player)
+    p.window_location = screen[M.WINDOW].location
+    if alive(r.pane) then p.window_tab = r.pane.selected_tab_index end
     screen[M.WINDOW].destroy()
     return
   end
   local r, p = refs(player.index)
-  local frame = screen.add({ type = "frame", name = M.WINDOW, caption = { "afl-gui.title" }, direction = "vertical" })
-  frame.auto_center = true
+  local frame = screen.add({ type = "frame", name = M.WINDOW, direction = "vertical" })
+  local bar = frame.add({ type = "flow", direction = "horizontal" })
+  bar.drag_target = frame
+  local title = bar.add({
+    type = "label", caption = { "afl-gui.title" }, style = "frame_title", ignored_by_interaction = true,
+  })
+  title.drag_target = frame
+  local handle = bar.add({ type = "empty-widget", style = "draggable_space_header", ignored_by_interaction = false })
+  handle.drag_target = frame
+  handle.style.horizontally_stretchable = true
+  handle.style.height = 24
+  handle.style.right_margin = 4
+  bar.add({
+    type = "sprite-button", name = "afl-window-close", sprite = "utility/close", style = "frame_action_button",
+    tooltip = { "afl-gui.close-window" },
+  })
+  if p.window_location then
+    frame.location = p.window_location
+  else
+    frame.auto_center = true
+  end
   local pane = frame.add({ type = "tabbed-pane" })
   progress_tab(pane, r)
   grid_tab(pane, r)
@@ -384,7 +422,7 @@ function M.toggle(player)
   upgrade_tab(pane, r)
   directive_tab(pane, r)
   r.pane = pane
-  pane.selected_tab_index = 1
+  pane.selected_tab_index = p.window_tab or 1
   restore(r, p.last_input)
   r.progress = frame.add({ type = "label" })
   M.refresh(player)
@@ -411,6 +449,34 @@ function M.show_progress(player, view)
   for id, f in pairs(r.tools or {}) do
     if alive(f) then f.visible = id == view.tool end
   end
+end
+
+function M.ensure_button(player)
+  local flow = button_flow(player)
+  if flow["afl-open"] then return end
+  flow.add({
+    type = "sprite-button", name = "afl-open", sprite = "item/train-stop", style = "mod_gui_button",
+    tooltip = { "afl-gui.open-window" },
+  })
+end
+
+function M.show_hud(player, hud)
+  local flow = frame_flow(player)
+  local frame = flow["afl-hud"]
+  if not hud then
+    if frame then frame.destroy() end
+    return
+  end
+  if not frame then
+    frame = flow.add({ type = "frame", name = "afl-hud", direction = "vertical", style = "non_draggable_frame" })
+    frame.style.maximal_width = 320
+    frame.add({ type = "label", name = "title" }).style.font = "default-bold"
+    local next_line = frame.add({ type = "label", name = "next" })
+    next_line.style.single_line = false
+  end
+  frame.title.caption = hud.title
+  frame.next.caption = hud.next or ""
+  frame.next.visible = hud.next ~= nil
 end
 
 function M.progress_shown(player)
