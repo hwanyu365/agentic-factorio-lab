@@ -203,7 +203,7 @@ TestBlock["test TC#49 정거장 분기 선로의 바깥 끝점이 테두리 철�
   local south_y = L + rails.TRACK_OFFSETS[1]
   local ends = { north = 0, south = 0 }
   for _, t in ipairs(plan.blocks[1].tracks) do
-    if t.branch then
+    if t.branch and not t.west then
       local y = t.outer.y
       lu.assertTrue(y == north_y or y == south_y)
       lu.assertTrue(t.outer.x >= grid.CONST.C and t.outer.x <= L - grid.CONST.J)
@@ -213,18 +213,20 @@ TestBlock["test TC#49 정거장 분기 선로의 바깥 끝점이 테두리 철�
   lu.assertEquals(ends, { north = 2, south = 2 })
 end
 
-TestBlock["test TC#163 재료 2종 블록의 서쪽 분기 선로 바깥 끝점이 서쪽 철도 띠 안쪽 선로 위에 있다"] = function()
-  local plan, L = assert_inside_frame(F.production({ target = 2000, recipe = circuit() }))
-  local west_x = rails.TRACK_OFFSETS[2] - grid.CONST.B
-  local n = 0
-  for _, t in ipairs(plan.blocks[1].tracks) do
-    if t.branch and t.west then
-      n = n + 1
-      lu.assertEquals(t.outer.x, west_x)
-      lu.assertTrue(t.outer.y >= grid.CONST.J and t.outer.y <= L - grid.CONST.C, "west branch end y " .. t.outer.y)
+TestBlock["test TC#163 생산 블록의 서쪽 분기 선로 바깥 끝점이 서쪽 철도 띠 안쪽 선로 위에 있다"] = function()
+  for _, input in ipairs({ F.production({ target = 2000, recipe = circuit() }), F.production() }) do
+    local plan, L = assert_inside_frame(input)
+    local west_x = rails.TRACK_OFFSETS[2] - grid.CONST.B
+    local n = 0
+    for _, t in ipairs(plan.blocks[1].tracks) do
+      if t.branch and t.west then
+        n = n + 1
+        lu.assertEquals(t.outer.x, west_x)
+        lu.assertTrue(t.outer.y >= grid.CONST.J and t.outer.y <= L - grid.CONST.C, "west branch end y " .. t.outer.y)
+      end
     end
+    lu.assertEquals(n, 2)
   end
-  lu.assertEquals(n, 2)
 end
 
 local function overlaps(e, px, py, r)
@@ -296,7 +298,7 @@ local function inserter_moves(input)
   end
   local moves, belt_rows = {}, {}
   for _, e in ipairs(entities) do
-    if e.name == input.belt.name and e.direction == "east" then belt_rows[e.y] = true end
+    if e.name == input.belt.name and e.direction == "east" and e.x >= grid.CONST.C then belt_rows[e.y] = true end
   end
   for _, e in ipairs(entities) do
     if e.name == input.inserter then
@@ -330,8 +332,8 @@ TestBlock["test TC#148 생산 블록 인서터는 가운데 재료 벨트에서 
     lu.assertEquals(n["belt>machine"], machines)
     lu.assertEquals(n["machine>belt"], machines)
     lu.assertTrue(n["rail>belt"] > 0)
-    lu.assertEquals(n["rail>belt"], n["belt>rail"])
-    lu.assertEquals(#moves, 2 * machines + 2 * n["rail>belt"])
+    lu.assertEquals(n["rail>belt"], 2 * n["belt>rail"])
+    lu.assertEquals(#moves, 2 * machines + n["rail>belt"] + n["belt>rail"])
   end
 end
 
@@ -531,6 +533,36 @@ TestBlock["test TC#154 재료 1종 생산 블록 하역 인서터는 거르지 �
   end
 end
 
+TestBlock["test TC#166 재료 1종 생산 블록은 북쪽·서쪽 하역 인서터의 재료가 넣는 인서터 칸마다 서로 다른 줄로 와 두 줄이 모두 찬다"] = function()
+  local input = F.production({ target = 2000 })
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local ends = inserter_ends(input, entities)
+  local drops = { north = {}, west = {} }
+  for _, e in ipairs(entities) do
+    if e.name == input.inserter then
+      local d = PICK[e.direction]
+      local from = covering(entities, e.x + d[1], e.y + d[2])
+      if from and from.name == input.rail then
+        local list = e.y == 2 and drops.north or e.x == 2 and drops.west or nil
+        lu.assertNotNil(list, "하역 인서터 자리 " .. e.x .. "," .. e.y)
+        list[#list + 1] = { from = { e.x, e.y }, to = { e.x - d[1], e.y - d[2] } }
+      end
+    end
+  end
+  lu.assertTrue(#drops.north > 0 and #drops.west > 0)
+  local north = lane_flow(input, entities, drops.north)
+  local west = lane_flow(input, entities, drops.west)
+  lu.assertTrue(#ends.take > 0)
+  for _, c in ipairs(ends.take) do
+    local k = cell_key(c[1], c[2])
+    local n_l = (north[k .. "L"] and "L" or "") .. (north[k .. "R"] and "R" or "")
+    local w_l = (west[k .. "L"] and "L" or "") .. (west[k .. "R"] and "R" or "")
+    lu.assertEquals(#n_l, 1, "북쪽 재료 줄 " .. k .. " " .. n_l)
+    lu.assertEquals(#w_l, 1, "서쪽 재료 줄 " .. k .. " " .. w_l)
+    lu.assertNotEquals(n_l, w_l, "두 정거장이 같은 줄 " .. k)
+  end
+end
+
 local function stops_of(entities)
   local out = {}
   for _, e in ipairs(entities) do
@@ -559,19 +591,34 @@ TestBlock["test TC#162 재료 2종 생산 블록은 재료마다 그 재료 이�
   lu.assertEquals(filters, { north = { ["iron-plate"] = true }, west = { ["copper-cable"] = true } })
 end
 
-TestBlock["test TC#162 재료 1종·채굴 블록에는 서쪽 정거장 띠 건물이 없다"] = function()
-  for _, input in ipairs({ F.production({ target = 2000 }), F.mining({ target = 100000 }) }) do
-    local L = input.pitch - grid.CONST.B
-    for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
-      local in_west = e.x < grid.CONST.C and e.y >= grid.CONST.C and e.y < L - grid.CONST.C
-      lu.assertFalse(in_west, e.name .. " at " .. e.x .. "," .. e.y)
+TestBlock["test TC#162 재료 1종 생산 블록은 그 재료 이름의 하역 정거장을 북쪽·서쪽에 하나씩 둔다"] = function()
+  local input = F.production({ target = 2000 })
+  local got = {}
+  for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
+    if e.tags and e.tags.station then
+      local side = e.y == 2 and "north" or e.x == 2 and "west" or "other"
+      got[#got + 1] = table.concat({ e.tags.station, side, e.direction, e.tags.limit }, " ")
     end
+  end
+  table.sort(got)
+  lu.assertEquals(got, {
+    "적재 other west 1",
+    "하역 [item=iron-plate] north east 1",
+    "하역 [item=iron-plate] west north 1",
+  })
+end
+
+TestBlock["test TC#162 채굴 블록에는 서쪽 정거장 띠 건물이 없다"] = function()
+  local input = F.mining({ target = 100000 })
+  local L = input.pitch - grid.CONST.B
+  for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
+    local in_west = e.x < grid.CONST.C and e.y >= grid.CONST.C and e.y < L - grid.CONST.C
+    lu.assertFalse(in_west, e.name .. " at " .. e.x .. "," .. e.y)
   end
 end
 
 TestBlock["test TC#164 서쪽 분기 본선 신호는 철도 생성이 그 세로 변에 두는 본선 신호와 이름·칸·방향이 같다"] = function()
   local input = F.production({ target = 2000, recipe = circuit() })
-  local entities = assert(block.generate(input)).blocks[1].entities
   local plan = assert(rails.generate({
     pitch = input.pitch, origin = { x = 0, y = 0 }, blocks = { { 0, 0 } }, blocked = {}, planet = "nauvis",
     elevated_unlocked = false, foundations_unlocked = false, support_range = 11, ramp_range = 9,
@@ -582,14 +629,16 @@ TestBlock["test TC#164 서쪽 분기 본선 신호는 철도 생성이 그 세�
   for _, sg in ipairs(plan.signals) do if sg.main and sg.edge == "v:0,0" then main = sg end end
   lu.assertNotNil(main)
   local B = grid.CONST.B
-  local hit = 0
-  for _, e in ipairs(entities) do
-    if e.name == input.signal and e.x < 0 then
-      local same = e.x + B + 0.5 == main.position.x and e.y + B + 0.5 == main.position.y
-      if same and e.direction == main.direction then hit = hit + 1 end
+  for _, one in ipairs({ input, F.production() }) do
+    local hit = 0
+    for _, e in ipairs(assert(block.generate(one)).blocks[1].entities) do
+      if e.name == one.signal and e.x < 0 then
+        local same = e.x + B + 0.5 == main.position.x and e.y + B + 0.5 == main.position.y
+        if same and e.direction == main.direction then hit = hit + 1 end
+      end
     end
+    lu.assertEquals(hit, 1)
   end
-  lu.assertEquals(hit, 1)
 end
 
 local TURN = { east = "north", north = "west", west = "south", south = "east" }
@@ -599,8 +648,7 @@ local function turned(e, L)
   return table.concat({ e.name, e.y, L - e.x - e.w, e.h, e.w, d }, " ")
 end
 
-TestBlock["test TC#163 서쪽 정거장 띠는 북쪽 하역 띠를 (x, y) → (y, L − x) 로 돌린 자리·방향이고 건물 칸이 겹치지 않는다"] = function()
-  local input = F.production({ target = 2000, recipe = circuit() })
+local function assert_west_turned(input)
   local entities = assert(block.generate(input)).blocks[1].entities
   local L = input.pitch - grid.CONST.B
   local C = grid.CONST.C
@@ -630,6 +678,12 @@ TestBlock["test TC#163 서쪽 정거장 띠는 북쪽 하역 띠를 (x, y) → (
         used[k] = e.name
       end
     end
+  end
+end
+
+TestBlock["test TC#163 서쪽 정거장 띠는 북쪽 하역 띠를 (x, y) → (y, L − x) 로 돌린 자리·방향이고 건물 칸이 겹치지 않는다"] = function()
+  for _, input in ipairs({ F.production({ target = 2000, recipe = circuit() }), F.production() }) do
+    assert_west_turned(input)
   end
 end
 
@@ -714,7 +768,7 @@ TestBlock["test TC#70 차량 간격이 홀수여도 정거장 철도 건물이 2
       last_rail[e.y] = math.max(last_rail[e.y] or e.x, e.x)
       first_rail[e.y] = math.min(first_rail[e.y] or e.x, e.x)
     end
-    if e.name == input.stop then stops[#stops + 1] = e end
+    if e.name == input.stop and e.x >= grid.CONST.C then stops[#stops + 1] = e end
   end
   lu.assertEquals(#stops, 2)
   for _, s in ipairs(stops) do
@@ -728,7 +782,8 @@ TestBlock["test TC#70 차량 간격이 홀수여도 정거장 철도 건물이 2
   end
   for _, t in ipairs(plan.blocks[1].tracks) do
     for _, p in ipairs({ t.a, t.b, t.inner }) do
-      if p then lu.assertEquals(p.x % 2, 0, "track x " .. p.x) end
+      local along = p and (t.west and p.y or p.x)
+      if p then lu.assertEquals(along % 2, 0, "track " .. p.x .. "," .. p.y) end
     end
   end
   local L = input.pitch - grid.CONST.B
@@ -822,7 +877,7 @@ end
 
 TestBlock["test TC#72 풀고라 생산 블록의 피뢰침 위치가 후보 칸 전수 비교로 규칙을 적용한 위치와 같다"] = function()
   local cases = {
-    { F.production({ planet = "fulgora", target = 1000 }), nil },
+    { F.production({ planet = "fulgora", target = 1000 }), 5 },
     { F.production({ planet = "fulgora", target = 1000, recipe = circuit() }), 5 },
   }
   for _, c in ipairs(cases) do
@@ -876,9 +931,11 @@ end
 TestBlock["test TC#116 정거장마다 양 끝 분기 S자 조각과 분기점 신호 3개가 정해진 칸에 진행 방향 반대 방향 값으로 들어가고 다른 건물과 겹치지 않는다"] = function()
   local plan = assert(block.generate(F.production()))
   local got = {}
+  local L = F.production().pitch - grid.CONST.B
   for _, e in ipairs(plan.blocks[1].entities) do
     if BAND[e.name] then
-      got[#got + 1] = { e.name, e.x, e.y, e.w, e.h, e.direction }
+      local west = e.x + e.w <= 3 and e.y >= 0 and e.y < L
+      if not west then got[#got + 1] = { e.name, e.x, e.y, e.w, e.h, e.direction } end
       lu.assertTrue(e.band, e.name)
     else
       lu.assertNil(e.band, e.name)

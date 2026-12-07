@@ -163,10 +163,12 @@ TestGrid["test TC#165 블록 조회 영역은 블록 안과 위·아래·서쪽 
     },
     results = { { type = "item", name = "electronic-circuit", amount = 1 } },
   } })
-  for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
-    local x1, y1 = o.x + e.x, o.y + e.y
-    local inside = x1 >= area.left_top.x and y1 >= area.left_top.y
-      and x1 + e.w <= area.right_bottom.x and y1 + e.h <= area.right_bottom.y
-    lu.assertTrue(inside, e.name .. " at " .. e.x .. "," .. e.y)
+  for _, one in ipairs({ input, F.production() }) do
+    for _, e in ipairs(assert(block.generate(one)).blocks[1].entities) do
+      local x1, y1 = o.x + e.x, o.y + e.y
+      local inside = x1 >= area.left_top.x and y1 >= area.left_top.y
+        and x1 + e.w <= area.right_bottom.x and y1 + e.h <= area.right_bottom.y
+      lu.assertTrue(inside, e.name .. " at " .. e.x .. "," .. e.y)
+    end
   end
 end
