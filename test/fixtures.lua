@@ -176,6 +176,37 @@ function F.metallurgic()
   }
 end
 
+function F.rocket_fuel()
+  return {
+    name = "rocket-fuel",
+    energy = 15,
+    ingredients = {
+      { type = "item", name = "solid-fuel", amount = 10 }, { type = "fluid", name = "light-oil", amount = 10 },
+    },
+    results = { { type = "item", name = "rocket-fuel", amount = 1 } },
+  }
+end
+
+function F.electric_engine()
+  return {
+    name = "electric-engine-unit",
+    energy = 10,
+    ingredients = {
+      { type = "item", name = "engine-unit", amount = 1 }, { type = "fluid", name = "lubricant", amount = 15 },
+      { type = "item", name = "electronic-circuit", amount = 2 },
+    },
+    results = { { type = "item", name = "electric-engine-unit", amount = 1 } },
+  }
+end
+
+function F.am3()
+  return {
+    name = "assembling-machine-3", w = 3, speed = 1.25, base_productivity = 0,
+    fluid_inputs = { { x = 0, y = -1, dir = 0 } },
+    fluid_outputs = { { x = 0, y = 1, dir = 8 } },
+  }
+end
+
 function F.foundry()
   return {
     name = "foundry", w = 5, speed = 4, base_productivity = 0.5,
