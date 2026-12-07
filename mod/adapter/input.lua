@@ -22,6 +22,11 @@ M.HALF_DIAGONAL = "half-diagonal-rail"
 M.PUMP = "pump"
 M.PIPE = "pipe"
 M.PIPE_TO_GROUND = "pipe-to-ground"
+M.REACTOR = "nuclear-reactor"
+M.EXCHANGER = "heat-exchanger"
+M.TURBINE = "steam-turbine"
+M.HEAT_PIPE = "heat-pipe"
+M.FUEL_CELL = "uranium-fuel-cell"
 
 M.TRACK = {
   [M.RAIL] = true, [M.CURVED_A] = true, [M.CURVED_B] = true, [M.HALF_DIAGONAL] = true,
@@ -563,6 +568,41 @@ function M.power(force, surface, cfg, request)
   return input
 end
 
+-- 원자력 건물은 등급이 하나라 이름으로 고르고, 해금 검사가 거부할 수 있게 해금 여부와 무관하게 채운다 (D#130).
+function M.nuclear(force, surface, cfg, request)
+  local items = placeable_items(force)
+  local input = common(surface, cfg, items)
+  local entity = prototypes.entity
+  local r, x, t = entity[M.REACTOR], entity[M.EXCHANGER], entity[M.TURBINE]
+  local fuel = prototypes.item[M.FUEL_CELL]
+  local water, steam = prototypes.fluid["water"], prototypes.fluid["steam"]
+  if not (input and r and x and t and entity[M.HEAT_PIPE] and fuel and fuel.burnt_result and water and steam
+    and fluid_buildings(input, items)) then
+    return nil, { code = "no_machine" }
+  end
+  local cold, heat = water.default_temperature, steam.heat_capacity
+  local hx_power = x.get_max_energy_usage() * 60
+  local turbine_steam = t.get_fluid_usage_per_tick() * 60
+  input.kind = "nuclear"
+  input.target = request.target
+  input.reactor = {
+    name = r.name, w = r.tile_width, h = r.tile_height, power = r.get_max_energy_usage() * 60,
+    bonus = r.neighbour_bonus,
+  }
+  input.exchanger = {
+    name = x.name, w = x.tile_width, h = x.tile_height, power = hx_power,
+    steam = hx_power / ((x.target_temperature - cold) * heat),
+  }
+  input.turbine = {
+    name = t.name, w = t.tile_width, h = t.tile_height, steam = turbine_steam,
+    power = turbine_steam * (t.maximum_temperature - cold) * heat * t.effectivity,
+  }
+  input.heat_pipe = M.HEAT_PIPE
+  input.fuel = { name = fuel.name, burnt = fuel.burnt_result.name, value = fuel.fuel_value }
+  add_buildings(input, { r.name, x.name, t.name, M.HEAT_PIPE }, items)
+  return input
+end
+
 -- 채굴 입력은 블록마다 그 블록 안 자원 칸으로 채운다 (D#26).
 function M.for_block(base, surface, cfg, bx, by)
   local area, o = M.interior_area(cfg, bx, by)
@@ -598,7 +638,7 @@ local function inserter_ok(e)
 end
 
 local function machine_list(entry)
-  if entry.kind == "power" then return {} end
+  if entry.kind == "power" or entry.kind == "nuclear" then return {} end
   if entry.kind == "mining" then
     local res = prototypes.entity[entry.request.resource]
     if not res then return {} end

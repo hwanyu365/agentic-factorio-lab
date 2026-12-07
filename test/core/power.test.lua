@@ -212,3 +212,218 @@ TestPower["test TC#266 건물은 해금된 것 중 점수가 가장 큰 것, 같
   lu.assertEquals(power.pick(tie, {}).name, "a-pole")
   lu.assertNil(power.pick({}, {}))
 end
+
+local PICK = { north = { 0, -1 }, south = { 0, 1 }, east = { 1, 0 }, west = { -1, 0 } }
+
+local function key(x, y) return x .. "," .. y end
+
+local function covering(entities, x, y)
+  for _, e in ipairs(entities) do
+    if x >= e.x and x < e.x + e.w and y >= e.y and y < e.y + e.h then return e end
+  end
+end
+
+local function cells_of(entities, name)
+  local at = {}
+  for _, e in ipairs(entities) do
+    if e.name == name then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do at[key(x, y)] = e end
+      end
+    end
+  end
+  return at
+end
+
+local function by_name(entities, name)
+  local out = {}
+  for _, e in ipairs(entities) do
+    if e.name == name then out[#out + 1] = e end
+  end
+  return out
+end
+
+local function spine_of(input, entities)
+  local r = by_name(entities, input.reactor.name)
+  table.sort(r, function(a, b) return a.x < b.x end)
+  return r, r[1].y + 2
+end
+
+TestPower["test TC#359 원자력 블록 출력은 원자로 열·열교환기·터빈 중 최소이고 비율은 원형 값으로 낸다"] = function()
+  local input = F.nuclear({ target = 500 })
+  local plan = assert(block.generate(input))
+  lu.assertAlmostEquals(plan.capacity, 160e6, 1e-3)
+  lu.assertEquals(plan.blocks_needed, 4)
+  lu.assertEquals(#plan.blocks, 4)
+  lu.assertEquals({ plan.reactors, plan.exchangers, plan.turbines }, { 2, 16, 32 })
+  lu.assertAlmostEquals(plan.water, 16 * input.exchanger.steam, 1e-6)
+  lu.assertAlmostEquals(plan.fuel, 0.6, 1e-9)
+  local all = plan.blocks[1].entities
+  lu.assertEquals(#by_name(all, "nuclear-reactor"), 2)
+  lu.assertEquals(#by_name(all, "heat-exchanger"), 16)
+  lu.assertEquals(#by_name(all, "steam-turbine"), 32)
+  for i = 2, 4 do lu.assertIs(plan.blocks[i].entities, all) end
+  local thin = F.nuclear({ turbine = { name = "steam-turbine", w = 3, h = 5, steam = 40, power = 40 * 485 * 200 } })
+  local p2 = assert(block.generate(thin))
+  lu.assertEquals(p2.turbines, 48)
+  lu.assertEquals(#by_name(p2.blocks[1].entities, "steam-turbine"), 48)
+end
+
+TestPower["test TC#360 원자력 블록은 원자로가 열 축 끝에서 맞닿고 열교환기 열 입력이 열 축에, 증기가 터빈 기둥에 닿는다"] = function()
+  for _, input in ipairs({ F.nuclear(), F.nuclear({ pitch = 120 }) }) do
+    local all = assert(block.generate(input)).blocks[1].entities
+    local L = input.pitch - 10
+    for i, a in ipairs(all) do
+      lu.assertTrue(a.band or (a.x >= 0 and a.y >= 0 and a.x + a.w <= L and a.y + a.h <= L),
+        a.name .. " at " .. key(a.x, a.y))
+      for j = i + 1, #all do
+        lu.assertFalse(overlaps(a, all[j]), a.name .. " overlaps " .. all[j].name .. " at " .. key(a.x, a.y))
+      end
+    end
+    local r, Y = spine_of(input, all)
+    lu.assertEquals(#r, 2)
+    lu.assertEquals({ r[2].x - r[1].x, r[2].y - r[1].y }, { 5, 0 })
+    local heat = cells_of(all, "heat-pipe")
+    local hx = by_name(all, "heat-exchanger")
+    local west = math.huge
+    for _, e in ipairs(hx) do west = math.min(west, e.x) end
+    for x = west, r[1].x - 1 do lu.assertNotNil(heat[key(x, Y)], "spine " .. key(x, Y)) end
+    for _, e in ipairs(hx) do
+      local north = e.direction == "north"
+      lu.assertEquals(e.y, north and Y - 2 or Y + 1)
+      lu.assertNotNil(heat[key(e.x + 1, north and Y or Y)], "heat input " .. key(e.x, e.y))
+      for k = 1, 2 do
+        local ty = north and e.y - 5 * k or e.y + 2 + 5 * (k - 1)
+        local t = covering(all, e.x + 1, ty + 2)
+        lu.assertTrue(t ~= nil and t.name == "steam-turbine" and t.x == e.x and t.y == ty, "turbine " .. key(e.x, ty))
+      end
+    end
+  end
+end
+
+local function belt_flow(input, entities, starts)
+  local at = cells_of(entities, input.belt.name)
+  local seen, queue = {}, {}
+  for _, c in ipairs(starts) do
+    local k = key(c[1], c[2])
+    if at[k] and not seen[k] then seen[k] = true; queue[#queue + 1] = c end
+  end
+  local i = 1
+  while queue[i] do
+    local c = queue[i]
+    i = i + 1
+    local d = PICK[at[key(c[1], c[2])].direction]
+    local n = { c[1] + d[1], c[2] + d[2] }
+    local k = key(n[1], n[2])
+    if at[k] and not seen[k] then seen[k] = true; queue[#queue + 1] = n end
+  end
+  return seen
+end
+
+TestPower["test TC#361 원자력 블록 정거장은 연료봉·물을 원자로·열교환기에, 사용 후 연료봉을 적재 정거장에 잇는다"] = function()
+  local input = F.nuclear()
+  local all = assert(block.generate(input)).blocks[1].entities
+  local names = {}
+  for _, e in ipairs(by_name(all, "train-stop")) do names[e.tags.station] = true end
+  lu.assertEquals(names, { ["하역 [item=uranium-fuel-cell]"] = true, ["하역 [fluid=water]"] = true, ["적재"] = true })
+  local pumps = by_name(all, "pump")
+  lu.assertTrue(#pumps > 0)
+  local pipes = cells_of(all, "pipe")
+  local seen, queue = {}, {}
+  for _, p in ipairs(pumps) do
+    local k = key(p.x + p.w, p.y)
+    lu.assertNotNil(pipes[k], "pump output " .. k)
+    if not seen[k] then seen[k] = true; queue[#queue + 1] = { p.x + p.w, p.y } end
+  end
+  local i = 1
+  while queue[i] do
+    local c = queue[i]
+    i = i + 1
+    for _, d in pairs(PICK) do
+      local k = key(c[1] + d[1], c[2] + d[2])
+      if pipes[k] and not seen[k] then seen[k] = true; queue[#queue + 1] = { c[1] + d[1], c[2] + d[2] } end
+    end
+  end
+  local west = math.huge
+  for _, e in ipairs(by_name(all, "heat-exchanger")) do west = math.min(west, e.x) end
+  local _, Y = spine_of(input, all)
+  lu.assertTrue(seen[key(west - 1, Y - 1)] and seen[key(west - 1, Y + 1)], "water to both exchanger rows")
+  for _, e in ipairs(by_name(all, "heat-exchanger")) do
+    local wy = e.direction == "north" and Y - 1 or Y + 1
+    local left = covering(all, e.x - 1, wy)
+    local linked = left ~= nil and (left.name == "pipe" or left.name == "heat-exchanger")
+    lu.assertTrue(linked, "water chain " .. key(e.x, e.y))
+  end
+  local unload, take, give, load = {}, {}, {}, {}
+  for _, e in ipairs(by_name(all, input.inserter)) do
+    local d = PICK[e.direction]
+    local from = covering(all, e.x + d[1], e.y + d[2])
+    local to = covering(all, e.x - d[1], e.y - d[2])
+    if from and from.name == input.rail then unload[#unload + 1] = { e.x - d[1], e.y - d[2] }
+    elseif to and to.name == input.rail then load[#load + 1] = { e.x + d[1], e.y + d[2] }
+    elseif to and to.name == "nuclear-reactor" then take[#take + 1] = { e.x + d[1], e.y + d[2] }
+    elseif from and from.name == "nuclear-reactor" then give[#give + 1] = { e.x - d[1], e.y - d[2] } end
+  end
+  lu.assertEquals({ #take, #give }, { 2, 2 })
+  lu.assertTrue(#unload > 0 and #load > 0)
+  local fuel = belt_flow(input, all, unload)
+  for _, c in ipairs(take) do lu.assertTrue(fuel[key(c[1], c[2])], "fuel to " .. key(c[1], c[2])) end
+  local spent = belt_flow(input, all, give)
+  for _, c in ipairs(load) do lu.assertTrue(spent[key(c[1], c[2])], "spent to " .. key(c[1], c[2])) end
+end
+
+TestPower["test TC#362 원자력 블록의 인서터·펌프·터빈은 전주 공급 범위 안이고 전주는 한 망이다"] = function()
+  local medium = { name = "medium-electric-pole", supply = 3.5, wire = 9 }
+  for _, input in ipairs({ F.nuclear(), F.nuclear({ pole = medium }) }) do
+    local all = assert(block.generate(input)).blocks[1].entities
+    local poles = by_name(all, input.pole.name)
+    for _, name in ipairs({ input.inserter, "pump", "steam-turbine" }) do
+      for _, e in ipairs(by_name(all, name)) do
+        lu.assertTrue(supplied(e, poles, input.pole.supply), name .. " unpowered at " .. key(e.x, e.y))
+      end
+    end
+    local seen, queue = { [1] = true }, { 1 }
+    local i = 1
+    while queue[i] do
+      local a = poles[queue[i]]
+      i = i + 1
+      for j, b in ipairs(poles) do
+        if not seen[j] and (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 <= input.pole.wire ^ 2 then
+          seen[j] = true
+          queue[#queue + 1] = j
+        end
+      end
+    end
+    lu.assertEquals(#queue, #poles)
+  end
+end
+
+TestPower["test TC#363 원자력 블록은 지원 행성·해금·틀 자리·블록 수 상한을 검사한다"] = function()
+  local _, err = block.generate(F.nuclear({ planet = "fulgora" }))
+  lu.assertEquals(err, { code = "unsupported_planet", planet = "fulgora" })
+  local order = { "nuclear-reactor", "heat-exchanger", "steam-turbine", "heat-pipe", "pump", "pipe" }
+  for i, name in ipairs(order) do
+    local input = F.nuclear({ unlocked_by = { [name] = "tech-" .. name } })
+    local off = {}
+    for j = i, #order do off[order[j]] = true end
+    input.enabled = setmetatable({}, { __index = function(_, k) return not off[k] end })
+    _, err = block.generate(input)
+    lu.assertEquals(err, { code = "locked", tech = "tech-" .. name })
+  end
+  _, err = block.generate(F.nuclear({ pitch = 60 }))
+  lu.assertEquals(err, { code = "does_not_fit", reason = "no_unit" })
+  _, err = block.generate(F.nuclear({ reactor = { name = "nuclear-reactor", w = 4, h = 4, power = 40e6, bonus = 1 } }))
+  lu.assertEquals(err, { code = "does_not_fit", reason = "no_unit" })
+  _, err = block.generate(F.nuclear({ target = 160 * 1001 }))
+  lu.assertEquals(err.code, "too_many_blocks")
+end
+
+TestPower["test TC#364 원자력 블록 항목은 종류 nuclear 와 전주 해금 수준만 갖는다"] = function()
+  local input = F.nuclear()
+  local plan = assert(block.generate(input))
+  local e = blocks.new_entry(input, { kind = "nuclear", target = 100 }, "player", { x = 0, y = 0 },
+    plan.blocks[1].entities)
+  lu.assertEquals(e.kind, "nuclear")
+  lu.assertEquals(e.level, { pole = "small-electric-pole" })
+  lu.assertEquals(e.machines, 0)
+end

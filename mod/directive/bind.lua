@@ -29,7 +29,7 @@ end
 local function block_view(entry)
   local r = entry.request or {}
   local inputs
-  if entry.kind == "power" then
+  if entry.kind == "power" or entry.kind == "nuclear" then
     inputs = { mw = r.target }
   else
     inputs = { per_minute = r.target }
