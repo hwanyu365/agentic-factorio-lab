@@ -409,7 +409,9 @@ function F.nuclear(overrides)
     kind = "nuclear",
     target = 100,
     reactor = { name = "nuclear-reactor", w = 5, h = 5, power = 40e6, bonus = 1 },
-    exchanger = { name = "heat-exchanger", w = 3, h = 2, power = 10e6, steam = 10e6 / (485 * 200) },
+    exchanger = {
+      name = "heat-exchanger", w = 3, h = 2, power = 10e6, steam = 10e6 / (485 * 200), water = 10e6 / (485 * 2000),
+    },
     turbine = { name = "steam-turbine", w = 3, h = 5, steam = 60, power = 60 * 485 * 200 },
     heat_pipe = "heat-pipe",
     fuel = { name = "uranium-fuel-cell", burnt = "depleted-uranium-fuel-cell", value = 8e9 },

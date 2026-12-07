@@ -581,6 +581,7 @@ function M.nuclear(force, surface, cfg, request)
     return nil, { code = "no_machine" }
   end
   local cold, heat = water.default_temperature, steam.heat_capacity
+  local rise = x.target_temperature - cold
   local hx_power = x.get_max_energy_usage() * 60
   local turbine_steam = t.get_fluid_usage_per_tick() * 60
   input.kind = "nuclear"
@@ -591,7 +592,7 @@ function M.nuclear(force, surface, cfg, request)
   }
   input.exchanger = {
     name = x.name, w = x.tile_width, h = x.tile_height, power = hx_power,
-    steam = hx_power / ((x.target_temperature - cold) * heat),
+    steam = hx_power / (rise * heat), water = hx_power / (rise * water.heat_capacity),
   }
   input.turbine = {
     name = t.name, w = t.tile_width, h = t.tile_height, steam = turbine_steam,

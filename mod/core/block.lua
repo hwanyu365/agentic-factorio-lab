@@ -1807,7 +1807,7 @@ local function nuclear_numbers(input)
   return {
     heat = heat, h = h, hn = math.ceil(h / 2), per = per,
     capacity = math.min(heat, h * x.power, h * per * t.power),
-    water = h * x.steam, fuel = 2 * 60 * r.power / input.fuel.value,
+    water = h * x.water, fuel = 2 * 60 * r.power / input.fuel.value,
   }
 end
 
