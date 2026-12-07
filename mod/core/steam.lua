@@ -11,6 +11,8 @@ function M.inputs(target, researched, protos)
     a.boiler = {
       name = b.name, w = b.tile_width, h = b.tile_height,
       steam = b.max_energy_usage * 60 / ((b.target_temperature - water) * heat),
+      water = protos.water_heat_capacity
+        and b.max_energy_usage * 60 / ((b.target_temperature - water) * protos.water_heat_capacity),
     }
   end
   if e and heat and water then
@@ -27,12 +29,25 @@ function M.inputs(target, researched, protos)
   return a
 end
 
+-- 설치본 관측: 펌프와 보일러 줄이 이 칸 수를 넘으면 첫 보일러에도 물이 들어가지 않는다 (D#132).
+local MAX_SPAN = 320
+
+local function span_limit(w)
+  local n = 1
+  while true do
+    local i = n
+    local x = math.floor(i / 2) * (2 * w + 1) + (i % 2) * (w + 1)
+    if x + w + 1 > MAX_SPAN then return n end
+    n = n + 1
+  end
+end
+
 local function valid_target(t)
   return type(t) == "number" and t > 0 and t < math.huge
 end
 
 local function complete(a)
-  return a.pump and a.boiler and a.engine and a.engine.mw and a.pole and a.pipe and a.fuel and true
+  return a.pump and a.boiler and a.boiler.water and a.engine and a.engine.mw and a.pole and a.pipe and a.fuel and true
 end
 
 -- 보일러 두 열을 한 쌍으로 두고 쌍 안 1칸 틈에 전주를 둔다 → 전주 하나가 두 열의 기관에 닿는다.
@@ -65,7 +80,7 @@ function M.generate(a)
   if not complete(a) then return nil, { code = "steam_no_prototype" } end
   local per_boiler = math.floor(a.boiler.steam / a.engine.steam + 1e-9)
   local boilers = math.ceil(a.target / (a.engine.mw * per_boiler) - 1e-9)
-  local max = math.floor(a.pump.water / a.boiler.steam + 1e-9)
+  local max = math.min(math.floor(a.pump.water / a.boiler.water + 1e-9), span_limit(a.boiler.w))
   if boilers > max then return nil, { code = "steam_too_many", max = max } end
   local engines = boilers * per_boiler
   local entities, poles, pipes = layout(a, boilers, per_boiler)
