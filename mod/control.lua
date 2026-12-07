@@ -110,6 +110,8 @@ local function calculate(player)
   local base, err = base_input(player, request)
   if not base then return notify(player, "plan_msg", err) end
   if base.kind == "mining" then
+    local locked = block.unlock_error(base)
+    if locked then return notify(player, "plan_msg", locked) end
     local per = base.drill.speed * (1 + (base.mining_prod or 0)) / base.resource.mining_time * 60
     return gui.message(player, "plan_msg", notice.localise({ code = "mining_calculated", per_machine = fmt(per) }))
   end

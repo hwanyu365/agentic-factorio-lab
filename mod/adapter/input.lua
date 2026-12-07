@@ -125,6 +125,13 @@ local function best(filters, items, ok, score)
   return chosen
 end
 
+-- 해금된 것이 없으면 원형 중 가장 낮은 등급을 고른다 → 해금 검사가 다음에 연구할 기술을 알린다 (D#76).
+local function any(item) return item ~= nil end
+
+local function best_or_any(filters, items, ok, score)
+  return best(filters, items, ok, score) or best(filters, any, ok, function(e) return -score(e) end)
+end
+
 local function spoils(p)
   return p.type == "item" and prototypes.item[p.name].get_spoil_ticks() > 0
 end
@@ -163,18 +170,33 @@ local function machine_view(p)
   }
 end
 
-local function machine(proto, items, recipe)
+local function machine_cands(proto, pool)
   local cands = {}
   for _, cat in pairs(proto.categories) do
     local filters = { { filter = "crafting-category", crafting_category = cat } }
     for name in pairs(prototypes.get_entity_filtered(filters)) do
       local e = prototypes.entity[name]
-      if not cands[name] and unlocked(e, items) and square(e) and electric(e) then cands[name] = machine_view(e) end
+      if not cands[name] and unlocked(e, pool) and square(e) and electric(e) then cands[name] = machine_view(e) end
     end
   end
   local list = {}
   for _, c in pairs(cands) do list[#list + 1] = c end
-  local chosen = block.choose_machine(list, recipe)
+  table.sort(list, function(a, b)
+    if a.speed ~= b.speed then return a.speed < b.speed end
+    return a.name < b.name
+  end)
+  return list
+end
+
+-- 해금된 기계가 없으면 받아들이는 원형 중 가장 느린 것 → 해금 검사가 다음에 연구할 기술을 알린다 (D#76).
+local function machine(proto, items, recipe)
+  local chosen = block.choose_machine(machine_cands(proto, items), recipe)
+  if not chosen then
+    for _, c in ipairs(machine_cands(proto, any)) do
+      chosen = block.choose_machine({ c }, recipe)
+      if chosen then break end
+    end
+  end
   if not chosen then return nil end
   local p = chosen.proto
   local er = p.effect_receiver
@@ -249,9 +271,14 @@ local function splitter_for(items, speed)
 end
 
 local function common(surface, cfg, items)
-  local belt = best({ { filter = "type", type = "transport-belt" } }, items,
-    function(e) return splitter_for(items, e.belt_speed) ~= nil end, function(e) return e.belt_speed end)
-  local inserter = best({ { filter = "type", type = "inserter" } }, items,
+  local function belt_ok(pool)
+    return function(e) return splitter_for(pool, e.belt_speed) ~= nil end
+  end
+  local belt_filter = { { filter = "type", type = "transport-belt" } }
+  local function speed(e) return e.belt_speed end
+  local belt = best(belt_filter, items, belt_ok(items), speed)
+    or best(belt_filter, any, belt_ok(any), function(e) return -speed(e) end)
+  local inserter = best_or_any({ { filter = "type", type = "inserter" } }, items,
     function(e) return electric(e) and near(e.inserter_pickup_position) and near(e.inserter_drop_position) end,
     function(e) return e.get_inserter_rotation_speed() end)
   local poles = {}
@@ -265,7 +292,13 @@ local function common(surface, cfg, items)
   local enabled = {}
   for _, p in ipairs(poles) do enabled[p.name] = unlocked(prototypes.entity[p.name], items) end
   local pole = unlock.best_pole(poles, enabled)
+  if not pole then
+    for _, p in ipairs(poles) do
+      if p.size == 1 and (not pole or p.supply < pole.supply) then pole = p end
+    end
+  end
   if not (belt and inserter and pole) then return nil end
+  local splitter = splitter_for(items, belt.belt_speed) or splitter_for(any, belt.belt_speed)
   local rod = prototypes.entity["lightning-rod"]
   local out = {
     pitch = cfg.pitch,
@@ -273,7 +306,7 @@ local function common(surface, cfg, items)
     car_gap = cfg.car_gap,
     planet = M.planet(surface),
     belt = { name = belt.name, speed = belt.belt_speed },
-    splitter = splitter_for(items, belt.belt_speed).name,
+    splitter = splitter.name,
     inserter = inserter.name,
     pole = { name = pole.name, supply = pole.supply, wire = pole.wire },
     rail = M.RAIL,
@@ -286,7 +319,8 @@ local function common(surface, cfg, items)
     enabled = {},
     unlocked_by = {},
   }
-  add_buildings(out, { M.RAIL, M.STOP, M.SIGNAL, rod and rod.name }, items)
+  local names = { belt.name, splitter.name, inserter.name, pole.name, M.RAIL, M.STOP, M.SIGNAL, rod and rod.name }
+  add_buildings(out, names, items)
   return out
 end
 
@@ -332,6 +366,7 @@ function M.production(force, surface, cfg, request)
   if not fluid_buildings(input, items) and has_fluid(recipe) then return nil, { code = "no_machine" } end
   input.target = request.target
   input.machine = m
+  add_buildings(input, { m.name }, items)
   input.research_prod = r.productivity_bonus
   local ins = prototypes.entity[input.inserter]
   local bonus = ins.bulk and force.bulk_inserter_capacity_bonus or force.inserter_stack_size_bonus
@@ -351,7 +386,7 @@ function M.mining(force, surface, cfg, request)
   local items = placeable_items(force)
   local input = common(surface, cfg, items)
   local category = res.resource_category
-  local drill = best({ { filter = "type", type = "mining-drill" } }, items,
+  local drill = best_or_any({ { filter = "type", type = "mining-drill" } }, items,
     function(e) return square(e) and electric(e) and e.resource_categories[category] end,
     function(e) return e.mining_speed end)
   if not (input and drill) then return nil, { code = "no_machine" } end
@@ -360,6 +395,7 @@ function M.mining(force, surface, cfg, request)
   input.drill = {
     name = drill.name, w = drill.tile_width, speed = drill.mining_speed, radius = drill.mining_drill_radius,
   }
+  add_buildings(input, { drill.name }, items)
   input.resource = { name = res.name, mining_time = res.mineable_properties.mining_time, tiles = {} }
   input.mining_prod = force.mining_drill_productivity_bonus
   return input
