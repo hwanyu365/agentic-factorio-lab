@@ -45,3 +45,12 @@ TestCalc["test TC#160 결과 수량은 수량 기댓값에 독립 확률과 공�
   lu.assertAlmostEquals(calc.product_amount(ranged), 1, 1e-12)
   lu.assertEquals(calc.product_amount({ amount = 2 }), 2)
 end
+
+TestCalc["test TC#186 분당 재료량 줄은 재료 이름순이고 고체는 item, 유체는 fluid 아이콘이다"] = function()
+  local machine = F.chem()
+  lu.assertEquals(calc.ingredient_lines(F.plastic(), machine, 0, 120), {
+    { icon = "[item=coal]", rate = 60 },
+    { icon = "[fluid=petroleum-gas]", rate = 1200 },
+  })
+  lu.assertEquals(calc.ingredient_lines(F.gear(), F.am2(), 0, 60), { { icon = "[item=iron-plate]", rate = 120 } })
+end
