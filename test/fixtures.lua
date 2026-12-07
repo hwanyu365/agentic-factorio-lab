@@ -42,6 +42,38 @@ function F.production(overrides)
   return input
 end
 
+function F.plastic()
+  return {
+    name = "plastic-bar",
+    energy = 1,
+    ingredients = {
+      { type = "item", name = "coal", amount = 1 }, { type = "fluid", name = "petroleum-gas", amount = 20 },
+    },
+    results = { { type = "item", name = "plastic-bar", amount = 2 } },
+  }
+end
+
+function F.chem()
+  return {
+    name = "chemical-plant", w = 3, speed = 1, base_productivity = 0,
+    fluid_inputs = { { x = -1, y = -1, dir = 0 }, { x = 1, y = -1, dir = 0 } },
+  }
+end
+
+function F.fluid(overrides)
+  local input = F.production({
+    recipe = F.plastic(),
+    machine = F.chem(),
+    target = 2000,
+    underground = { name = "underground-belt", max = 5 },
+    pump = { name = "pump", speed = 1200 },
+    pipe = "pipe",
+    pipe_to_ground = { name = "pipe-to-ground", max = 10 },
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 function F.mining(overrides)
   local tiles = {}
   for x = 14, 75 do
@@ -66,6 +98,8 @@ function F.consumers()
     ["assembling-machine-3"] = true,
     ["inserter"] = true,
     ["electric-mining-drill"] = true,
+    ["chemical-plant"] = true,
+    ["pump"] = true,
   }
 end
 

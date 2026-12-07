@@ -154,3 +154,22 @@ TestExport["test TC#155 청사진 항목과 유령 항목은 인서터 필터를
   lu.assertEquals(export.blueprint_entities(entities)[1].filter, "iron-plate")
   lu.assertEquals(export.ghost(entities[1], { x = 0, y = 0 }).filter, "iron-plate")
 end
+
+TestExport["test TC#176 지하 벨트 입구·출구 종류가 청사진·유령 항목에 그대로 나온다"] = function()
+  local list = {
+    { name = "underground-belt", x = 0, y = 0, w = 1, h = 1, direction = "east", type = "input" },
+    { name = "underground-belt", x = 3, y = 0, w = 1, h = 1, direction = "east", type = "output" },
+  }
+  local bp = export.blueprint_entities(list)
+  lu.assertEquals({ bp[1].type, bp[2].type }, { "input", "output" })
+  local g = export.ghosts(list, { x = 0, y = 0 })
+  lu.assertEquals({ g[1].type, g[2].type }, { "input", "output" })
+  local seen = 0
+  for _, e in ipairs(export.blueprint_entities(assert(block.generate(F.fluid())).blocks[1].entities)) do
+    if e.name == "underground-belt" then
+      lu.assertTrue(e.type == "input" or e.type == "output")
+      seen = seen + 1
+    end
+  end
+  lu.assertTrue(seen > 0)
+end

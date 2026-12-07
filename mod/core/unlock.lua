@@ -136,7 +136,9 @@ function M.approve(rec, candidates, is_built)
   for _, c in ipairs(candidates) do
     for _, p in ipairs(rec.entities) do
       if p.name == c.from then
-        marks[#marks + 1] = { position = { x = p.x + p.w / 2, y = p.y + p.h / 2 }, from = c.from, to = c.to }
+        marks[#marks + 1] = {
+          position = { x = p.x + p.w / 2, y = p.y + p.h / 2 }, from = c.from, to = c.to, type = p.type,
+        }
         p.name = c.to
       end
     end

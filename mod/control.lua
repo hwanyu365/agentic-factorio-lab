@@ -212,13 +212,13 @@ local function set_filters(e, filters)
   return e
 end
 
-local function replace_ghost(surface, ghost, to, force, player, recipe)
+local function replace_ghost(surface, ghost, mark, force, player, recipe)
   local spec = {
-    name = "entity-ghost", inner_name = to, position = ghost.position, direction = ghost.direction,
-    force = force, player = player, recipe = recipe,
+    name = "entity-ghost", inner_name = mark.to, position = ghost.position, direction = ghost.direction,
+    force = force, player = player, recipe = recipe, type = mark.type,
   }
   local old = { name = "entity-ghost", inner_name = ghost.ghost_name, position = ghost.position,
-    direction = ghost.direction, force = force, recipe = recipe }
+    direction = ghost.direction, force = force, recipe = recipe, type = mark.type }
   local filters = ghost_filters(ghost)
   ghost.destroy()
   if set_filters(surface.create_entity(spec), filters) then return true end
@@ -242,7 +242,7 @@ local function apply_marks(player, surface, entry, marks)
     else
       local g = surface.find_entities_filtered({ position = pos, ghost_name = m.from, force = force, limit = 1 })[1]
       if g then
-        if replace_ghost(surface, g, m.to, force, player, recipe) then ghosts = ghosts + 1 else failed = failed + 1 end
+        if replace_ghost(surface, g, m, force, player, recipe) then ghosts = ghosts + 1 else failed = failed + 1 end
       end
     end
   end
@@ -809,9 +809,17 @@ script.on_event(GONE, function(e) refresh_state(e.entity, true) end)
 script.on_event(defines.events.on_train_created, function(e)
   local train = e.train
   local schedule = train.get_schedule()
-  local current = { records = schedule.get_record_count() or 0, interrupts = #schedule.get_interrupts() }
-  if not station.should_apply(settings.global["afl-universal-schedule"].value, current) then return end
-  local data = station.schedule_data()
+  local interrupts = schedule.get_interrupts()
+  local current = { records = schedule.get_record_count() or 0, interrupts = #interrupts, names = {} }
+  for i, it in ipairs(interrupts) do current.names[i] = it.name end
+  local kind = station.schedule_kind(#train.cargo_wagons, #train.fluid_wagons)
+  local action = station.schedule_action(settings.global["afl-universal-schedule"].value, current, kind)
+  if not action then return end
+  if action == "replace" then
+    schedule.clear_records()
+    schedule.set_interrupts({})
+  end
+  local data = station.schedule_data(kind)
   for _, r in ipairs(data.records) do schedule.add_record(r) end
   for _, i in ipairs(data.interrupts) do schedule.add_interrupt(i) end
 end)

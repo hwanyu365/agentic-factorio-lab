@@ -27,8 +27,8 @@ TestStation["test TC#11 범용 일정에 대기 기록과 적재·하역·연료
   lu.assertEquals(s.records[1].station, "대기")
   local names = {}
   for _, i in ipairs(s.interrupts) do names[#names + 1] = i.name end
-  lu.assertEquals(names, { "empty_to_load", "cargo_to_unload", "fuel" })
-  lu.assertEquals(s.interrupts[3].targets[1].station, "연료")
+  lu.assertEquals(names, { "empty_to_load", "cargo_to_unload", "fluid_to_unload", "fuel" })
+  lu.assertEquals(s.interrupts[4].targets[1].station, "연료")
 end
 
 local function interrupt(data, name)
@@ -72,4 +72,39 @@ TestStation["test TC#11 설정이 켜져 있고 기록·인터럽트가 없는 �
   lu.assertFalse(station.should_apply(false, { records = 0, interrupts = 0 }))
   lu.assertFalse(station.should_apply(true, { records = 1, interrupts = 0 }))
   lu.assertFalse(station.should_apply(true, { records = 0, interrupts = 1 }))
+end
+
+TestStation["test TC#174 유체 하역 인터럽트는 유체 매개변수 신호의 유체 수가 0 보다 크고 대상이 차 있지 않을 때 유체 하역 정거장으로 가서 비운다"] = function()
+  local i = interrupt(station.schedule_data(), "fluid_to_unload")
+  local name = "하역 [virtual-signal=signal-fluid-parameter]"
+  lu.assertNotNil(i)
+  lu.assertEquals(i.targets, { { station = name, wait_conditions = { { type = "empty" } } } })
+  lu.assertTrue(has_condition(i, { type = "specific_destination_not_full", station = name }))
+  local fluid
+  for _, c in ipairs(i.conditions) do if c.type == "fluid_count" then fluid = c end end
+  lu.assertEquals(fluid.condition, {
+    first_signal = { type = "virtual", name = "signal-fluid-parameter" }, comparator = ">", constant = 0,
+  })
+end
+
+TestStation["test TC#181 유체 화차만 단 열차는 대기 기록과 유체 하역·연료 인터럽트만 받고 화물 화차가 있으면 전체 범용 일정을 받는다"] = function()
+  lu.assertEquals(station.schedule_kind(0, 2), "fluid")
+  lu.assertNil(station.schedule_kind(2, 0))
+  lu.assertNil(station.schedule_kind(1, 1))
+  lu.assertNil(station.schedule_kind(0, 0))
+  local data = station.schedule_data("fluid")
+  lu.assertEquals(data.records, station.schedule_data().records)
+  local names = {}
+  for _, i in ipairs(data.interrupts) do names[#names + 1] = i.name end
+  lu.assertEquals(names, { "fluid_to_unload", "fuel" })
+  local full = { "empty_to_load", "cargo_to_unload", "fluid_to_unload", "fuel" }
+  local fluid = { "fluid_to_unload", "fuel" }
+  lu.assertEquals(station.schedule_action(true, { records = 0, interrupts = 0, names = {} }, "fluid"), "apply")
+  lu.assertEquals(station.schedule_action(true, { records = 1, interrupts = 4, names = full }, "fluid"), "replace")
+  lu.assertEquals(station.schedule_action(true, { records = 1, interrupts = 2, names = fluid }, nil), "replace")
+  lu.assertNil(station.schedule_action(true, { records = 1, interrupts = 2, names = fluid }, "fluid"))
+  lu.assertNil(station.schedule_action(true, { records = 1, interrupts = 4, names = full }, nil))
+  lu.assertNil(station.schedule_action(true, { records = 1, interrupts = 1, names = { "mine" } }, "fluid"))
+  lu.assertNil(station.schedule_action(true, { records = 2, interrupts = 4, names = full }, "fluid"))
+  lu.assertNil(station.schedule_action(false, { records = 0, interrupts = 0, names = {} }, "fluid"))
 end

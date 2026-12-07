@@ -2,6 +2,7 @@ local grid = require("core.grid")
 local unlock = require("core.unlock")
 local calc = require("core.calc")
 local blocks = require("core.blocks")
+local block = require("core.block")
 
 local M = {}
 
@@ -16,6 +17,9 @@ M.SIGNAL = "rail-signal"
 M.CURVED_A = "curved-rail-a"
 M.CURVED_B = "curved-rail-b"
 M.HALF_DIAGONAL = "half-diagonal-rail"
+M.PUMP = "pump"
+M.PIPE = "pipe"
+M.PIPE_TO_GROUND = "pipe-to-ground"
 
 M.TRACK = {
   [M.RAIL] = true, [M.CURVED_A] = true, [M.CURVED_B] = true, [M.HALF_DIAGONAL] = true,
@@ -136,17 +140,75 @@ local function recipe_table(proto)
   return { name = proto.name, energy = proto.energy, ingredients = ingredients, results = results }
 end
 
-local function machine(proto, items)
-  local filters = {}
-  for _, cat in pairs(proto.categories) do
-    filters[#filters + 1] = { filter = "crafting-category", crafting_category = cat }
+-- 북향 기준 입력 유체 연결 칸 → 유체 생산 블록 기계 판정 (§6.4).
+local function fluid_inputs(p)
+  local out = {}
+  for _, fb in pairs(p.fluidbox_prototypes or {}) do
+    if fb.production_type == "input" or fb.production_type == "input-output" then
+      for _, c in pairs(fb.pipe_connections) do
+        local at = c.positions and c.positions[1]
+        if at and c.connection_type == "normal" then
+          out[#out + 1] = { x = at.x, y = at.y, dir = c.direction }
+        end
+      end
+    end
   end
-  local p = best(filters, items, function(e) return square(e) and electric(e) end,
-    function(e) return e.get_crafting_speed() end)
-  if not p then return nil end
+  return out
+end
+
+local function machine_view(p)
+  return { name = p.name, w = p.tile_width, speed = p.get_crafting_speed(), fluid_inputs = fluid_inputs(p), proto = p }
+end
+
+local function machine(proto, items, recipe)
+  local cands = {}
+  for _, cat in pairs(proto.categories) do
+    local filters = { { filter = "crafting-category", crafting_category = cat } }
+    for name in pairs(prototypes.get_entity_filtered(filters)) do
+      local e = prototypes.entity[name]
+      if not cands[name] and unlocked(e, items) and square(e) and electric(e) then cands[name] = machine_view(e) end
+    end
+  end
+  local list = {}
+  for _, c in pairs(cands) do list[#list + 1] = c end
+  local chosen = block.choose_machine(list, recipe)
+  if not chosen then return nil end
+  local p = chosen.proto
   local er = p.effect_receiver
   local prod = er and er.base_effect and er.base_effect.productivity or 0
-  return { name = p.name, w = p.tile_width, speed = p.get_crafting_speed(), base_productivity = prod }
+  return {
+    name = p.name, w = p.tile_width, speed = p.get_crafting_speed(), base_productivity = prod,
+    fluid_inputs = chosen.fluid_inputs,
+  }
+end
+
+local function underground_for(speed)
+  local names = {}
+  for name, p in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "underground-belt" } })) do
+    if p.belt_speed == speed then names[#names + 1] = name end
+  end
+  table.sort(names)
+  local p = names[1] and prototypes.entity[names[1]]
+  return p and { name = p.name, max = p.max_underground_distance }
+end
+
+local function underground_reach(p)
+  for _, fb in pairs(p and p.fluidbox_prototypes or {}) do
+    for _, c in pairs(fb.pipe_connections) do
+      if c.connection_type == "underground" then return c.max_underground_distance end
+    end
+  end
+  return 0
+end
+
+-- 유체 생산 블록 건물은 해금 검사(§6.4)가 거부할 수 있게 해금 여부와 무관하게 채운다.
+local function fluid_buildings(input, items)
+  local pump, ptg = prototypes.entity[M.PUMP], prototypes.entity[M.PIPE_TO_GROUND]
+  input.pump = { name = M.PUMP, speed = pump and pump.get_pumping_speed() * 60 or 0 }
+  input.pipe = M.PIPE
+  input.pipe_to_ground = { name = M.PIPE_TO_GROUND, max = underground_reach(ptg) }
+  input.underground = underground_for(input.belt.speed) or { name = "", max = 0 }
+  add_buildings(input, { M.PUMP, M.PIPE, M.PIPE_TO_GROUND, input.underground.name }, items)
 end
 
 local function near(v) return v ~= nil and math.abs(v[1]) <= 1.5 and math.abs(v[2]) <= 1.5 end
@@ -231,11 +293,13 @@ function M.production(force, surface, cfg, request)
   if not proto then return nil, { code = "no_recipe" } end
   local items = placeable_items(force)
   local input = common(surface, cfg, items)
-  local m = machine(proto, items)
+  local recipe = recipe_table(proto)
+  local m = machine(proto, items, recipe)
   if not (input and m) then return nil, { code = "no_machine" } end
   local r = force.recipes[proto.name]
   input.kind = "production"
-  input.recipe = recipe_table(proto)
+  input.recipe = recipe
+  fluid_buildings(input, items)
   input.target = request.target
   input.machine = m
   input.research_prod = r.productivity_bonus
@@ -318,8 +382,18 @@ local function machine_list(entry)
   for _, cat in pairs(proto.categories) do
     filters[#filters + 1] = { filter = "crafting-category", crafting_category = cat }
   end
-  return listed(filters, function(e) return square(e) and electric(e) end,
-    function(e) return e.get_crafting_speed() end)
+  local views, entries = {}, {}
+  for _, f in ipairs(filters) do
+    for _, p in pairs(prototypes.get_entity_filtered({ f })) do
+      if not entries[p.name] and square(p) and electric(p) then
+        entries[p.name] = entry_of(p, p.get_crafting_speed())
+        views[#views + 1] = machine_view(p)
+      end
+    end
+  end
+  local out = {}
+  for _, v in ipairs(block.machine_candidates(views, recipe_table(proto))) do out[#out + 1] = entries[v.name] end
+  return out
 end
 
 local function machine_rate(force, entry, name)
@@ -344,6 +418,8 @@ function M.upgrade_view(force)
     belt = listed({ { filter = "type", type = "transport-belt" } }, function() return true end,
       function(e) return e.belt_speed end),
     splitter = listed({ { filter = "type", type = "splitter" } }, function() return true end,
+      function(e) return e.belt_speed end),
+    underground = listed({ { filter = "type", type = "underground-belt" } }, function() return true end,
       function(e) return e.belt_speed end),
     inserter = listed({ { filter = "type", type = "inserter" } }, inserter_ok,
       function(e) return e.get_inserter_rotation_speed() end),
