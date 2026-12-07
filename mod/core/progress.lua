@@ -13,24 +13,28 @@ end
 
 M.STAGES = {
   {
-    id = "start", techs = { "steam-power", "electronics" },
+    id = "start", tool = "early", how = true, techs = { "steam-power", "electronics" },
     items = { { name = "iron-plate", target = 30 }, { name = "copper-plate", target = 15 } },
   },
   {
-    id = "power", techs = { "automation-science-pack", "automation" },
+    id = "power", tool = "steam", how = true, techs = { "automation-science-pack", "automation" },
     items = { { name = "automation-science-pack", target = 5 } },
   },
   {
-    id = "logistics", techs = { "logistic-science-pack", "steel-processing", "electric-mining-drill" },
+    id = "logistics", tool = "bus", how = true,
+    techs = { "logistic-science-pack", "steel-processing", "electric-mining-drill" },
     items = { { name = "automation-science-pack", target = 30 }, { name = "logistic-science-pack", target = 30 } },
   },
   {
-    id = "oil",
+    id = "oil", tool = "oil", how = true,
     techs = { "oil-processing", "plastics", "advanced-circuit", "sulfur-processing", "chemical-science-pack" },
     items = { { name = "chemical-science-pack", target = 30 } },
   },
-  { id = "rail", techs = { "railway", "automated-rail-transportation" }, items = {} },
-  { id = "robots", techs = { "construction-robotics", "solar-energy", "electric-energy-accumulators" }, items = {} },
+  { id = "rail", how = true, techs = { "railway", "automated-rail-transportation" }, items = {} },
+  {
+    id = "robots", tool = "robots", how = true,
+    techs = { "construction-robotics", "solar-energy", "electric-energy-accumulators" }, items = {},
+  },
   { id = "science", techs = { "production-science-pack", "utility-science-pack" }, items = each_science(60) },
   { id = "megabase", techs = {}, items = each_science(1000) },
 }
@@ -51,32 +55,57 @@ local function goals_of(stage, researched, production)
   return goals, all
 end
 
+local function first_todo(goals)
+  for i, g in ipairs(goals) do
+    if not g.done then return i end
+  end
+end
+
+function M.goals_at(i, researched, production)
+  local stage = M.STAGES[i]
+  local goals, all = goals_of(stage, researched, production)
+  return { stage = stage.id, goals = goals, complete = all, next = first_todo(goals) }
+end
+
 function M.evaluate(researched, production)
   local count = #M.STAGES
-  for i, stage in ipairs(M.STAGES) do
-    local goals, all = goals_of(stage, researched, production)
-    if not all or i == count then
-      return { index = i, stage = stage.id, count = count, complete = all, goals = goals }
+  for i in ipairs(M.STAGES) do
+    local r = M.goals_at(i, researched, production)
+    if not r.complete or i == count then
+      r.index, r.count = i, count
+      return r
     end
   end
 end
 
 local function mark(done) return { done and "afl-progress.done" or "afl-progress.todo" } end
 
-function M.view(result)
+function M.view(result, shown)
+  shown = shown or result
+  local id = M.STAGES[shown.index].id
   local goals = {}
-  for i, g in ipairs(result.goals) do
+  for i, g in ipairs(shown.goals) do
     if g.kind == "tech" then
       goals[i] = { "afl-progress.goal-tech", mark(g.done), { "technology-name." .. g.name } }
     else
       goals[i] = { "afl-progress.goal-item", mark(g.done), { "item-name." .. g.name }, math.floor(g.current), g.target }
     end
   end
-  local title = result.complete and "afl-progress.title-complete" or "afl-progress.title"
+  local title
+  if shown.index ~= result.index then
+    title = { "afl-progress.title-view", shown.index, result.count, { "afl-progress.stage-" .. id }, result.index }
+  else
+    title = { result.complete and "afl-progress.title-complete" or "afl-progress.title", result.index, result.count,
+      { "afl-progress.stage-" .. id } }
+  end
+  local how
+  if shown.next and M.STAGES[shown.index].how then
+    local g = shown.goals[shown.next]
+    how = { "afl-progress.how-" .. id .. "-" .. g.kind .. "-" .. g.name }
+  end
   return {
-    title = { title, result.index, result.count, { "afl-progress.stage-" .. result.stage } },
-    goals = goals,
-    hint = { "afl-progress.hint-" .. result.stage },
+    title = title, goals = goals, next = shown.next, how = how, hint = { "afl-progress.hint-" .. id },
+    tool = M.STAGES[shown.index].tool, shown = shown.index,
   }
 end
 

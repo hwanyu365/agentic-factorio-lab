@@ -5,6 +5,7 @@ M.WINDOW = "afl-window"
 local function alive(e) return e and e.valid end
 
 local EARLY_RESOURCES = require("core.early").RESOURCES
+local STAGES = require("core.progress").STAGES
 
 local function refs(player_index)
   storage.players[player_index] = storage.players[player_index] or {}
@@ -17,16 +18,33 @@ local function progress_tab(pane, r)
   local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-progress" } })
   local flow = pane.add({ type = "flow", direction = "vertical" })
   pane.add_tab(tab, flow)
-  r.stage_title = flow.add({ type = "label" })
-  r.stage_title.style.font = "default-bold"
-  r.stage_goals = flow.add({ type = "flow", direction = "vertical" })
-  r.stage_hint = flow.add({ type = "label" })
-  r.stage_hint.style.single_line = false
-  r.stage_hint.style.maximal_width = 420
   local row = flow.add({ type = "flow", direction = "horizontal" })
+  local stages = {}
+  for i, s in ipairs(STAGES) do stages[i] = { "afl-progress.stage-" .. s.id } end
+  r.stage_pick = row.add({
+    type = "drop-down", name = "afl-progress-stage", items = stages, selected_index = 1,
+    tooltip = { "afl-gui.progress-stage" },
+  })
   row.add({ type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" } })
   row.add({ type = "button", name = "afl-consult-export", caption = { "afl-gui.consult-export" } })
   r.consulted = flow.add({ type = "label" })
+  r.stage_title = flow.add({ type = "label" })
+  r.stage_title.style.font = "default-bold"
+  r.stage_goals = flow.add({ type = "flow", direction = "vertical" })
+  r.stage_how = flow.add({ type = "label" })
+  r.stage_how.style.single_line = false
+  r.stage_how.style.maximal_width = 420
+  r.stage_hint = flow.add({ type = "label" })
+  r.stage_hint.style.single_line = false
+  r.stage_hint.style.maximal_width = 420
+  r.tools = {}
+  local body = flow
+  local function tool(id)
+    local f = body.add({ type = "flow", direction = "vertical" })
+    r.tools[id] = f
+    return f
+  end
+  flow = tool("early")
   flow.add({ type = "label", caption = { "afl-gui.early-title" } }).style.font = "default-bold"
   local early = flow.add({ type = "flow", direction = "horizontal" })
   local items = {}
@@ -37,6 +55,7 @@ local function progress_tab(pane, r)
   r.early_target.style.width = 60
   early.add({ type = "button", name = "afl-early-give", caption = { "afl-gui.early-give" } })
   r.early_msg = flow.add({ type = "label" })
+  flow = tool("steam")
   flow.add({ type = "label", caption = { "afl-gui.steam-title" } }).style.font = "default-bold"
   local steam = flow.add({ type = "flow", direction = "horizontal" })
   steam.add({ type = "label", caption = { "afl-gui.steam-target" } })
@@ -44,6 +63,7 @@ local function progress_tab(pane, r)
   r.steam_target.style.width = 60
   steam.add({ type = "button", name = "afl-steam-give", caption = { "afl-gui.steam-give" } })
   r.steam_msg = flow.add({ type = "label" })
+  flow = tool("bus")
   flow.add({ type = "label", caption = { "afl-gui.bus-title" } }).style.font = "default-bold"
   local bus = flow.add({ type = "flow", direction = "horizontal" })
   bus.add({ type = "label", caption = { "afl-gui.bus-target" } })
@@ -53,6 +73,7 @@ local function progress_tab(pane, r)
   r.bus_msg = flow.add({ type = "label" })
   r.bus_msg.style.single_line = false
   r.bus_msg.style.maximal_width = 420
+  flow = tool("oil")
   flow.add({ type = "label", caption = { "afl-gui.oil-title" } }).style.font = "default-bold"
   local oil = flow.add({ type = "flow", direction = "horizontal" })
   oil.add({ type = "label", caption = { "afl-gui.oil-target" } })
@@ -62,6 +83,7 @@ local function progress_tab(pane, r)
   r.oil_msg = flow.add({ type = "label" })
   r.oil_msg.style.single_line = false
   r.oil_msg.style.maximal_width = 420
+  flow = tool("robots")
   flow.add({ type = "label", caption = { "afl-gui.robots-title" } }).style.font = "default-bold"
   local robots = flow.add({ type = "flow", direction = "horizontal" })
   robots.add({ type = "label", caption = { "afl-gui.robots-target" } })
@@ -374,8 +396,26 @@ function M.show_progress(player, view)
   if not alive(r.stage_title) then return end
   r.stage_title.caption = view.title
   r.stage_goals.clear()
-  for _, line in ipairs(view.goals) do r.stage_goals.add({ type = "label", caption = line }) end
+  for i, line in ipairs(view.goals) do
+    if i == view.next then
+      local label = r.stage_goals.add({ type = "label", caption = { "", { "afl-progress.next" }, " ", line } })
+      label.style.font = "default-bold"
+    else
+      r.stage_goals.add({ type = "label", caption = line })
+    end
+  end
+  r.stage_how.caption = view.how or ""
+  r.stage_how.visible = view.how ~= nil
   r.stage_hint.caption = view.hint
+  if alive(r.stage_pick) then r.stage_pick.selected_index = view.shown end
+  for id, f in pairs(r.tools or {}) do
+    if alive(f) then f.visible = id == view.tool end
+  end
+end
+
+function M.progress_shown(player)
+  local r = refs(player.index)
+  return alive(r.stage_pick) and r.stage_pick.selected_index or nil
 end
 
 function M.early_input(player)

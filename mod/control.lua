@@ -631,11 +631,18 @@ local function nauvis_stats(force)
   return nauvis, stats, flow
 end
 
-local function show_progress(player)
+local function show_progress(player, keep)
   local force = player.force
   local _, _, flow = nauvis_stats(force)
-  local result = progress.evaluate(progress.researched(force.technologies), progress.production(flow))
-  gui.show_progress(player, progress.view(result))
+  local researched, production = progress.researched(force.technologies), progress.production(flow)
+  local result = progress.evaluate(researched, production)
+  local index = keep and gui.progress_shown(player)
+  local shown
+  if index and index ~= result.index then
+    shown = progress.goals_at(index, researched, production)
+    shown.index = index
+  end
+  gui.show_progress(player, progress.view(result, shown))
   gui.set_consulted(player, player_data(player).consulted, CONSULT_FILE)
 end
 
@@ -802,7 +809,7 @@ local CLICKS = {
   ["afl-inspect"] = function(player) inspect_directive(player, gui.directive_raw(player), "paste") end,
   ["afl-run"] = run_directive,
   ["afl-todo-clear"] = clear_todos,
-  ["afl-progress-refresh"] = show_progress,
+  ["afl-progress-refresh"] = function(player) show_progress(player, true) end,
   ["afl-consult-export"] = export_consult,
   ["afl-early-give"] = early_give,
   ["afl-steam-give"] = steam_give,
@@ -854,6 +861,7 @@ script.on_event(defines.events.on_forces_merged, function(e) bump_epoch(e.destin
 
 script.on_event(defines.events.on_gui_selection_state_changed, function(e)
   if e.element.name == "afl-delivery" then gui.update_place(game.get_player(e.player_index)) end
+  if e.element.name == "afl-progress-stage" then show_progress(game.get_player(e.player_index), true) end
 end)
 
 local function toggle(e)
