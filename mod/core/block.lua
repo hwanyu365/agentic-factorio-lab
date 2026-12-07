@@ -519,6 +519,11 @@ local function fluid_kind(input)
     if (side == "south") ~= (input.machine.fluid_inputs[1].x < 0) then a, b = b, a end
     return { solid = solids[1], fluid = a, fluid2 = b, side = side }
   end
+  if #fluids == 1 and #solids == 2 and #recipe.results == 1 and not fluid_out
+    and M.fluid_side_feed(input.machine) then
+    return { solid = solids[1], solid2 = solids[2], fluid = fluids[1], east = true,
+      side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
+  end
   if #fluids == 1 and #solids == 1 and #recipe.results == 1 and not fluid_out
     and M.fluid_side_feed(input.machine) then
     return { solid = solids[1], fluid = fluids[1], side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
@@ -763,10 +768,10 @@ end
 
 -- 지하 배관 짝이 넣는 인서터·전주 밑을 지나고, x0 + 1 배관은 위·아래 행 모두 입력 연결 자리다.
 -- 두 유체면 x0 + 3 은 둘째 유체 배관이다 → 지하 배관의 땅 위 연결은 향한 쪽 하나라 두 망이 닿지 않는다.
-local function fluid_side_feed_row(lay, r, xs, two)
+local function fluid_side_feed_row(lay, r, xs, two, east)
   local input = lay.input
   local ptg = input.pipe_to_ground.name
-  lay:add(ptg, lay.f.C - 1, r.in_y, 1, 1, "west")
+  if not east then lay:add(ptg, lay.f.C - 1, r.in_y, 1, 1, "west") end
   for _, x0 in ipairs(xs) do
     lay:add(ptg, x0, r.in_y, 1, 1, "east")
     lay:add(input.pipe, x0 + 1, r.in_y, 1, 1)
@@ -778,6 +783,17 @@ local function fluid_side_feed_row(lay, r, xs, two)
       lay:add(input.inserter, x0 + 3, r.in_y, 1, 1, r.from)
       lay:pole(x0 + 4, r.in_y)
     end
+  end
+  -- 동쪽 공급 행은 마지막 x0 + 2 지하 배관 짝이 결과 간선 밑을 지나 동쪽 분배 배관 열에서 받는다.
+  -- 덜 찬 행은 그 짝이 지하 배관 최대 거리를 넘으므로 행 끝에서 배관으로 결과 간선 앞까지 잇는다.
+  if east then
+    local L, C, last = lay.f.L, lay.f.C, xs[#xs]
+    if L - C - (last + 2) > input.pipe_to_ground.max then
+      lay:add(ptg, last + 5, r.in_y, 1, 1, "east")
+      for x = last + 6, L - C - 3 do lay:add(input.pipe, x, r.in_y, 1, 1) end
+      lay:add(ptg, L - C - 2, r.in_y, 1, 1, "west")
+    end
+    lay:add(ptg, L - C, r.in_y, 1, 1, "east")
   end
 end
 
@@ -971,7 +987,8 @@ local function build_production(input, f, s, machines)
       first_row_last = first_row_last or xs[#xs]
       if #xs > 0 then
         if fluid and fluid.side and solid then
-          fluid_side_feed_row(lay, r, xs, s.single)
+          fluid_side_feed_row(lay, r, xs, s.single, fluid.east)
+          first_in_y = first_in_y or r.in_y
           last_in_y = r.in_y
         elseif fluid and fluid.side then
           fluid_side_row(lay, r.in_y, xs, w)

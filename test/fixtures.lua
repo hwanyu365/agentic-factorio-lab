@@ -164,6 +164,18 @@ function F.concrete()
   }
 end
 
+function F.metallurgic()
+  return {
+    name = "metallurgic-science-pack",
+    energy = 10,
+    ingredients = {
+      { type = "item", name = "tungsten-carbide", amount = 3 }, { type = "item", name = "tungsten-plate", amount = 2 },
+      { type = "fluid", name = "molten-copper", amount = 200 },
+    },
+    results = { { type = "item", name = "metallurgic-science-pack", amount = 1 } },
+  }
+end
+
 function F.foundry()
   return {
     name = "foundry", w = 5, speed = 4, base_productivity = 0.5,
