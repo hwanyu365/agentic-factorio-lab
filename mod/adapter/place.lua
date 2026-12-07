@@ -336,7 +336,8 @@ local function check_targets(surface, force, cfg, targets)
   for k, t in ipairs(targets) do
     local area, o = input.block_area(cfg, t.bx, t.by)
     t.origin = o
-    list[k] = { planned = planned_boxes(t.entities, o), found = found_boxes(surface, force, area) }
+    local entities = t.entities
+    list[k] = { planned = function() return planned_boxes(entities, o) end, found = found_boxes(surface, force, area) }
   end
   return overlap.check_all(list, input.TRACK)
 end
