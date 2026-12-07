@@ -12,6 +12,7 @@ M.RAIL = "straight-rail"
 M.ELEVATED_RAIL = "elevated-straight-rail"
 M.RAMP = "rail-ramp"
 M.SUPPORT = "rail-support"
+M.LANDFILL = "landfill"
 M.STOP = "train-stop"
 M.CHAIN_SIGNAL = "rail-chain-signal"
 M.SIGNAL = "rail-signal"
@@ -103,6 +104,7 @@ function M.rail_input(force)
   local ramp, support = prototypes.entity[M.RAMP], prototypes.entity[M.SUPPORT]
   input.elevated_unlocked = ramp ~= nil and support ~= nil and input.enabled[M.RAMP] and input.enabled[M.SUPPORT]
   input.foundations_unlocked = force.rail_support_on_deep_oil_ocean
+  input.landfill_unlocked = placeable_items(force)(M.LANDFILL)
   input.ramp_range = ramp and ramp.support_range or 0
   input.support_range = support and support.support_range or 0
   return input
@@ -338,8 +340,22 @@ function M.water_tiles(surface, area, origin)
 end
 
 -- 용암도 물 충돌 층을 가져 물로 잡히지만, 지지대는 용암에 놓이지 않고 깊은 원유 바다는 기술 뒤에만 놓인다.
+local function fill_tiles()
+  local item = prototypes.item[M.LANDFILL]
+  local result = item and item.place_as_tile_result
+  local names = {}
+  for _, t in pairs(result and result.tile_condition or {}) do names[#names + 1] = t.name end
+  return names
+end
+
 function M.rail_tiles(surface, area)
   local out = M.water_tiles(surface, area, { x = 0, y = 0 })
+  local fill = fill_tiles()
+  if #fill > 0 then
+    for _, t in pairs(surface.find_tiles_filtered({ area = area, name = fill })) do
+      out[t.position.x .. "," .. t.position.y] = "fill"
+    end
+  end
   for _, t in pairs(surface.find_tiles_filtered({ area = area, name = "oil-ocean-deep" })) do
     out[t.position.x .. "," .. t.position.y] = "deep"
   end

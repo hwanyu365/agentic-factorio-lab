@@ -928,9 +928,10 @@ function RUN.origin(player, _, area)
 end
 
 function RUN.rails(player, surface, _, list)
-  local count, skipped = place.rails(player, surface, storage.grids[surface.index], list)
+  local count, skipped, filled = place.rails(player, surface, storage.grids[surface.index], list)
   if not count then return notify(player, "grid_msg", skipped) end
   notify(player, "grid_msg", { code = "rails_placed", count = count })
+  if filled > 0 then notify(player, nil, { code = "rails_landfill", count = filled }) end
   if #skipped > 0 then
     notify(player, nil, { code = "rails_skipped", count = #skipped })
     for _, s in ipairs(skipped) do notify(player, nil, { code = s.reason, edge = s.edge, node = s.node }) end

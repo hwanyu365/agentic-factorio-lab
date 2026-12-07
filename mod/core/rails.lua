@@ -116,8 +116,19 @@ local function ramp_bounds(input, dir)
   return c.B + c.C + 12, c.B + c.C + 2 * c.S + run - 12
 end
 
+local function all_fill(input, keys)
+  for _, k in ipairs(keys) do
+    if input.blocked[k] ~= "fill" then return false end
+  end
+  return true
+end
+
 local function crossing(input, area, tiles)
-  if input.planet ~= "fulgora" then return nil, "blocked" end
+  if input.planet ~= "fulgora" then
+    if not all_fill(input, tiles) then return nil, "blocked" end
+    if not input.landfill_unlocked then return nil, "landfill_locked" end
+    return { landfill = true }
+  end
   if not input.elevated_unlocked then return nil, "elevated_locked" end
   local w1, w2
   for _, k in ipairs(tiles) do
@@ -232,15 +243,18 @@ end
 
 local REACH = 3
 
+-- 막힌 칸을 돌려준다 → 모두 매립 가능 칸이면 매립하고 회전을 놓는다 (D#127).
 local function turn_blocked(input, t)
+  local out = {}
   for _, p in ipairs(t.pieces) do
     for x = p.x - REACH, p.x + REACH - 1 do
       for y = p.y - REACH, p.y + REACH - 1 do
-        if input.blocked[tile_key(x, y)] then return true end
+        local k = tile_key(x, y)
+        if input.blocked[k] then out[#out + 1] = k end
       end
     end
   end
-  return false
+  return out
 end
 
 function M.turn_areas(input)
@@ -260,7 +274,17 @@ function M.generate(input)
   for _, name in ipairs({ input.rail, input.chain_signal, input.signal }) do
     if not input.enabled[name] then return nil, { code = "locked", tech = input.unlocked_by[name] } end
   end
-  local plan = { segments = {}, signals = {}, supports = {}, ramps = {}, skipped = {}, turns = {} }
+  local plan = { segments = {}, signals = {}, supports = {}, ramps = {}, skipped = {}, turns = {}, landfill = {} }
+  local filled = {}
+  local function fill(keys)
+    for _, k in ipairs(keys) do
+      if not filled[k] then
+        filled[k] = true
+        local x, y = k:match("^(-?%d+),(-?%d+)$")
+        plan.landfill[#plan.landfill + 1] = { x = tonumber(x), y = tonumber(y) }
+      end
+    end
+  end
   local by_edge = blocked_by_edge(input)
   for _, key in ipairs(edges_for(input.blocks)) do
     local area = band(input, key)
@@ -275,6 +299,10 @@ function M.generate(input)
       plan.skipped[#plan.skipped + 1] = skip
     else
       local span
+      if elevated and elevated.landfill then
+        fill(tiles)
+        elevated = nil
+      end
       if elevated then
         local x1, y1 = at(area, elevated.e1, 0)
         local x2, y2 = at(area, elevated.e2, 0)
@@ -307,9 +335,11 @@ function M.generate(input)
   for _, s in ipairs(plan.skipped) do skipped[s.edge] = true end
   for _, t in ipairs(all_turns(input)) do
     if not (skipped[t.from] or skipped[t.to]) then
-      if turn_blocked(input, t) then
+      local hit = turn_blocked(input, t)
+      if #hit > 0 and not (input.planet ~= "fulgora" and input.landfill_unlocked and all_fill(input, hit)) then
         plan.skipped[#plan.skipped + 1] = { node = t.node, reason = "turn_blocked" }
       else
+        fill(hit)
         plan.turns[#plan.turns + 1] = t
       end
     end
