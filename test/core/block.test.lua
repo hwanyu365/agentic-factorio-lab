@@ -63,7 +63,7 @@ TestBlock["test TC#9 고체 재료 4종과 유체 레시피와 틀보다 큰 기
   }
   local plan, err = block.generate(F.production({ recipe = three }))
   lu.assertNil(plan)
-  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" })
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_inputs" })
 
   local fluid = F.gear()
   fluid.ingredients[2] = { type = "fluid", name = "water", amount = 10 }
@@ -3610,12 +3610,12 @@ TestBlock["test TC#222 재료 3종 블록은 열 쌍마다 재료 벨트 A·B �
   end
 end
 
-TestBlock["test TC#222 고체 재료 4종 레시피는 too_many_ingredients 로 실패한다"] = function()
+TestBlock["test TC#222 고체 재료 4종 레시피는 too_many_inputs, 롱 인서터가 없으면 too_many_ingredients 로 실패한다"] = function()
   local four = F.chemical_science()
   four.ingredients[4] = { type = "item", name = "iron-plate", amount = 1 }
   local plan, err = block.generate(F.three({ recipe = four }))
   lu.assertNil(plan)
-  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" })
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_inputs" })
   local no_long = F.three()
   no_long.long_inserter = nil
   plan, err = block.generate(no_long)
@@ -4319,7 +4319,7 @@ TestBlock["test TC#247 분해 사슬이 없는 고급 원유 처리와 기본 �
   end
 end
 
-TestBlock["test TC#250 재료가 4종 이상인 유체 레시피는 기계와 무관하게 재료 정거장 수 초과로 거부된다"] = function()
+TestBlock["test TC#250 재료가 4종 이상인 레시피는 기계와 무관하게 재료 정거장 수 초과로 거부된다"] = function()
   local function recipe(ings, res)
     local list = {}
     for _, i in ipairs(ings) do list[#list + 1] = { type = i[1], name = i[2], amount = 1 } end
@@ -4354,5 +4354,5 @@ TestBlock["test TC#250 재료가 4종 이상인 유체 레시피는 기계와 �
   local _, err = block.generate(F.fluid({ recipe = spoiling, machine = em }))
   lu.assertEquals(err, { code = "does_not_fit", reason = "spoils" })
   _, err = block.generate(F.three({ recipe = recipe({ a, b, c, d }, { a }) }))
-  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" })
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_inputs" })
 end
