@@ -155,7 +155,14 @@ end
 function M.step(tick)
   local batch = {}
   local job, done = jobs.advance(storage.jobs, tick, function(item) batch[#batch + 1] = item end)
-  if #batch > 0 then build(job, batch) end
+  if #batch > 0 and job.kind == "landfill" then
+    local surface = game.surfaces[job.surface_index]
+    for _, t in ipairs(batch) do
+      surface.create_entity({ name = "tile-ghost", inner_name = input.LANDFILL, position = t, force = job.force })
+    end
+  elseif #batch > 0 then
+    build(job, batch)
+  end
   return job, done
 end
 
@@ -225,9 +232,15 @@ function M.rails(player, surface, cfg, list)
     curved_a = input.CURVED_A, curved_b = input.CURVED_B, half_diagonal = input.HALF_DIAGONAL,
   })
   for _, sg in ipairs(plan.signals) do items[#items + 1] = signal_entity(sg) end
+  local fill = {}
+  for _, t in ipairs(plan.landfill) do
+    local at = { position = { t.x + 0.5, t.y + 0.5 }, type = "tile-ghost", limit = 1 }
+    if surface.count_entities_filtered(at) == 0 then fill[#fill + 1] = { x = t.x, y = t.y } end
+  end
+  if #fill > 0 then M.queue("landfill", player, surface, fill) end
   local todo = pieces.missing(items, pieces_present(surface, player.force, areas), game_direction)
   if #todo > 0 then M.queue("rails", player, surface, todo) end
-  return #todo, plan.skipped
+  return #todo, plan.skipped, #fill
 end
 
 -- 겹침 검사는 같은 계획 유령의 경계 상자를 쓰지 않는다 → 처음 쓸 때 읽어 남은 유령이 많은 재배치의 선택 틱을 줄인다 (NFR#4).

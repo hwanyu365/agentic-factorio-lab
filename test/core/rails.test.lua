@@ -521,3 +521,54 @@ TestRails["test TC#73 선로·연쇄 신호·신호가 해금되지 않았으면
     lu.assertEquals(err, { code = "locked", tech = c[2] }, "case " .. i)
   end
 end
+
+local function landfill_set(plan)
+  local set, n = {}, 0
+  for _, t in ipairs(plan.landfill) do
+    set[t.x .. "," .. t.y] = true
+    n = n + 1
+  end
+  return set, n
+end
+
+TestRails["test TC#345 풀고라가 아닌 표면에서 띠의 막힌 칸이 모두 매립 가능 칸이면 매립지 해금 시 매립 칸이 되어 변이 이어진다"] = function()
+  local lake = vsea("fill", 140, 149, 100, 104)
+  local plan = rails.generate(input({ landfill_unlocked = true, blocked = lake }))
+  lu.assertEquals(plan.skipped, {})
+  lu.assertTrue(edges_of(plan)["v:1,1"])
+  for _, s in ipairs(of_edge(plan.segments, "v:1,1")) do lu.assertNil(s.elevated) end
+  local set, n = landfill_set(plan)
+  lu.assertEquals(n, 50)
+  for k in pairs(lake) do lu.assertTrue(set[k], k) end
+  lu.assertEquals(#plan.ramps, 0)
+  lu.assertEquals(#plan.supports, 0)
+end
+
+TestRails["test TC#345 매립지 미해금이면 landfill_locked, 매립 불가 칸이 섞이면 blocked 로 건너뛴다"] = function()
+  local plan = rails.generate(input({ landfill_unlocked = false, blocked = vsea("fill", 140, 149) }))
+  lu.assertNil(edges_of(plan)["v:1,1"])
+  lu.assertEquals(skip_reason(plan, "v:1,1"), "landfill_locked")
+  lu.assertEquals(plan.landfill, {})
+  local mixed = vsea("fill", 140, 149, 100, 104)
+  mixed["106,145"] = "cliff"
+  plan = rails.generate(input({ landfill_unlocked = true, blocked = mixed }))
+  lu.assertEquals(skip_reason(plan, "v:1,1"), "blocked")
+  lu.assertEquals(plan.landfill, {})
+  local sea = vsea("fill", 140, 169)
+  plan = rails.generate(fulgora({ landfill_unlocked = true, elevated_unlocked = false, blocked = sea }))
+  lu.assertEquals(skip_reason(plan, "v:1,1"), "elevated_locked")
+end
+
+TestRails["test TC#346 회전 선로 칸의 막힌 칸이 모두 매립 가능 칸이고 매립지 해금이면 회전이 놓이고 그 칸이 매립 칸에 더해진다"] = function()
+  local plan = rails.generate(input({ landfill_unlocked = true, blocked = { ["96,10"] = "fill" } }))
+  lu.assertEquals(plan.skipped, {})
+  local set, n = turn_set(plan)
+  lu.assertEquals(n, 16)
+  lu.assertNotNil(set["1,0|h:0,0>v:1,0"])
+  local fill = landfill_set(plan)
+  lu.assertTrue(fill["96,10"])
+  plan = rails.generate(input({ landfill_unlocked = false, blocked = { ["96,10"] = "fill" } }))
+  lu.assertEquals(plan.skipped, { { node = "1,0", reason = "turn_blocked" } })
+  plan = rails.generate(input({ landfill_unlocked = true, blocked = { ["96,10"] = "fill", ["97,10"] = "cliff" } }))
+  lu.assertEquals(plan.skipped, { { node = "1,0", reason = "turn_blocked" } })
+end
