@@ -410,10 +410,10 @@ local function fluid_kind(input)
     if r.type == "fluid" then fluid_out = true end
   end
   if #fluids == 0 and not fluid_out then return nil end
-  if #fluids == 2 and #solids == 0 and not fluid_out and #recipe.results == 1 and M.fluid_corners(input.machine) then
-    return { fluid = fluids[1], second = fluids[2] }
-  end
   local corners = fluid_out and M.fluid_out_corners or M.fluid_corners
+  if #fluids == 2 and #solids == 0 and #recipe.results == 1 and corners(input.machine) then
+    return { fluid = fluids[1], second = fluids[2], out = fluid_out }
+  end
   if #fluids ~= 1 or #solids > (fluid_out and 0 or 1) or #recipe.results ~= 1 or not corners(input.machine) then
     return false
   end
@@ -443,7 +443,8 @@ local function production_shape(input, f)
   s.step = w
   if fluid and fluid.second then
     s.step = w + 1
-    s.per_row = math.floor((s.W - 2) / s.step)
+    -- 결과 유체 블록은 T·B 행 끝 배관과 결과 간선 열 배관 사이에 한 칸을 더 비워 넣는 망과 빼는 망을 떼어 둔다.
+    s.per_row = math.floor((s.W - (fluid.out and 3 or 2)) / s.step)
   end
   if s.pairs < 1 or s.per_row < 1 then
     return nil, { code = "does_not_fit", reason = "machine_too_big" }
@@ -642,7 +643,7 @@ local function build_production(input, f, s, machines)
   local trunk_in, trunk_out = f.C, f.L - f.C - 1
   local used_pairs = math.ceil(machines / (2 * s.per_row))
   local placed = 0
-  local first_pole_y, last_pole_y, last_in_y, last_t_y
+  local first_pole_y, last_pole_y, last_in_y, last_t_y, first_out_y
   for k = 0, used_pairs - 1 do
     local y0 = s.top + k * s.unit
     -- 인서터 방향은 집는 쪽을 가리킨다 (설치본 관측).
@@ -680,9 +681,19 @@ local function build_production(input, f, s, machines)
           fluid_inserter_row(lay, r, xs, solid)
           last_in_y = r.in_y
         end
-        if fluid_out then fluid_output_row(lay, r.out_y, xs) end
-        first_pole_y = first_pole_y or r.out_y
-        last_pole_y = math.max(last_pole_y or 0, r.out_y, fluid and r.out_y or r.in_y)
+        first_out_y = first_out_y or r.out_y
+        if two and fluid_out then
+          -- 결과 유체 상자 하나가 두 출력 모서리에 모두 붙어 빼는 행 배관 한 줄이 모든 기계를 한 망으로 잇는다.
+          for x = f.C + 2, trunk_out do lay:add(input.pipe, x, r.out_y, 1, 1) end
+          local pole_y = n == 1 and y0 or y0 + 6 + 2 * w
+          lay:pole_row(pole_y, f.C + 1, f.L - f.C - 2)
+          first_pole_y = first_pole_y or pole_y
+          last_pole_y = math.max(last_pole_y or 0, pole_y)
+        else
+          if fluid_out then fluid_output_row(lay, r.out_y, xs) end
+          first_pole_y = first_pole_y or r.out_y
+          last_pole_y = math.max(last_pole_y or 0, r.out_y, fluid and r.out_y or r.in_y)
+        end
       end
     end
     if fluid and solid then fluid_material_row(lay, material_y, row_xs[1]) end
@@ -699,7 +710,7 @@ local function build_production(input, f, s, machines)
     end
   end
   if fluid_out then
-    for y = first_pole_y, south_pole_y + 1 do
+    for y = first_out_y, south_pole_y + 1 do
       if lay:free(trunk_out, y, 1, 1) then lay:add(input.pipe, trunk_out, y, 1, 1) end
     end
     for x = pump_x, trunk_out - 1 do lay:add(input.pipe, x, south_pole_y + 1, 1, 1) end

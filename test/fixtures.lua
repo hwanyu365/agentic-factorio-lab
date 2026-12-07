@@ -83,6 +83,18 @@ function F.sulfur()
   }
 end
 
+function F.cracking()
+  return {
+    name = "heavy-oil-cracking",
+    energy = 2,
+    ingredients = {
+      { type = "fluid", name = "water", amount = 30 },
+      { type = "fluid", name = "heavy-oil", amount = 40 },
+    },
+    results = { { type = "fluid", name = "light-oil", amount = 30 } },
+  }
+end
+
 function F.chem()
   return {
     name = "chemical-plant", w = 3, speed = 1, base_productivity = 0,
