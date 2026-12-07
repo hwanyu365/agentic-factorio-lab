@@ -761,48 +761,68 @@ function M.resource(item)
   return false
 end
 
-function M.bus(force)
+local function better(m, chosen)
+  return not chosen or m.speed > chosen.speed
+    or (m.speed == chosen.speed and (m.base_productivity > chosen.base_productivity
+    or (m.base_productivity == chosen.base_productivity and m.name < chosen.name)))
+end
+
+function M.crafting(force)
   local items = placeable_items(force)
-  local machines = {}
-  local belt = best({ { filter = "type", type = "transport-belt" } }, items, function() return true end,
-    function(p) return p.belt_speed end)
+  local by_category = {}
+  local function category_best(cat)
+    if by_category[cat] == nil then
+      local chosen = false
+      local filters = { { filter = "crafting-category", crafting_category = cat } }
+      for name in pairs(prototypes.get_entity_filtered(filters)) do
+        local e = prototypes.entity[name]
+        if unlocked(e, items) then
+          local er = e.effect_receiver
+          local m = {
+            name = name, speed = e.get_crafting_speed(),
+            base_productivity = er and er.base_effect and er.base_effect.productivity or 0,
+          }
+          if better(m, chosen) then chosen = m end
+        end
+      end
+      by_category[cat] = chosen
+    end
+    return by_category[cat]
+  end
+  local recipes = {}
   return {
+    items = items,
     recipe = function(item)
-      local p = prototypes.recipe[item]
-      if not p or p.hidden or p.parameter then return nil end
-      local t = recipe_table(p)
-      t.categories = p.categories
-      t.enabled = force.recipes[item].enabled
-      if not t.enabled then t.tech = unlocking_tech(item) end
-      return t
+      if recipes[item] == nil then
+        local p = prototypes.recipe[item]
+        local t = false
+        if p and not p.hidden and not p.parameter then
+          t = recipe_table(p)
+          t.categories = p.categories
+          t.enabled = force.recipes[item].enabled
+          if not t.enabled then t.tech = unlocking_tech(item) end
+        end
+        recipes[item] = t
+      end
+      return recipes[item] or nil
     end,
     machine = function(recipe)
-      if machines[recipe.name] == nil then
-        local chosen = false
-        for _, cat in pairs(recipe.categories) do
-          local filters = { { filter = "crafting-category", crafting_category = cat } }
-          for name in pairs(prototypes.get_entity_filtered(filters)) do
-            local e = prototypes.entity[name]
-            if unlocked(e, items) then
-              local er = e.effect_receiver
-              local m = {
-                name = name, speed = e.get_crafting_speed(),
-                base_productivity = er and er.base_effect and er.base_effect.productivity or 0,
-              }
-              if not chosen or m.speed > chosen.speed
-                  or (m.speed == chosen.speed and (m.base_productivity > chosen.base_productivity
-                  or (m.base_productivity == chosen.base_productivity and m.name < chosen.name))) then
-                chosen = m
-              end
-            end
-          end
-        end
-        machines[recipe.name] = chosen
+      local chosen = false
+      for _, cat in pairs(recipe.categories) do
+        local m = category_best(cat)
+        if m and better(m, chosen) then chosen = m end
       end
-      return machines[recipe.name] or nil
+      return chosen or nil
     end,
-    belt = belt and { name = belt.name, speed = belt.belt_speed },
   }
+end
+
+function M.bus(force)
+  local out = M.crafting(force)
+  local belt = best({ { filter = "type", type = "transport-belt" } }, out.items, function() return true end,
+    function(p) return p.belt_speed end)
+  out.belt = belt and { name = belt.name, speed = belt.belt_speed }
+  return out
 end
 
 return M
