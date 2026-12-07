@@ -53,13 +53,14 @@ TestBlock["test TC#9 목표량이 용량을 넘으면 블록 수가 용량으로
   lu.assertEquals(#plan.blocks, 3)
 end
 
-TestBlock["test TC#9 고체 재료 4종과 유체 레시피와 틀보다 큰 기계는 사유와 함께 실패한다"] = function()
+TestBlock["test TC#9 고체 재료 5종과 유체 레시피와 틀보다 큰 기계는 사유와 함께 실패한다"] = function()
   local three = F.gear()
   three.ingredients = {
     { type = "item", name = "a", amount = 1 },
     { type = "item", name = "b", amount = 1 },
     { type = "item", name = "c", amount = 1 },
     { type = "item", name = "d", amount = 1 },
+    { type = "item", name = "e", amount = 1 },
   }
   local plan, err = block.generate(F.production({ recipe = three }))
   lu.assertNil(plan)
@@ -3626,9 +3627,9 @@ TestBlock["test TC#222 재료 3종 블록은 열 쌍마다 재료 벨트 A·B �
   end
 end
 
-TestBlock["test TC#222 고체 재료 4종 레시피는 too_many_inputs, 롱 인서터가 없으면 too_many_ingredients 로 실패한다"] = function()
-  local four = F.chemical_science()
-  four.ingredients[4] = { type = "item", name = "iron-plate", amount = 1 }
+TestBlock["test TC#222 고체 재료 5종 레시피는 too_many_inputs, 롱 인서터가 없으면 too_many_ingredients 로 실패한다"] = function()
+  local four = F.flying_robot_frame()
+  four.ingredients[5] = { type = "item", name = "iron-plate", amount = 1 }
   local plan, err = block.generate(F.three({ recipe = four }))
   lu.assertNil(plan)
   lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_inputs" })
@@ -3914,6 +3915,173 @@ TestBlock["test TC#226 재료 3종 블록은 롱 인서터·지하 벨트가 해
     lu.assertEquals(err, { code = "locked", tech = "tech-" .. name })
   end
   lu.assertNotNil(block.generate(F.production(with_locked({ "long-handed-inserter" }))))
+end
+
+TestBlock["test TC#327 고체 재료 4종 레시피는 재료 4종 최소 피치 이상이면 블록을 만들고 모자라면 그 피치를 알린다"] = function()
+  lu.assertNotNil(block.generate(F.four()))
+  local plan, err = block.generate(F.four({ pitch = 164 }))
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "inputs_pitch", min = 166 })
+  plan, err = block.generate(F.four({ cars = 4 }))
+  lu.assertNotNil(plan, err and err.reason)
+  plan, err = block.generate(F.four({ cars = 4, pitch = 148 }))
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "inputs_pitch", min = 150 })
+  local no_long = F.four()
+  no_long.long_inserter = nil
+  plan, err = block.generate(no_long)
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" })
+  no_long.pitch = 120
+  plan, err = block.generate(no_long)
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" }, "피치를 키워도 받을 수 없는 레시피")
+  for _, name in ipairs({ "long-handed-inserter", "underground-belt" }) do
+    plan, err = block.generate(F.four(with_locked({ name })))
+    lu.assertNil(plan, name)
+    lu.assertEquals(err, { code = "locked", tech = "tech-" .. name })
+  end
+  local five = F.flying_robot_frame()
+  five.ingredients[5] = { type = "item", name = "iron-plate", amount = 1 }
+  local fluid = F.flying_robot_frame()
+  fluid.ingredients[4] = { type = "fluid", name = "lubricant", amount = 10 }
+  for _, recipe in ipairs({ five, fluid }) do
+    for _, pitch in ipairs({ 100, 166, 300 }) do
+      plan, err = block.generate(F.four({ recipe = recipe, pitch = pitch }))
+      lu.assertNil(plan)
+      lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_inputs" })
+    end
+  end
+end
+
+TestBlock["test TC#328 재료 4종 블록은 많이 드는 두 재료가 A, 적게 드는 두 재료가 B 집는 칸마다 서로 다른 한 줄로 오고 섞이지 않는다"] = function()
+  for _, input in ipairs({ F.four(), F.four({ target = 30 }), F.four({ machine = em_plant() }),
+    F.four({ planet = "fulgora" }) }) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local drops = three_unload_drops(input, entities)
+    local a = { "electronic-circuit", "battery" }
+    local b = { "electric-engine-unit", "steel-plate" }
+    local names = { a[1], a[2], b[1], b[2] }
+    local seen = {}
+    for _, n in ipairs(names) do
+      lu.assertTrue(drops[n] and #drops[n] > 0, "하역 " .. n)
+      seen[n] = lane_flow_ug(input, entities, drops[n])
+    end
+    local feeds = three_machine_feeds(input, entities)
+    lu.assertTrue(#feeds > 0)
+    for _, f in ipairs(feeds) do
+      local mid = f.m.x + math.floor(input.machine.w / 2)
+      for _, c in ipairs({ { mid, f.near }, { long_x(input, entities, f.m.x, f.in_y), f.far } }) do
+        local k = cell_key(c[1], c[2])
+        local belt = covering(entities, c[1], c[2])
+        local here, other = a, b
+        if belt.direction == "west" then here, other = b, a end
+        local l1, l2 = lanes_at(seen[here[1]], k), lanes_at(seen[here[2]], k)
+        local tag = k .. " " .. here[1] .. " " .. l1 .. " " .. here[2] .. " " .. l2
+        lu.assertTrue(#l1 == 1 and #l2 == 1 and l1 ~= l2, tag)
+        lu.assertEquals(lanes_at(seen[other[1]], k) .. lanes_at(seen[other[2]], k), "", "섞인 재료 " .. k)
+      end
+    end
+    local ends = inserter_ends(input, entities)
+    lu.assertTrue(#ends.give > 0 and #ends.load > 0)
+    for _, list in ipairs({ ends.give, ends.load }) do
+      for _, c in ipairs(list) do
+        local k = cell_key(c[1], c[2])
+        for _, n in ipairs(names) do lu.assertEquals(lanes_at(seen[n], k), "", n .. " 이 섞이는 결과 벨트 " .. k) end
+      end
+    end
+    assert_reaches(fluid_belt_flow(input, entities, ends.give), ends.load, "결과가 닿지 않는 적재 인서터")
+  end
+end
+
+TestBlock["test TC#329 재료 4종 블록은 동쪽 띠에 셋째·넷째 재료 하역 정거장을 두고 선로·건물이 겹치지 않으며 틀·전력·피뢰 범위 안이다"] = function()
+  local input = F.four()
+  local L, C, D = input.pitch - grid.CONST.B, grid.CONST.C, grid.CONST.D
+  local plan = assert(block.generate(input))
+  local entities = plan.blocks[1].entities
+  local stops = stops_of(entities)
+  local stop_n = 0
+  for _ in pairs(stops) do stop_n = stop_n + 1 end
+  lu.assertEquals(stop_n, 5)
+  lu.assertEquals(stops["하역 [item=electronic-circuit]"].e.y, 2)
+  lu.assertEquals(stops["하역 [item=battery]"].e.x, 2)
+  local third, fourth = stops["하역 [item=electric-engine-unit]"].e, stops["하역 [item=steel-plate]"].e
+  lu.assertTrue(third.x >= L - D and fourth.x >= L - D)
+  lu.assertTrue(third.y < fourth.y, "셋째 재료 정거장이 북쪽")
+  local drops = three_unload_drops(input, entities)
+  for _, n in ipairs({ "electric-engine-unit", "steel-plate" }) do
+    for _, d in ipairs(drops[n]) do
+      lu.assertEquals(d.at.x, L - 3, n)
+      lu.assertEquals(d.at.direction, "east", n)
+    end
+  end
+  local S, run = grid.CONST.S, 36
+  local outers, lines = {}, {}
+  for _, t in ipairs(plan.blocks[1].tracks) do
+    if t.branch and t.east then
+      lu.assertEquals(t.outer.x, L + rails.TRACK_OFFSETS[1])
+      outers[#outers + 1] = t.outer.y
+    elseif t.east then
+      lines[#lines + 1] = math.max(t.a.y, t.b.y)
+    end
+  end
+  table.sort(outers)
+  table.sort(lines)
+  local shift = 2 * S + run
+  lu.assertEquals(outers, { L - C - 2 * shift, L - C - shift, L - C - shift, L - C })
+  lu.assertEquals(lines, { L - C - S - shift, L - C - S })
+  lu.assertTrue(outers[1] >= C, "모서리 예약 밖 분기")
+  local signals = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.signal and e.x >= L - D then signals[#signals + 1] = e.y .. e.direction end
+  end
+  local expected = {}
+  for _, e in ipairs(assert(block.generate(F.three({ pitch = 166 }))).blocks[1].entities) do
+    if e.name == input.signal and e.x >= L - D then
+      expected[#expected + 1] = e.y .. e.direction
+      expected[#expected + 1] = (e.y - shift) .. e.direction
+    end
+  end
+  table.sort(signals)
+  table.sort(expected)
+  lu.assertTrue(#expected > 0)
+  lu.assertEquals(signals, expected, "남쪽 정거장 신호와 그 신호를 2S + run 북쪽으로 옮긴 신호")
+  for _, i in ipairs({ F.four(), F.four({ target = 30 }), F.four({ machine = em_plant() }),
+    F.four({ planet = "fulgora" }), F.four({ planet = "fulgora", target = 30 }),
+    F.four({ cars = 6, pitch = 178 }), F.four({ pitch = 230 }), F.four({ machine = em_plant(), pitch = 230 }),
+    F.four({ pole = { name = "medium-electric-pole", supply = 3.5, wire = 9 } }) }) do
+    local used = {}
+    for _, e in ipairs(assert(block.generate(i)).blocks[1].entities) do
+      if not BAND[e.name] then
+        for x = e.x, e.x + e.w - 1 do
+          for y = e.y, e.y + e.h - 1 do
+            local k = cell_key(x, y)
+            lu.assertNil(used[k], i.pitch .. " 겹침 " .. k .. " " .. e.name .. " / " .. tostring(used[k]))
+            used[k] = e.name
+          end
+        end
+      end
+    end
+    assert_inside_frame(i, true)
+    assert_powered(i)
+  end
+  covered_by_rods(F.four({ planet = "fulgora" }))
+  covered_by_rods(F.four({ planet = "fulgora", target = 30 }))
+end
+
+TestBlock["test TC#330 재료 4종 블록 용량은 재료마다 한 줄이고 인서터 한도는 B 재료 수량을 셋째 + 넷째로 쓴다"] = function()
+  local plan = assert(block.generate(F.four({
+    machine = { name = "assembling-machine-3", w = 3, speed = 1.25, base_productivity = 0 },
+    belt = { name = "turbo-transport-belt", speed = 0.125 },
+    inserter = "bulk-inserter", inserter_rotation = 0.04, inserter_hand = 1, target = 100000,
+  })))
+  local L = 166 - 10
+  local per_row = math.floor((L - 2 * 14 - 2) / 3) - 1
+  local pairs_ = math.floor((L - 2 * 14) / (2 * 3 + 8))
+  lu.assertEquals(plan.limits.input, 1800 / 3)
+  local upper = math.min(2.5, 2.73 / 5, 1.2 / 2) * 60
+  local lower = math.min(2.5, 2.73 / 2, 1.2 / 5) * 60
+  lu.assertAlmostEquals(plan.limits.inserter, pairs_ * per_row * (upper + lower), 1e-6)
 end
 
 local function trunk_lanes(input, entities, drops)
@@ -4425,6 +4593,6 @@ TestBlock["test TC#250 재료가 4종 이상인 레시피는 기계와 무관하
   spoiling.ingredients[1].spoils = true
   local _, err = block.generate(F.fluid({ recipe = spoiling, machine = em }))
   lu.assertEquals(err, { code = "does_not_fit", reason = "spoils" })
-  _, err = block.generate(F.three({ recipe = recipe({ a, b, c, d }, { a }) }))
+  _, err = block.generate(F.three({ recipe = recipe({ a, b, c, d, { "item", "e" } }, { a }) }))
   lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_inputs" })
 end

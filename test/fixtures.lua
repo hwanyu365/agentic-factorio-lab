@@ -331,6 +331,26 @@ function F.three(overrides)
   return input
 end
 
+function F.flying_robot_frame()
+  return {
+    name = "flying-robot-frame",
+    energy = 20,
+    ingredients = {
+      { type = "item", name = "electric-engine-unit", amount = 1 },
+      { type = "item", name = "battery", amount = 2 },
+      { type = "item", name = "electronic-circuit", amount = 3 },
+      { type = "item", name = "steel-plate", amount = 1 },
+    },
+    results = { { type = "item", name = "flying-robot-frame", amount = 1 } },
+  }
+end
+
+function F.four(overrides)
+  local input = F.three({ recipe = F.flying_robot_frame(), pitch = 166, target = 600 })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 function F.mining(overrides)
   local tiles = {}
   for x = 14, 75 do
