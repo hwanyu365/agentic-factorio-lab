@@ -752,6 +752,15 @@ function M.unlocked_entities(research)
   return out
 end
 
+function M.resource(item)
+  local p = prototypes.entity[item]
+  if not (p and p.type == "resource" and p.mineable_properties) then return false end
+  for _, product in ipairs(p.mineable_properties.products or {}) do
+    if product.name == item and product.type == "item" then return true end
+  end
+  return false
+end
+
 function M.bus(force)
   local items = placeable_items(force)
   local machines = {}

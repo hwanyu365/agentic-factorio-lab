@@ -37,12 +37,10 @@ local function sorted(list)
 end
 M.sorted = sorted
 
-function M.plan(a)
-  if not positive(a.target) then return nil, { code = "bad_target" } end
-  if not (a.belt and positive(a.belt.speed)) then return nil, { code = "bus_no_machine" } end
+function M.tree(a)
   local made, raw, order = {}, {}, {}
   local function visit(item, kind, rate, depth)
-    local recipe = kind == "item" and a.recipe(item)
+    local recipe = (kind == "item" or a.fluids) and a.recipe(item)
     local amount = recipe and output(recipe, item)
     if not amount then
       if not raw[item] then
@@ -58,7 +56,7 @@ function M.plan(a)
     if not (machine and positive(machine.speed)) then return { code = "bus_no_machine" } end
     local entry = made[item]
     if not entry then
-      entry = { item = item, rate = 0, recipe = recipe, machine = machine, amount = amount }
+      entry = { item = item, kind = kind, rate = 0, recipe = recipe, machine = machine, amount = amount }
       made[item] = entry
     end
     entry.rate = entry.rate + rate
@@ -73,11 +71,23 @@ function M.plan(a)
     local err = visit(t, "item", a.target, 1)
     if err then return nil, err end
   end
+  return made, sorted(order)
+end
+
+function M.machines(e)
+  local per = 60 * e.machine.speed / e.recipe.energy * e.amount * (1 + (e.machine.base_productivity or 0))
+  return math.max(1, up(e.rate / per))
+end
+
+function M.plan(a)
+  if not positive(a.target) then return nil, { code = "bad_target" } end
+  if not (a.belt and positive(a.belt.speed)) then return nil, { code = "bus_no_machine" } end
+  local made, raw = M.tree(a)
+  if not made then return nil, raw end
   local belt = a.belt.speed * 480 * 60
-  local out = { bus = {}, lines = {}, raw = sorted(order) }
+  local out = { bus = {}, lines = {}, raw = raw }
   for item, e in pairs(made) do
-    local per = 60 * e.machine.speed / e.recipe.energy * e.amount * (1 + (e.machine.base_productivity or 0))
-    local row = { item = item, rate = e.rate, machines = math.max(1, up(e.rate / per)), machine = e.machine.name }
+    local row = { item = item, rate = e.rate, machines = M.machines(e), machine = e.machine.name }
     if smelting(e.recipe) then
       row.belts = up(e.rate / belt)
       out.bus[#out.bus + 1] = row
