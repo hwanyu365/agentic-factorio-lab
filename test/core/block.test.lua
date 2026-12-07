@@ -1112,10 +1112,14 @@ TestBlock["test TC#168 유체 1종·고체 0~1종 → 고체 1종 레시피와 �
   local gas, coal, a, b = { "fluid", "petroleum-gas" }, { "item", "coal" }, { "item", "a" }, { "item", "b" }
   local x = { "fluid", "x" }
   lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ gas }, { x }) })))
+  local water = { "fluid", "water" }
+  lu.assertNotNil(block.generate(F.fluid({ recipe = recipe({ water, gas }, { a }) })))
   local no_out = F.chem()
   no_out.fluid_outputs = { { x = 0, y = 1, dir = 8 } }
   local cases = {
     F.fluid({ recipe = recipe({ gas }, { x, a }) }),
+    F.fluid({ recipe = recipe({ water, gas }, { a, b }) }),
+    F.fluid({ recipe = recipe({ water, gas }, { x }) }),
     F.fluid({ recipe = recipe({ gas }, { a, x }) }),
     F.fluid({ recipe = recipe({ gas }, { x }), machine = no_out }),
     F.fluid({ recipe = recipe({ coal, gas }, { x }) }),
@@ -1171,6 +1175,8 @@ local function fluid_ports(input, e)
     for d in pairs(FSTEP) do port(e.x, e.y, d) end
   elseif e.name == input.pipe_to_ground.name then
     port(e.x, e.y, e.direction)
+  elseif e.name == input.pump.name and e.direction == "south" and e.y <= 2 then
+    port(e.x, e.y + e.h - 1, "south")
   elseif e.name == input.pump.name and e.direction == "south" then
     port(e.x, e.y, "north")
   elseif e.name == input.pump.name then
@@ -1188,13 +1194,19 @@ local function fluid_ports(input, e)
   return out
 end
 
-local function fluid_network(input, entities)
+-- split 이면 기계 입력 모서리를 유체 상자별 노드(f1: 북향 기준 왼쪽, f2: 오른쪽)로 나눈다.
+local function fluid_network(input, entities, split)
   local nodes, at = {}, {}
   for _, e in ipairs(entities) do
     local ports = fluid_ports(input, e)
     local groups = { { side = "in", ports = ports } }
     if e.name == input.machine.name then
       groups = { { side = "in", ports = { ports[1], ports[2] } }, { side = "out", ports = { ports[3], ports[4] } } }
+      if split then
+        local left, right = ports[1], ports[2]
+        if e.direction == "south" then left, right = right, left end
+        groups = { { side = "f1", ports = { left } }, { side = "f2", ports = { right } }, groups[2] }
+      end
     end
     for _, g in ipairs(groups) do
       if #g.ports > 0 then
@@ -1706,4 +1718,149 @@ TestBlock["test TC#192 유체 결과 판정은 유체 모서리 기계이고 북
   lu.assertFalse(block.fluid_out_corners(m(3, { NW, NE }, {})))
   lu.assertFalse(block.fluid_out_corners(m(3, { NW }, { SW, SE })))
   lu.assertFalse(block.fluid_out_corners(m(5, { NW, NE }, { SW, SE })))
+end
+
+local function two_fluid_machines(input, entities)
+  local top, bottom = {}, {}
+  for _, e in ipairs(entities) do
+    if e.name == input.machine.name then
+      if e.direction == "south" then top[#top + 1] = e else bottom[#bottom + 1] = e end
+    end
+  end
+  return top, bottom
+end
+
+TestBlock["test TC#193 두 유체 블록은 위쪽 기계를 4칸 간격, 아래쪽 기계를 2칸 밀어 두고 고체 재료 쪽 건물이 없다"] = function()
+  local inputs = {
+    F.fluid({ recipe = F.sulfur(), target = 100000, belt = { name = "turbo-transport-belt", speed = 0.5 } }),
+    F.fluid({ recipe = F.sulfur(), target = 700 }),
+    F.fluid({ recipe = F.sulfur(), target = 100000, planet = "fulgora" }),
+  }
+  for _, input in ipairs(inputs) do
+    local plan = assert(block.generate(input))
+    local entities = plan.blocks[1].entities
+    local L, C, w = fluid_frame(input)
+    local per_row = math.floor((L - 2 * C - 4) / 4)
+    local top, bottom = two_fluid_machines(input, entities)
+    lu.assertTrue(#top > 0)
+    lu.assertTrue(#bottom <= #top)
+    local rows = {}
+    for _, list in ipairs({ top, bottom }) do
+      for _, e in ipairs(list) do
+        rows[e.y] = rows[e.y] or {}
+        table.insert(rows[e.y], e.x)
+      end
+    end
+    for y, xs in pairs(rows) do
+      table.sort(xs)
+      lu.assertTrue(#xs <= per_row, "row " .. y)
+      local south = covering(entities, xs[1], y).direction == "south"
+      for i, x in ipairs(xs) do lu.assertEquals(x, C + 2 + 4 * (i - 1) + (south and 0 or 2), "row " .. y) end
+      if not south then
+        local above = covering(entities, xs[1] - 2, y - w - 3)
+        lu.assertNotNil(above, "bottom row " .. y .. " has a top row")
+      end
+    end
+    if input.belt.speed == 0.5 then
+      for _, xs in pairs(rows) do lu.assertEquals(#xs, per_row) end
+    end
+    for _, e in ipairs(entities) do
+      lu.assertNotEquals(e.name, input.splitter)
+      lu.assertNotEquals(e.name, input.underground.name)
+      if e.name == input.inserter and e.y < L - 6 then
+        lu.assertTrue(e.y > 4, "north band inserter at " .. e.x .. "," .. e.y)
+        local m = covering(entities, e.x, e.direction == "south" and e.y + 1 or e.y - 1)
+        lu.assertTrue(m and m.name == input.machine.name, "inserter " .. e.x .. "," .. e.y .. " picks from a machine")
+      end
+    end
+    local belts = 0
+    for _, e in ipairs(entities) do if e.name == input.belt.name and e.x == L - C - 1 then belts = belts + 1 end end
+    lu.assertTrue(belts > 0, "result trunk")
+    assert_powered(input)
+    assert_inside_frame(input)
+  end
+end
+
+TestBlock["test TC#194 두 유체 블록은 첫째 유체 모서리가 서쪽 펌프와, 둘째 유체 모서리가 북쪽 펌프와 한 망이고 두 망은 다르다"] = function()
+  for _, input in ipairs({
+    F.fluid({ recipe = F.sulfur(), target = 100000 }),
+    F.fluid({ recipe = F.sulfur(), target = 700 }),
+    F.fluid({ recipe = F.sulfur(), target = 30000, planet = "fulgora" }),
+  }) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local nodes = fluid_network(input, entities, true)
+    local north, west
+    for i, n in ipairs(nodes) do
+      if n.e.name == input.pump.name then
+        if n.e.direction == "south" then north = north or i else west = west or i end
+      end
+    end
+    lu.assertNotNil(north)
+    lu.assertNotNil(west)
+    local a, b = fluid_reach(nodes, west), fluid_reach(nodes, north)
+    local machines = 0
+    for i, n in ipairs(nodes) do
+      local at = n.e.name .. " " .. tostring(n.side) .. " at " .. n.e.x .. "," .. n.e.y
+      lu.assertFalse(a[i] and b[i] or false, at .. " joins both fluids")
+      if n.side == "f1" then lu.assertTrue(a[i] or false, at); machines = machines + 1 end
+      if n.side == "f2" then lu.assertTrue(b[i] or false, at) end
+      if n.e.name == input.pump.name then
+        lu.assertTrue((n.e.direction == "south" and b[i]) or (n.e.direction ~= "south" and a[i]) or false, at)
+      end
+    end
+    lu.assertTrue(machines > 0)
+  end
+end
+
+TestBlock["test TC#195 두 유체 블록은 서쪽에 첫째 유체, 북쪽에 둘째 유체 하역 정거장을 두고 북쪽 펌프는 화차 칸마다 a − 1·a + 2·a + 4 다"] = function()
+  for _, input in ipairs({ F.fluid({ recipe = F.sulfur() }), F.fluid({ recipe = F.sulfur(), planet = "fulgora" }) }) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local stops = {}
+    for _, e in ipairs(entities) do
+      if e.tags and e.tags.station then stops[#stops + 1] = e.tags.station .. " " .. e.tags.limit end
+    end
+    table.sort(stops)
+    lu.assertEquals(stops, { "적재 1", "하역 [fluid=petroleum-gas] 1", "하역 [fluid=water] 1" })
+    local north = {}
+    for _, e in ipairs(entities) do
+      if e.name == input.pump.name and e.direction == "south" then
+        lu.assertEquals({ e.y, e.w, e.h }, { 2, 1, 2 })
+        north[#north + 1] = e.x
+      end
+    end
+    table.sort(north)
+    local want = {}
+    for _, a in ipairs({ 29, 36, 43, 50 }) do
+      for _, dx in ipairs({ -1, 2, 4 }) do want[#want + 1] = a + dx end
+    end
+    lu.assertEquals(north, want)
+    local used = {}
+    for _, e in ipairs(entities) do
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = x .. "," .. y
+          lu.assertNil(used[k], e.name .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+          used[k] = e.name
+        end
+      end
+    end
+  end
+end
+
+TestBlock["test TC#196 두 유체 블록 용량의 유체 제약은 두 유체 중 작은 값이고 펌프·배관·지하 배관을 해금 검사한다"] = function()
+  local recipe = F.sulfur()
+  recipe.ingredients[2].amount = 60
+  local plan = assert(block.generate(F.fluid({ recipe = recipe })))
+  lu.assertEquals(plan.limits.fluid, 12 * 1200 * 60 * 2 / 60)
+  lu.assertNil(plan.limits.input)
+  local slow = F.fluid({ recipe = F.sulfur(), inserter_rotation = 0.04, inserter_hand = 1 })
+  local L, C = fluid_frame(slow)
+  local machines = 4 * 2 * math.floor((L - 2 * C - 4) / 4)
+  lu.assertAlmostEquals(assert(block.generate(slow)).limits.inserter, machines * 2.5 * 60, 1e-6)
+  lu.assertNotNil(block.generate(F.fluid(with_locked({ "underground-belt" }, { recipe = F.sulfur() }))))
+  local locks = { { "pump", "tech-pump" }, { "pipe", "tech-pipe" }, { "pipe-to-ground", "tech-pipe-to-ground" } }
+  for _, c in ipairs(locks) do
+    local _, err = block.generate(F.fluid(with_locked({ c[1] }, { recipe = F.sulfur() })))
+    lu.assertEquals(err, { code = "locked", tech = c[2] })
+  end
 end
