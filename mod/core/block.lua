@@ -1229,9 +1229,7 @@ end
 
 local refinery
 
-local function production(input, f)
-  local chain = refinery_of(input)
-  if chain then return refinery(input, f, chain) end
+local function production_plan(input, f)
   local s, err = production_shape(input, f)
   if not s then return nil, err end
   local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
@@ -1255,6 +1253,35 @@ local function production(input, f)
     capacity = capacity, limits = limits, per_machine = per_machine, machines = (count - 1) * full + last,
     blocks_needed = count, blocks = blocks,
   }
+end
+
+-- 많이 드는 재료를 재료 3종 틀의 벨트 A 두 줄에 나눠 싣고 적게 드는 재료를 벨트 B 에 싣는다 (D#110).
+local function two_belt_input(input)
+  local recipe = input.recipe
+  if #recipe.ingredients ~= 2 or fluid_kind(input) ~= nil or not (input.long_inserter and input.underground) then
+    return nil
+  end
+  if not (input.enabled[input.long_inserter.name] and input.enabled[input.underground.name]) then return nil end
+  local big, small = recipe.ingredients[1], recipe.ingredients[2]
+  if big.amount < small.amount then big, small = small, big end
+  local half = { type = big.type, name = big.name, amount = big.amount / 2 }
+  local split = {}
+  for k, v in pairs(recipe) do split[k] = v end
+  split.ingredients = { half, half, small }
+  local out = {}
+  for k, v in pairs(input) do out[k] = v end
+  out.recipe = split
+  return out
+end
+
+local function production(input, f)
+  local chain = refinery_of(input)
+  if chain then return refinery(input, f, chain) end
+  local plan, err = production_plan(input, f)
+  local two = plan and two_belt_input(input)
+  local alt = two and production_plan(two, f)
+  if alt and alt.capacity > plan.capacity then return alt end
+  return plan, err
 end
 
 -- 정유소당 분당 양이다. 분해 기계 수는 정유소가 내는 원료를 모두 분해하도록 올림한다 (D#81).

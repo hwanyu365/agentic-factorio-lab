@@ -3792,6 +3792,62 @@ TestBlock["test TC#224 재료 3종 블록은 셋째 재료 하역 정거장을 �
   covered_by_rods(F.three({ planet = "fulgora", target = 60 }))
 end
 
+local function two_belt_sides(input)
+  local L, C, D = input.pitch - grid.CONST.B, grid.CONST.C, grid.CONST.D
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local stations, filters, long = {}, {}, 0
+  for _, e in ipairs(entities) do
+    if e.tags and e.tags.station then
+      local side = e.y == 2 and "north" or e.x == 2 and "west" or e.x >= L - D and "east" or "other"
+      stations[#stations + 1] = e.tags.station .. " " .. side
+    end
+    if e.name == input.inserter and e.filter then
+      local side = (e.y == 2 and e.x >= C) and "north" or e.x == 2 and "west" or e.x == L - 3 and "east" or "other"
+      filters[side .. " " .. e.filter] = true
+    end
+    if input.long_inserter and e.name == input.long_inserter.name then long = long + 1 end
+  end
+  table.sort(stations)
+  return stations, filters, long
+end
+
+TestBlock["test TC#312 수량이 다른 재료 2종 레시피는 재료 두 벨트 틀이 크면 많이 드는 재료를 북쪽·서쪽, 적게 드는 재료를 동쪽에서 받는다"] = function()
+  local input = F.three({ recipe = circuit() })
+  local plan = assert(block.generate(input))
+  lu.assertEquals(plan.limits.input, math.min(900 * 1 / 3, 900 / 2 * 1 / 1))
+  local stations, filters, long = two_belt_sides(input)
+  lu.assertEquals(stations, {
+    "적재 other", "하역 [item=copper-cable] north", "하역 [item=copper-cable] west", "하역 [item=iron-plate] east",
+  })
+  lu.assertEquals(filters, {
+    ["north copper-cable"] = true, ["west copper-cable"] = true, ["east iron-plate"] = true,
+  })
+  lu.assertTrue(long > 0)
+  assert_inside_frame(input, true)
+  assert_powered(input)
+end
+
+TestBlock["test TC#313 재료 2종 레시피는 롱 인서터·지하 벨트가 잠겼거나 재료 두 벨트 틀 용량이 크지 않으면 재료 벨트 하나 틀이다"] = function()
+  local even = circuit()
+  even.ingredients[2].amount = 1
+  local slow = circuit()
+  slow.energy = 1000
+  local function locked(name)
+    return setmetatable({}, { __index = function(_, k) return k ~= name end })
+  end
+  local cases = {
+    F.three({ recipe = even }),
+    F.three({ recipe = circuit(), enabled = locked("long-handed-inserter") }),
+    F.three({ recipe = circuit(), enabled = locked("underground-belt") }),
+    F.three({ recipe = slow }),
+  }
+  for i, input in ipairs(cases) do
+    local stations, _, long = two_belt_sides(input)
+    lu.assertEquals(stations, { "적재 other", "하역 [item=copper-cable] west", "하역 [item=iron-plate] north" }, "case " .. i)
+    lu.assertEquals(long, 0, "case " .. i)
+  end
+end
+
 local function three_turbo(overrides)
   local input = F.three({
     machine = { name = "assembling-machine-3", w = 3, speed = 1.25, base_productivity = 0 },
