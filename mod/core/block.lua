@@ -3,6 +3,7 @@ local calc = require("core.calc")
 local rails = require("core.rails")
 local railpath = require("core.railpath")
 local station = require("core.station")
+local power = require("core.power")
 
 local M = {}
 
@@ -1613,17 +1614,21 @@ function M.unlock_error(input)
 end
 
 function M.generate(input)
-  if not M.SUPPORTED_PLANETS[input.planet or ""] then
-    return nil, { code = "unsupported_planet", planet = input.planet }
-  end
-  local locked = M.unlock_error(input)
-  if locked then return nil, locked end
-  local f = frame(input)
   local plan, err
-  if input.kind == "mining" then
-    plan, err = mining(input, f)
+  if input.kind == "power" then
+    plan, err = power.generate(input, frame(input).L)
   else
-    plan, err = production(input, f)
+    if not M.SUPPORTED_PLANETS[input.planet or ""] then
+      return nil, { code = "unsupported_planet", planet = input.planet }
+    end
+    local locked = M.unlock_error(input)
+    if locked then return nil, locked end
+    local f = frame(input)
+    if input.kind == "mining" then
+      plan, err = mining(input, f)
+    else
+      plan, err = production(input, f)
+    end
   end
   if not plan then return nil, err end
   local blocked = M.check_blocked(input, plan.blocks)

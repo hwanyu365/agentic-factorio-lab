@@ -3,6 +3,7 @@ local unlock = require("core.unlock")
 local calc = require("core.calc")
 local blocks = require("core.blocks")
 local block = require("core.block")
+local power = require("core.power")
 
 local M = {}
 
@@ -445,6 +446,55 @@ function M.mining(force, surface, cfg, request)
   return input
 end
 
+local function candidates(kind, items, ok, score)
+  local list, enabled = {}, {}
+  for name, p in pairs(prototypes.get_entity_filtered({ { filter = "type", type = kind } })) do
+    if ok(p) then
+      list[#list + 1] = { name = name, score = score(p) }
+      enabled[name] = unlocked(p, items)
+    end
+  end
+  local c = power.pick(list, enabled)
+  return c and prototypes.entity[c.name]
+end
+
+local function pole_period(p)
+  return math.min(math.floor(2 * p.get_supply_area_distance()), math.floor(p.get_max_wire_distance()))
+end
+
+function M.power(force, surface, cfg, request)
+  local items = placeable_items(force)
+  local input = common(surface, cfg, items)
+  local panel = candidates("solar-panel", items, function() return true end,
+    function(e) return e.get_max_energy_production() end)
+  local acc = candidates("accumulator", items, electric,
+    function(e) return e.electric_energy_source_prototype.buffer_capacity end)
+  local pole = candidates("electric-pole", items, square, pole_period)
+  if not (input and panel and acc and pole) then return nil, { code = "no_machine" } end
+  local es = acc.electric_energy_source_prototype
+  local property = panel.solar_panel_solar_coefficient_property
+  input.kind = "power"
+  input.target = request.target
+  input.panel = {
+    name = panel.name, w = panel.tile_width, h = panel.tile_height, power = panel.get_max_energy_production(),
+  }
+  input.accumulator = {
+    name = acc.name, w = acc.tile_width, h = acc.tile_height, buffer = es.buffer_capacity,
+    input = es.get_input_flow_limit(), output = es.get_output_flow_limit(),
+  }
+  input.power_pole = {
+    name = pole.name, size = pole.tile_width, supply = pole.get_supply_area_distance(),
+    wire = pole.get_max_wire_distance(),
+  }
+  input.solar = (property and surface.get_property(property.name) or 100) / 100 * surface.solar_power_multiplier
+  input.day = {
+    ticks = surface.ticks_per_day, dusk = surface.dusk, evening = surface.evening, morning = surface.morning,
+    dawn = surface.dawn,
+  }
+  add_buildings(input, { panel.name, acc.name, pole.name }, items)
+  return input
+end
+
 -- 채굴 입력은 블록마다 그 블록 안 자원 칸으로 채운다 (D#26).
 function M.for_block(base, surface, cfg, bx, by)
   local area, o = M.interior_area(cfg, bx, by)
@@ -480,6 +530,7 @@ local function inserter_ok(e)
 end
 
 local function machine_list(entry)
+  if entry.kind == "power" then return {} end
   if entry.kind == "mining" then
     local res = prototypes.entity[entry.request.resource]
     if not res then return {} end

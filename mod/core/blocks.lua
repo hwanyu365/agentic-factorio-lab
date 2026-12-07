@@ -65,6 +65,7 @@ function M.pick_mining(map, list, target, generate)
 end
 
 local function level_of(base)
+  if base.kind == "power" then return { pole = base.power_pole.name } end
   local machine = base.kind == "mining" and base.drill or base.machine
   return { machine = machine.name, belt = base.belt.name, inserter = base.inserter, pole = base.pole.name }
 end

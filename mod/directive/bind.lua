@@ -28,8 +28,13 @@ end
 
 local function block_view(entry)
   local r = entry.request or {}
-  local inputs = { per_minute = r.target }
-  if entry.kind == "mining" then inputs.resource = r.resource else inputs.recipe = r.recipe end
+  local inputs
+  if entry.kind == "power" then
+    inputs = { mw = r.target }
+  else
+    inputs = { per_minute = r.target }
+    if entry.kind == "mining" then inputs.resource = r.resource else inputs.recipe = r.recipe end
+  end
   return { kind = entry.kind, inputs = inputs, status = entry.state }
 end
 

@@ -123,7 +123,7 @@
 | --- | --- | --- |
 | `schema` | string | `"afl.state/1"` |
 | `tick` | number | 내보낸 틱 |
-| `surfaces[]` | array | 표면마다 `index`, `name`, `planet`, `grid`(`origin`·`pitch`·차량 수 `cars`·차량 간격 `car_gap`), `blocks[]`(`bx`, `by`, `kind`, `inputs`(`recipe` 또는 `resource`, `per_minute`), `status`(`empty`·`planned`·`building`·`done`)) |
+| `surfaces[]` | array | 표면마다 `index`, `name`, `planet`, `grid`(`origin`·`pitch`·차량 수 `cars`·차량 간격 `car_gap`), `blocks[]`(`bx`, `by`, `kind`, `inputs`(`recipe` 또는 `resource`, `per_minute`. 전력 블록은 `mw`, `spec_power.md` FR#24), `status`(`empty`·`planned`·`building`·`done`)) |
 | `surfaces[].production` | object | 품목 이름 → `produced`·`consumed`(최근 10분 평균 분당 값, 0 이면 키 없음). 비어 있으면 `[]` 로 나온다(`helpers.table_to_json`). 유체는 범위 밖 |
 | `unlocked` | object | 해금된 레시피 이름 목록, 연구 완료 기술 이름 목록 |
 | `last_directive` | object | 마지막으로 실행한 지시서의 `id`, 실행 직전 거부면 `rejected`(`path`·`reason`), 동작별 결과(`index`, `status`, `reason`, 안내로 실패했으면 `notice`) (TC#108) |
@@ -226,7 +226,7 @@
 - 검사 입력은 이름별 표면마다 행성, 격자 유무, 그 플레이어 세력의 블록 항목을 담는다 (TC#100).
 - 내보내기 입력 (TC#106, TC#103)
   - 표면: 격자가 있는 표면만 → 아직 쓰지 않는 표면은 판단 재료가 아니다.
-  - 블록: 그 플레이어 세력의 블록 항목을 `kind`, `inputs`(블록 계획 요청의 `recipe` 또는 `resource`, `per_minute` = 요청 목표량), `status`(블록 항목 상태)로 옮긴다.
+  - 블록: 그 플레이어 세력의 블록 항목을 `kind`, `inputs`(블록 계획 요청의 `recipe` 또는 `resource`, `per_minute` = 요청 목표량. 전력 블록은 `mw` = 목표 MW), `status`(블록 항목 상태)로 옮긴다.
   - 생산량: `get_item_production_statistics(surface)` 의 생산·소비 품목마다 10분 평균 분당 값(`get_flow_count`, `ten_minutes`), 0 인 값은 뺀다.
   - 해금: 세력의 `enabled` 레시피 이름, `researched` 기술 이름 (이름순)
 - 핸들러: 창 동작이 있는 지시서 동작은 창 핸들러와 같은 함수를 부른다 (D#39). 창 갱신·창 메시지는 각 호출부가 한다.
@@ -317,3 +317,4 @@
 
 - GH-4: 상태 내보내기·지시서 검사·승인·실행 스펙 (붙여넣기 + UDP)
 - GH-24: 지시서 탭 어댑터 연결 — 저장 데이터(§4.3), §4.1 블록·생산량·거부 필드, 호출 계약(TC#99), 검사·내보내기 입력(TC#100·TC#106·TC#103), 핸들러 함수·실패 기록(TC#101), 할 일(TC#102), 미리보기 번호(TC#105), UDP 받는 쪽(TC#107), 거부 내보내기(TC#108), 철거 대상(TC#109), D#39~D#43, 통합(TC#104)
+- GH-154: 상태 내보내기 전력 블록 `inputs.mw` (`spec_power.md` FR#24, TC#267)

@@ -363,4 +363,24 @@ function F.consumers()
   }
 end
 
+F.SUBSTATION = { name = "substation", size = 2, supply = 9, wire = 18 }
+F.MEDIUM_POLE = { name = "medium-electric-pole", size = 1, supply = 3.5, wire = 9 }
+
+F.DAY = { ticks = 25200, dusk = 0.25, evening = 0.45, morning = 0.55, dawn = 0.75 }
+
+function F.power(overrides)
+  local input = F.production({
+    kind = "power",
+    target = 10,
+    panel = { name = "solar-panel", w = 3, h = 3, power = 1000 },
+    accumulator = { name = "accumulator", w = 2, h = 2, buffer = 5000000, input = 5000, output = 5000 },
+    power_pole = F.SUBSTATION,
+    solar = 1,
+    day = F.DAY,
+  })
+  input.recipe, input.machine = nil, nil
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 return F
