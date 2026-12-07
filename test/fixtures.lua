@@ -380,6 +380,7 @@ function F.consumers()
     ["oil-refinery"] = true,
     ["foundry"] = true,
     ["pump"] = true,
+    ["beacon"] = true,
   }
 end
 

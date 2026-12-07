@@ -230,3 +230,18 @@ TestExport["test TC#176 지하 벨트 입구·출구 종류가 청사진·유령
   end
   lu.assertTrue(seen > 0)
 end
+
+TestExport["test TC#356 청사진 항목과 유령이 건물의 모듈을 옮긴다"] = function()
+  local entities = {
+    {
+      name = "beacon", x = 0, y = 0, w = 3, h = 3, direction = "north",
+      modules = { name = "speed-module", count = 2 },
+    },
+    { name = "inserter", x = 3, y = 0, w = 1, h = 1, direction = "north" },
+  }
+  local bp = export.blueprint_entities(entities)
+  local ghosts = export.ghosts(entities, { x = 0, y = 0 })
+  lu.assertEquals(bp[1].modules, { name = "speed-module", count = 2 })
+  lu.assertEquals(ghosts[1].modules, { name = "speed-module", count = 2 })
+  lu.assertNil(bp[2].modules)
+end

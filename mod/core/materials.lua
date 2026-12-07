@@ -10,11 +10,19 @@ function M.shortage(required, inventory)
   return rows
 end
 
-function M.items(counts, place)
+function M.items(counts, place, modules)
   local out = {}
   for name, n in pairs(counts) do
-    local it = place[name]
+    local it = place[name] or (modules and modules[name] and { name = name, count = 1 })
     if it then out[it.name] = (out[it.name] or 0) + n * it.count end
+  end
+  return out
+end
+
+function M.module_needs(entities)
+  local out = {}
+  for _, e in ipairs(entities) do
+    if e.modules then out[e.name] = { name = e.modules.name, count = e.modules.count } end
   end
   return out
 end

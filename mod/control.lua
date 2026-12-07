@@ -126,6 +126,13 @@ local function production_plan(player, request, base)
 end
 
 local function stage_line(plan)
+  if plan.beacon then
+    local b = plan.beacon
+    return { "", "\n", notice.localise({
+      code = "beacons", beacon = "[item=" .. b.name .. "]", count = b.count, module = "[item=" .. b.module .. "]",
+      modules = b.count * prototypes.entity[b.name].module_inventory_size,
+    }) }
+  end
   if not plan.stage then return "" end
   return { "", "\n", notice.localise({
     code = "two_stage", item = "[item=" .. plan.stage.item .. "]", machines = plan.stage.machines,
@@ -495,8 +502,13 @@ local MATERIAL_BLOCKS = 8
 
 local function finish_materials(player, job)
   local items = {}
-  for name in pairs(job.counts) do items[name] = place_item(name) end
-  local required = materials.items(job.counts, items)
+  local modules = {}
+  for name in pairs(job.counts) do
+    items[name] = place_item(name)
+    local it = prototypes.item[name]
+    if it and it.type == "module" then modules[name] = true end
+  end
+  local required = materials.items(job.counts, items, modules)
   local inv = player.get_main_inventory()
   local have = {}
   for name in pairs(required) do have[name] = inv and inv.get_item_count(name) or 0 end
@@ -522,6 +534,7 @@ end
 
 -- 계획 이름 목록은 결과에 영향이 없는 계산 캐시라 storage 밖에 둔다.
 local planned_names = setmetatable({}, { __mode = "k" })
+local planned_modules = setmetatable({}, { __mode = "k" })
 
 local function count_block(surface, cfg, force)
   return function(cell)
@@ -533,10 +546,16 @@ local function count_block(surface, cfg, force)
     local area = input.interior_area(cfg, cell.bx, cell.by)
     area.left_top.x, area.left_top.y = area.left_top.x + 0.1, area.left_top.y + 0.1
     area.right_bottom.x, area.right_bottom.y = area.right_bottom.x - 0.1, area.right_bottom.y - 0.1
+    local needs = planned_modules[entry.entities] or materials.module_needs(entry.entities)
+    planned_modules[entry.entities] = needs
     local out = {}
     for _, name in ipairs(names) do
       local n = surface.count_entities_filtered({ area = area, ghost_name = name, force = force })
-      if n > 0 then out[name] = n end
+      if n > 0 then
+        out[name] = n
+        local need = needs[name]
+        if need then out[need.name] = (out[need.name] or 0) + n * need.count end
+      end
     end
     return out
   end
