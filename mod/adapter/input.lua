@@ -1,6 +1,7 @@
 local grid = require("core.grid")
 local unlock = require("core.unlock")
 local calc = require("core.calc")
+local bus = require("core.bus")
 local blocks = require("core.blocks")
 local block = require("core.block")
 local power = require("core.power")
@@ -761,12 +762,6 @@ function M.resource(item)
   return false
 end
 
-local function better(m, chosen)
-  return not chosen or m.speed > chosen.speed
-    or (m.speed == chosen.speed and (m.base_productivity > chosen.base_productivity
-    or (m.base_productivity == chosen.base_productivity and m.name < chosen.name)))
-end
-
 function M.crafting(force)
   local items = placeable_items(force)
   local by_category = {}
@@ -782,7 +777,7 @@ function M.crafting(force)
             name = name, speed = e.get_crafting_speed(),
             base_productivity = er and er.base_effect and er.base_effect.productivity or 0,
           }
-          if better(m, chosen) then chosen = m end
+          if bus.better(m, chosen) then chosen = m end
         end
       end
       by_category[cat] = chosen
@@ -810,7 +805,7 @@ function M.crafting(force)
       local chosen = false
       for _, cat in pairs(recipe.categories) do
         local m = category_best(cat)
-        if m and better(m, chosen) then chosen = m end
+        if m and bus.better(m, chosen) then chosen = m end
       end
       return chosen or nil
     end,

@@ -37,6 +37,13 @@ local function sorted(list)
 end
 M.sorted = sorted
 
+-- 속도 → 기본 생산성 → 이름의 전순서다 → 범주별 최선 중 최선이 전체 최선과 같다 (D#138).
+function M.better(m, chosen)
+  return not chosen or m.speed > chosen.speed
+    or (m.speed == chosen.speed and (m.base_productivity > chosen.base_productivity
+    or (m.base_productivity == chosen.base_productivity and m.name < chosen.name)))
+end
+
 function M.tree(a)
   local made, raw, order = {}, {}, {}
   local function visit(item, kind, rate, depth)
