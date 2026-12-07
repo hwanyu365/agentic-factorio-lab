@@ -157,13 +157,15 @@ function M.check_all(targets, track)
     any = any or #t.found > 0
   end
   if not any then return results end
-  local all = {}
-  for _, t in ipairs(targets) do
-    if type(t.planned) == "function" then t.planned = t.planned() end
-    for _, p in ipairs(t.planned) do all[#all + 1] = p end
+  local all, lists = {}, {}
+  for k, t in ipairs(targets) do
+    local planned = t.planned
+    if type(planned) == "function" then planned = planned() end
+    lists[k] = planned
+    for _, p in ipairs(planned) do all[#all + 1] = p end
   end
   local plan = { list = all }
-  for k, t in ipairs(targets) do results[k] = check(t.planned, t.found, track, plan) end
+  for k, t in ipairs(targets) do results[k] = check(lists[k], t.found, track, plan) end
   return results
 end
 

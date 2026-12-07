@@ -122,19 +122,14 @@ local function base_input(player, request, surface)
   if not cfg then return nil, "no-grid" end
   if not request.target or request.target <= 0 then return nil, { code = "bad_target" } end
   local force = player.force
-  local key = memo.key({
-    request = request, surface = surface.index, force = force.name,
-    epoch = storage.plan_epoch[force.name] or 0, grid = cfg,
-  })
+  local key = memo.plan_key(request, surface.index, force.name, storage.plan_epoch[force.name] or 0, cfg)
   return memo.get(input_cache, key, function() return read_input(force, surface, cfg, request) end)
 end
 
 local function production_plan(player, request, base)
   local surface = player.surface
-  local key = memo.key({
-    kind = request.kind, recipe = request.recipe, target = request.target, surface = surface.index,
-    force = player.force.name, epoch = storage.plan_epoch[player.force.name] or 0, grid = storage.grids[surface.index],
-  })
+  local force = player.force.name
+  local key = memo.plan_key(request, surface.index, force, storage.plan_epoch[force] or 0, storage.grids[surface.index])
   return memo.get(plan_cache, key, function() return block.generate(base) end)
 end
 

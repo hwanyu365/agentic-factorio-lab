@@ -314,8 +314,10 @@ TestOverlap["test TC#366 찾은 건물이 없으면 계획 목록을 만들지 �
   lu.assertEquals(calls, 0)
   lu.assertEquals(results, { { blocking = {}, skip = {} }, { blocking = {}, skip = {} } })
   local chest = { type = "container", name = "wooden-chest", x = 0, y = 0, w = 1, h = 1 }
-  results = overlap.check_all({ { planned = lazy, found = {} }, { planned = lazy, found = { chest } } })
+  local targets = { { planned = lazy, found = {} }, { planned = lazy, found = { chest } } }
+  results = overlap.check_all(targets)
   lu.assertEquals(calls, 2)
+  lu.assertIs(targets[2].planned, lazy)
   lu.assertEquals(results[1], { blocking = {}, skip = {} })
   lu.assertEquals(results[2], overlap.check(planned, { chest }))
 end
