@@ -53,3 +53,15 @@ TestMaterials["test TC#91 재료 세기는 한 번에 정한 블록 수만 세�
   lu.assertEquals(job.counts, { inserter = 6, ["transport-belt"] = 3 })
   lu.assertTrue(materials.step_count(materials.new_count({}), 2, count_block))
 end
+
+TestMaterials["test TC#357 모듈 필요량은 모듈이 있는 건물 이름마다 모듈과 칸 수이고 모듈은 그 아이템 하나씩 센다"] = function()
+  local list = {
+    { name = "beacon", modules = { name = "speed-module-3", count = 2 } },
+    { name = "beacon", modules = { name = "speed-module-3", count = 2 } },
+    { name = "inserter" },
+  }
+  lu.assertEquals(materials.module_needs(list), { beacon = { name = "speed-module-3", count = 2 } })
+  local place = { beacon = { name = "beacon", count = 1 } }
+  local counts = { beacon = 3, ["speed-module-3"] = 6, ["no-item"] = 1 }
+  lu.assertEquals(materials.items(counts, place, { ["speed-module-3"] = true }), { beacon = 3, ["speed-module-3"] = 6 })
+end

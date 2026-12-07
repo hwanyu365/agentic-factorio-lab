@@ -291,6 +291,34 @@ local function long_inserter(force, items)
   return { name = p.name, rotation = rate(p), hand = 1 + p.inserter_stack_size_bonus + force.inserter_stack_size_bonus }
 end
 
+local function speed_allowed(allowed) return allowed == nil or allowed.speed == true end
+
+-- 모듈은 블록 밖에서 만들어 넣으므로 레시피가 해금된 모듈만 쓴다 (D#129).
+local function beacon_for(force, items, proto, machine_name)
+  if not (speed_allowed(prototypes.entity[machine_name].allowed_effects) and speed_allowed(proto.allowed_effects)) then
+    return nil
+  end
+  local b = best({ { filter = "type", type = "beacon" } }, items,
+    function(e) return electric(e) and square(e) and speed_allowed(e.allowed_effects) end,
+    function(e) return e.distribution_effectivity * e.module_inventory_size end)
+  if not b then return nil end
+  local names = {}
+  local modules = prototypes.get_item_filtered({ { filter = "type", type = "module" } })
+  for name in pairs(modules) do names[#names + 1] = name end
+  table.sort(names)
+  local module, speed
+  for _, name in ipairs(names) do
+    local it, r = prototypes.item[name], force.recipes[name]
+    local s = it.category == "speed" and it.module_effects and it.module_effects.speed or 0
+    if r and r.enabled and s > 0 and (not speed or s > speed) then module, speed = name, s end
+  end
+  if not module then return nil end
+  return {
+    name = b.name, w = b.tile_width, slots = b.module_inventory_size, effectivity = b.distribution_effectivity,
+    profile = b.profile, module = { name = module, speed = speed },
+  }
+end
+
 local function splitter_for(items, speed)
   return best({ { filter = "type", type = "splitter" } }, items,
     function(e) return e.belt_speed == speed end, function() return 0 end)
@@ -434,6 +462,8 @@ function M.production(force, surface, cfg, request)
   input.kind = "production"
   input.recipe = recipe
   input.intermediates = intermediates(force, recipe, m)
+  input.beacon = beacon_for(force, items, proto, m.name)
+  if input.beacon then add_buildings(input, { input.beacon.name }, items) end
   if not fluid_buildings(input, items) and has_fluid(recipe) then return nil, { code = "no_machine" } end
   input.target = request.target
   input.machine = m

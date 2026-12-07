@@ -23,6 +23,11 @@ function M.bp_entity(i, e)
     entity_number = i, name = e.name, position = e.position, direction = export.direction(e.direction, DIR),
   }
   if e.recipe then b.recipe = e.recipe end
+  if e.modules then
+    local at = {}
+    for k = 1, e.modules.count do at[k] = { inventory = defines.inventory.beacon_modules, stack = k - 1 } end
+    b.items = { { id = { name = e.modules.name }, items = { in_inventory = at } } }
+  end
   if e.type then b.type = e.type end
   if e.filter then
     b.use_filters = true

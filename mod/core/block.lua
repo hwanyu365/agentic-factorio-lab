@@ -757,6 +757,13 @@ local function production_shape(input, f)
     -- 결과 유체 블록은 T·B 행 끝 배관과 결과 간선 열 배관 사이에 한 칸을 더 비워 넣는 망과 빼는 망을 떼어 둔다.
     s.per_row = math.floor((s.W - (fluid.out and 3 or 2)) / s.step)
   end
+  if input.beacon_on then
+    local b = input.beacon.w
+    s.beacon = b
+    s.step = w + b
+    s.first_x = s.first_x + b
+    s.per_row = math.floor((s.W - b) / s.step)
+  end
   if input.stage then
     s.stage = true
     s.step = 2 * w + 1
@@ -1183,11 +1190,22 @@ local function build_production(input, f, s, machines)
           end
           if not fluid_out then lay:pole(x0, r.out_y) end
           if not piped then lay:pole(x0, r.in_y) end
+          if s.beacon then
+            local b = input.beacon
+            local by = r.machine_y + math.floor((w - b.w) / 2)
+            for _, bx in ipairs({ x0 - b.w, x0 + w }) do
+              if lay:free(bx, by, b.w, b.w) then
+                lay:add(b.name, bx, by, b.w, b.w, "north", { modules = { name = b.module.name, count = b.slots } })
+              end
+            end
+          end
           xs[#xs + 1] = x0
         end
       end
       if not (k == 0 and n == 1) then rest = rest - #xs end
       row_xs[n] = xs
+      -- 행 마지막 비컨은 다음 기계 전주가 없어 그 위 인서터 행에 전주를 둔다.
+      if s.beacon and #xs > 0 then lay:pole(xs[#xs] + w, r.out_y) end
       first_row_last = first_row_last or xs[#xs]
       if #xs > 0 then
         if fluid and fluid.three then
@@ -1309,6 +1327,16 @@ end
 
 local refinery
 
+local function beacon_count(input, blocks)
+  local n = 0
+  for _, b in ipairs(blocks) do
+    for _, e in ipairs(b.entities) do
+      if e.name == input.beacon.name then n = n + 1 end
+    end
+  end
+  return { name = input.beacon.name, module = input.beacon.module.name, count = n }
+end
+
 local function production_plan(input, f)
   local s, err = production_shape(input, f)
   if not s then return nil, err end
@@ -1342,6 +1370,7 @@ local function production_plan(input, f)
     capacity = capacity, limits = limits, per_machine = per_machine, machines = machines,
     blocks_needed = count, blocks = blocks,
     stage = stage and { item = stage.item, machines = machines },
+    beacon = input.beacon_on and beacon_count(input, blocks),
     ingredients = stage and calc.ingredient_lines(input.recipe, input.machine, input.research_prod, input.target),
   }
 end
@@ -1428,6 +1457,21 @@ local function stage_input(input)
   return out
 end
 
+-- 기계마다 좌우 비컨 둘이 닿는다 → 기계 속도에 비컨 둘의 속도 효과를 곱한다 (D#129).
+local function beacon_input(input)
+  local b = input.beacon
+  if not b or b.w > input.machine.w or fluid_kind(input) ~= nil or #input.recipe.ingredients > 2 then return nil end
+  local bonus = 2 * b.slots * b.module.speed * b.effectivity * (b.profile[2] or b.profile[#b.profile])
+  local m = {}
+  for k, v in pairs(input.machine) do m[k] = v end
+  m.speed = m.speed * (1 + bonus)
+  local out = {}
+  for k, v in pairs(input) do out[k] = v end
+  out.machine = m
+  out.beacon_on = true
+  return out
+end
+
 local function production(input, f)
   local chain = refinery_of(input)
   if chain then return refinery(input, f, chain) end
@@ -1438,7 +1482,10 @@ local function production(input, f)
   local plan, err = production_plan(input, f)
   local two = plan and two_belt_input(input)
   local alt = two and production_plan(two, f)
-  if alt and alt.capacity > plan.capacity then return alt end
+  if alt and alt.capacity > plan.capacity then plan = alt end
+  local lit = plan and beacon_input(input)
+  local bright = lit and production_plan(lit, f)
+  if bright and bright.capacity > plan.capacity then return bright end
   return plan, err
 end
 

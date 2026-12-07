@@ -4739,3 +4739,69 @@ TestBlock["test TC#351 원재료가 다른 재료와 같으면 한 재료로 합
   lu.assertEquals(plan.limits.input, 900 / 3)
   lu.assertEquals(stations_of(input), { "적재 other", "하역 [item=iron-plate] north", "하역 [item=iron-plate] west" })
 end
+
+local function beacon()
+  return {
+    name = "beacon", w = 3, slots = 2, effectivity = 1.5, profile = { 1, 0.7071 },
+    module = { name = "speed-module-3", speed = 0.5 },
+  }
+end
+
+local function slow_gear()
+  local r = F.gear()
+  r.energy = 100
+  return r
+end
+
+TestBlock["test TC#354 비컨 틀 용량이 크면 기계 행에 비컨과 기계를 번갈아 두고 모듈을 요청한다"] = function()
+  local input = F.production({ recipe = slow_gear(), target = 50, beacon = beacon() })
+  local plan = assert(block.generate(input))
+  local entities = plan.blocks[1].entities
+  local at, beacons, machines = {}, 0, 0
+  for _, e in ipairs(entities) do at[e.x .. "," .. e.y] = e end
+  for _, e in ipairs(entities) do
+    if e.name == "beacon" then
+      beacons = beacons + 1
+      lu.assertEquals(e.modules, { name = "speed-module-3", count = 2 })
+      lu.assertEquals({ e.w, e.h }, { 3, 3 })
+    elseif e.name == input.machine.name then
+      machines = machines + 1
+      local west, east = at[(e.x - 3) .. "," .. e.y], at[(e.x + e.w) .. "," .. e.y]
+      lu.assertTrue(west and west.name == "beacon", "서쪽 비컨")
+      lu.assertTrue(east and east.name == "beacon", "동쪽 비컨")
+    end
+  end
+  lu.assertTrue(machines > 0)
+  local rows = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.machine.name then rows[e.y] = true end
+  end
+  local row_count = 0
+  for _ in pairs(rows) do row_count = row_count + 1 end
+  lu.assertEquals(beacons, machines + row_count)
+  local bonus = 2 * 2 * 0.5 * 1.5 * 0.7071
+  lu.assertAlmostEquals(plan.per_machine, 60 * 0.75 * (1 + bonus) / 100, 1e-9)
+  lu.assertEquals(plan.beacon, { name = "beacon", module = "speed-module-3", count = beacons })
+  local plain = assert(block.generate(F.production({ recipe = slow_gear(), target = 50 })))
+  lu.assertTrue(plan.capacity > plain.capacity)
+  assert_inside_frame(input)
+  assert_powered(input)
+end
+
+TestBlock["test TC#355 비컨 틀 용량이 크지 않거나 비컨이 없거나 다른 틀이면 비컨을 두지 않는다"] = function()
+  local three = F.three({ beacon = beacon() })
+  three.recipe.energy = 1000
+  local stage = staged({ beacon = beacon() })
+  stage.recipe.energy = 1000
+  local cases = {
+    F.production({ beacon = beacon() }),
+    F.production({ recipe = slow_gear(), target = 50 }),
+    three,
+    stage,
+  }
+  for i, input in ipairs(cases) do
+    local plan = assert(block.generate(input))
+    lu.assertNil(plan.beacon, "case " .. i)
+    lu.assertEquals(count(plan.blocks[1].entities, "beacon"), 0, "case " .. i)
+  end
+end
