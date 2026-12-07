@@ -78,7 +78,10 @@ TestSteam["test TC#296 펌프는 첫 보일러 물 연결 칸에 서향, 보일�
       lu.assertEquals(col[2].y + col[2].h, col[1].y)
       for _, e in ipairs(col) do lu.assertEquals(e.direction, "north") end
     end
+    local allowed = { ["offshore-pump"] = true, boiler = true, ["steam-engine"] = true, ["small-electric-pole"] = true,
+      pipe = true }
     for i, a in ipairs(r.entities) do
+      lu.assertTrue(allowed[a.name], a.name)
       for j = i + 1, #r.entities do lu.assertFalse(overlaps(a, r.entities[j]), i .. "/" .. j) end
     end
   end
@@ -127,6 +130,12 @@ TestSteam["test TC#298 목표·보일러 상한·미연구·원형 값 실패는
   local a = args()
   a.engine.mw = nil
   _, err = steam.generate(a)
+  lu.assertEquals(err, { code = "steam_no_prototype" })
+  _, err = steam.generate(args({ target = 0, researched = {} }))
+  lu.assertEquals(err, { code = "bad_target" })
+  _, err = steam.generate(args({ researched = {}, pump = false }))
+  lu.assertEquals(err, { code = "locked", tech = "steam-power" })
+  _, err = steam.generate(args({ target = 99, pump = false }))
   lu.assertEquals(err, { code = "steam_no_prototype" })
 end
 
@@ -183,6 +192,10 @@ TestSteam["test TC#300 결과 줄·실패 문구·커서 결과(steam, steam_msg
     end
   end
   lu.assertEquals(notice.localise({ code = "steam_too_many", max = 20 }), { "afl-notice.steam_too_many", 20 })
+  local odd = {
+    pumps = 1, boilers = 1, engines = 2, poles = 1, pipes = 0, max_mw = 1.8000000000000003, coal_per_min = 22.4,
+  }
+  lu.assertEquals(steam.view(odd), { "afl-steam.result", 1, 1, 2, 1, 0, 1.8, 22 })
   local result = steam.cursor_result(r)
   lu.assertEquals({ result.kind, result.where }, { "steam", "steam_msg" })
   local bp = export.cursor_result(result.plan, result.kind)
