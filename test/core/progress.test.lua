@@ -246,5 +246,6 @@ TestProgress["test TC#341 패널 보기는 현재 단계 제목과 다음 할 �
     local keys = locale_keys(lang)
     lu.assertTrue(keys["mod-setting-name.afl-hud"], lang .. " setting")
     lu.assertTrue(keys["afl-gui.open-window"], lang .. " open-window")
+    lu.assertTrue(keys["afl-gui.close-window"], lang .. " close-window")
   end
 end
