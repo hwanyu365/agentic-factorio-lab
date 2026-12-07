@@ -64,6 +64,7 @@ local PARAMS = {
   bus_no_machine = {},
   bus_cycle = {},
   calculated = { "machines", "per_machine", "capacity", "blocks" },
+  two_stage = { "item", "machines" },
   power_calculated = { "capacity", "panels", "accumulators", "blocks" },
   mining_calculated = { "per_machine" },
   upgrade_available = { "count" },
