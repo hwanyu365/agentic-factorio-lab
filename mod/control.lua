@@ -22,9 +22,11 @@ local state = require("directive.state")
 local udp = require("directive.udp")
 local bind = require("directive.bind")
 local progress = require("core.progress")
+local consult = require("core.consult")
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
+local CONSULT_FILE = "agentic-factorio-lab/consult.json"
 local WINDOW = "afl-toggle-window"
 
 local function init()
@@ -37,6 +39,7 @@ local function init()
   storage.material_jobs = storage.material_jobs or {}
   storage.recounts = storage.recounts or blocks.new_queue()
   storage.plan_epoch = storage.plan_epoch or {}
+  storage.consult = storage.consult or {}
   blocks.drop_index(storage.blocks)
   for name, n in pairs(storage.plan_epoch) do storage.plan_epoch[name] = n + 1 end
 end
@@ -599,20 +602,49 @@ script.on_nth_tick(30, function()
   end
 end)
 
+local function nauvis_stats(force)
+  local nauvis = game.get_surface("nauvis")
+  if not nauvis then return nil end
+  local stats = force.get_item_production_statistics(nauvis)
+  local function flow(name, category)
+    return stats.get_flow_count({
+      name = name, category = category or "input", precision_index = defines.flow_precision_index.ten_minutes,
+    })
+  end
+  return nauvis, stats, flow
+end
+
 local function show_progress(player)
   local force = player.force
-  local nauvis = game.get_surface("nauvis")
-  local flow
-  if nauvis then
-    local stats = force.get_item_production_statistics(nauvis)
-    flow = function(name)
-      return stats.get_flow_count({
-        name = name, category = "input", precision_index = defines.flow_precision_index.ten_minutes,
-      })
-    end
-  end
+  local _, _, flow = nauvis_stats(force)
   local result = progress.evaluate(progress.researched(force.technologies), progress.production(flow))
   gui.show_progress(player, progress.view(result))
+  gui.set_consulted(player, player_data(player).consulted, CONSULT_FILE)
+end
+
+local function export_consult(player)
+  local force = player.force
+  local nauvis, stats, flow = nauvis_stats(force)
+  local researched = progress.researched(force.technologies)
+  local produced = {}
+  if stats then
+    for name, v in pairs(bind.production(stats.input_counts, stats.output_counts, flow)) do
+      produced[name] = v.produced
+    end
+  end
+  storage.consult = storage.consult or {}
+  local current = force.current_research
+  local data, snapshot = consult.build({
+    tick = game.tick, progress = progress.evaluate(researched, progress.production(flow)),
+    researched = researched, snapshot = storage.consult[force.name], current = current and current.name,
+    produced = produced, force = force.name,
+    blocks = nauvis and storage.blocks[nauvis.index], has_grid = nauvis ~= nil and storage.grids[nauvis.index] ~= nil,
+  })
+  helpers.write_file(CONSULT_FILE, helpers.table_to_json(data), false, player.index)
+  storage.consult[force.name] = snapshot
+  local p = player_data(player)
+  p.consulted = game.tick
+  gui.set_consulted(player, p.consulted, CONSULT_FILE)
 end
 
 local CLICKS = {
@@ -629,6 +661,7 @@ local CLICKS = {
   ["afl-run"] = run_directive,
   ["afl-todo-clear"] = clear_todos,
   ["afl-progress-refresh"] = show_progress,
+  ["afl-consult-export"] = export_consult,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)
