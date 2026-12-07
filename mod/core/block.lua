@@ -1237,6 +1237,8 @@ local function production_plan(input, f)
   local capacity = math.min(limits.machine, limits.output, limits.input or math.huge, limits.inserter or math.huge,
     limits.fluid or math.huge)
   local count = math.ceil(input.target / capacity)
+  local too_many = grid.too_many_blocks(count)
+  if too_many then return nil, too_many end
   local full = machines_for(capacity, s.e)
   local blocks = {}
   local shared
@@ -1472,6 +1474,8 @@ refinery = function(input, f, chain)
   }
   local capacity = math.min(limits.machine, limits.input, limits.fluid, limits.output)
   local count = math.ceil(input.target / capacity)
+  local too_many = grid.too_many_blocks(count)
+  if too_many then return nil, too_many end
   local full = machines_for(capacity, rates.z)
   local last = machines_for(input.target - (count - 1) * capacity, rates.z)
   local blocks, shared = {}, nil

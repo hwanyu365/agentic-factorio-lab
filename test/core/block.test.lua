@@ -720,6 +720,22 @@ TestBlock["test TC#311 북쪽·남쪽 분기 본선 신호는 철도 생성이 �
   end
 end
 
+TestBlock["test TC#314 필요한 블록 수가 1000 이면 블록 1000 개, 넘으면 블록 목록 없이 too_many_blocks 로 실패한다"] = function()
+  for _, make in ipairs({ F.production, F.oil, F.power }) do
+    local one = assert(block.generate(make()))
+    local per = one.capacity
+    if make == F.power then per = per / 1e6 end
+    local plan = assert(block.generate(make({ target = per * 999.5 })))
+    lu.assertEquals(plan.blocks_needed, 1000)
+    lu.assertEquals(#plan.blocks, 1000)
+    local _, err = block.generate(make({ target = per * 1000.5 }))
+    lu.assertEquals(err, { code = "too_many_blocks", needed = 1001, max = 1000 })
+    _, err = block.generate(make({ target = 1e12 }))
+    lu.assertEquals(err.code, "too_many_blocks")
+    lu.assertEquals(err.needed, math.ceil(1e12 / per - 1e-9))
+  end
+end
+
 local TURN = { east = "north", north = "west", west = "south", south = "east" }
 
 local function turned(e, L)
@@ -3366,10 +3382,10 @@ end
 local function assembler_inputs()
   local turbo = { name = "turbo-transport-belt", speed = 0.5 }
   return {
-    F.fluid({ recipe = F.rocket_fuel(), machine = F.am3(), target = 1000000, belt = turbo }),
+    F.fluid({ recipe = F.rocket_fuel(), machine = F.am3(), target = 100000, belt = turbo }),
     F.fluid({ recipe = F.rocket_fuel(), machine = F.am3(), target = 30 }),
-    F.fluid({ recipe = F.rocket_fuel(), machine = F.am3(), target = 1000000, belt = turbo, planet = "fulgora" }),
-    F.fluid({ recipe = F.electric_engine(), machine = F.am3(), target = 1000000, belt = turbo }),
+    F.fluid({ recipe = F.rocket_fuel(), machine = F.am3(), target = 100000, belt = turbo, planet = "fulgora" }),
+    F.fluid({ recipe = F.electric_engine(), machine = F.am3(), target = 100000, belt = turbo }),
   }
 end
 
