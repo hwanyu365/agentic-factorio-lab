@@ -53,6 +53,15 @@ local function progress_tab(pane, r)
   r.bus_msg = flow.add({ type = "label" })
   r.bus_msg.style.single_line = false
   r.bus_msg.style.maximal_width = 420
+  flow.add({ type = "label", caption = { "afl-gui.oil-title" } }).style.font = "default-bold"
+  local oil = flow.add({ type = "flow", direction = "horizontal" })
+  oil.add({ type = "label", caption = { "afl-gui.oil-target" } })
+  r.oil_target = oil.add({ type = "textfield", name = "afl-oil-target", text = "30", numeric = true })
+  r.oil_target.style.width = 60
+  oil.add({ type = "button", name = "afl-oil-calc", caption = { "afl-gui.oil-calc" } })
+  r.oil_msg = flow.add({ type = "label" })
+  r.oil_msg.style.single_line = false
+  r.oil_msg.style.maximal_width = 420
   flow.add({ type = "label", caption = { "afl-gui.robots-title" } }).style.font = "default-bold"
   local robots = flow.add({ type = "flow", direction = "horizontal" })
   robots.add({ type = "label", caption = { "afl-gui.robots-target" } })
@@ -385,6 +394,12 @@ function M.bus_input(player)
   local r = refs(player.index)
   if not alive(r.bus_target) then return nil end
   return tonumber(r.bus_target.text)
+end
+
+function M.oil_input(player)
+  local r = refs(player.index)
+  if not alive(r.oil_target) then return nil end
+  return tonumber(r.oil_target.text)
 end
 
 function M.robots_input(player)
