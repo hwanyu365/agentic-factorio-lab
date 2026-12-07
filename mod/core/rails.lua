@@ -177,22 +177,24 @@ local function crossing_signals(key, area, input, elevated)
       }
     end
   end
-  -- 세로 변 북행 선로는 진출 신호가 연쇄라, 서쪽 정거장 분기가 없는 변에도 분기점 본선 신호 자리에 일반 신호를 둬 연쇄를 끊는다.
-  local t = input.pitch - c.C - M.MAIN_SIGNAL
-  local ramped = elevated and t >= elevated.e1 - RAMP - 1 and t <= elevated.e2 + RAMP + 1
-  if area.dir == "v" and not ramped then
-    local x, y = at(area, t, M.TRACK_OFFSETS[2])
-    local position, direction = M.signal_at({ x = x, y = y }, heading_of("v", 2))
-    out[#out + 1] = { main = true, edge = key, track = 2, type = "rail", position = position, direction = direction }
-  end
-  -- 세로 변 남행 선로는 동쪽 정거장 분기의 본선 신호 자리에 일반 신호를 둔다.
+  -- 진출 신호가 연쇄라, 정거장 분기가 없는 변에도 각 선로의 분기 본선 신호 자리에 일반 신호를 둬 연쇄를 끊는다.
   local run = math.ceil(input.station_length / 2) * 2
-  local t1 = input.pitch - c.C - 2 * c.S - run + M.MAIN_SIGNAL
-  local ramped1 = elevated and t1 >= elevated.e1 - RAMP - 1 and t1 <= elevated.e2 + RAMP + 1
-  if area.dir == "v" and not ramped1 then
-    local x, y = at(area, t1, M.TRACK_OFFSETS[1])
-    local position, direction = M.signal_at({ x = x, y = y }, heading_of("v", 1))
-    out[#out + 1] = { main = true, edge = key, track = 1, type = "rail", position = position, direction = direction }
+  local mains
+  if area.dir == "v" then
+    mains = { [2] = input.pitch - c.C - M.MAIN_SIGNAL, [1] = input.pitch - c.C - 2 * c.S - run + M.MAIN_SIGNAL }
+  else
+    mains = { [2] = c.B + c.C + M.MAIN_SIGNAL, [1] = c.B + c.C + 2 * c.S + run - M.MAIN_SIGNAL }
+  end
+  for _, track in ipairs({ 2, 1 }) do
+    local t = mains[track]
+    local ramped = elevated and t >= elevated.e1 - RAMP - 1 and t <= elevated.e2 + RAMP + 1
+    if not ramped then
+      local x, y = at(area, t, M.TRACK_OFFSETS[track])
+      local position, direction = M.signal_at({ x = x, y = y }, heading_of(area.dir, track))
+      out[#out + 1] = {
+        main = true, edge = key, track = track, type = "rail", position = position, direction = direction,
+      }
+    end
   end
   return out
 end
