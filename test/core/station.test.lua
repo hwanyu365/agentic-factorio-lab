@@ -87,7 +87,7 @@ TestStation["test TC#174 유체 하역 인터럽트는 유체 매개변수 신�
   })
 end
 
-TestStation["test TC#181 유체 화차만 단 열차는 대기 기록과 유체 하역·연료 인터럽트만 받고 화물 화차가 있으면 전체 범용 일정을 받는다"] = function()
+TestStation["test TC#181 유체 화차만 단 열차는 대기 기록과 유체 적재·유체 하역·연료 인터럽트만 받고 화물 화차가 있으면 전체 범용 일정을 받는다"] = function()
   lu.assertEquals(station.schedule_kind(0, 2), "fluid")
   lu.assertNil(station.schedule_kind(2, 0))
   lu.assertNil(station.schedule_kind(1, 1))
@@ -96,15 +96,27 @@ TestStation["test TC#181 유체 화차만 단 열차는 대기 기록과 유체 
   lu.assertEquals(data.records, station.schedule_data().records)
   local names = {}
   for _, i in ipairs(data.interrupts) do names[#names + 1] = i.name end
-  lu.assertEquals(names, { "fluid_to_unload", "fuel" })
+  lu.assertEquals(names, { "empty_fluid_to_load", "fluid_to_unload", "fuel" })
   local full = { "empty_to_load", "cargo_to_unload", "fluid_to_unload", "fuel" }
-  local fluid = { "fluid_to_unload", "fuel" }
+  local fluid = { "empty_fluid_to_load", "fluid_to_unload", "fuel" }
   lu.assertEquals(station.schedule_action(true, { records = 0, interrupts = 0, names = {} }, "fluid"), "apply")
   lu.assertEquals(station.schedule_action(true, { records = 1, interrupts = 4, names = full }, "fluid"), "replace")
-  lu.assertEquals(station.schedule_action(true, { records = 1, interrupts = 2, names = fluid }, nil), "replace")
-  lu.assertNil(station.schedule_action(true, { records = 1, interrupts = 2, names = fluid }, "fluid"))
+  lu.assertEquals(station.schedule_action(true, { records = 1, interrupts = 3, names = fluid }, nil), "replace")
+  lu.assertNil(station.schedule_action(true, { records = 1, interrupts = 3, names = fluid }, "fluid"))
   lu.assertNil(station.schedule_action(true, { records = 1, interrupts = 4, names = full }, nil))
   lu.assertNil(station.schedule_action(true, { records = 1, interrupts = 1, names = { "mine" } }, "fluid"))
   lu.assertNil(station.schedule_action(true, { records = 2, interrupts = 4, names = full }, "fluid"))
   lu.assertNil(station.schedule_action(false, { records = 0, interrupts = 0, names = {} }, "fluid"))
+end
+
+TestStation["test TC#187 유체 범용 일정은 빈 열차를 유체 적재로 보내는 인터럽트가 맨 앞이고 화물 열차 일정에는 없다"] = function()
+  lu.assertEquals(station.name("load", "lubricant", "fluid"), "유체 적재")
+  local i = interrupt(station.schedule_data("fluid"), "empty_fluid_to_load")
+  lu.assertEquals(station.schedule_data("fluid").interrupts[1].name, "empty_fluid_to_load")
+  lu.assertEquals(i.conditions, {
+    { type = "empty" },
+    { type = "specific_destination_not_full", station = "유체 적재", compare_type = "and" },
+  })
+  lu.assertEquals(i.targets, { { station = "유체 적재", wait_conditions = { { type = "full" } } } })
+  lu.assertNil(interrupt(station.schedule_data(), "empty_fluid_to_load"))
 end

@@ -1,13 +1,13 @@
 local M = {}
 
-local ROLE = { load = "적재", unload = "하역" }
+local ROLE = { load = "적재", unload = "하역", fluid_load = "유체 적재" }
 
 M.WAIT = "대기"
 M.FUEL = "연료"
 M.LIMIT = 1
 
 function M.name(role, item, kind)
-  if role == "load" then return ROLE.load end
+  if role == "load" then return kind == "fluid" and ROLE.fluid_load or ROLE.load end
   return ROLE[role] .. " [" .. (kind or "item") .. "=" .. item .. "]"
 end
 
@@ -27,6 +27,11 @@ local function full_schedule()
   return {
     records = { { station = M.WAIT, wait_conditions = { { type = "time", ticks = WAIT_TICKS } } } },
     interrupts = {
+      {
+        name = "empty_fluid_to_load",
+        conditions = { { type = "empty" }, not_full(ROLE.fluid_load) },
+        targets = { { station = ROLE.fluid_load, wait_conditions = { { type = "full" } } } },
+      },
       {
         name = "empty_to_load",
         conditions = { { type = "empty" }, not_full(ROLE.load) },
@@ -69,14 +74,17 @@ function M.schedule_kind(cargo_wagons, fluid_wagons)
   return nil
 end
 
-local FLUID_ONLY = { fluid_to_unload = true, fuel = true }
+local KEEP = {
+  fluid = { empty_fluid_to_load = true, fluid_to_unload = true, fuel = true },
+  item = { empty_to_load = true, cargo_to_unload = true, fluid_to_unload = true, fuel = true },
+}
 
 function M.schedule_data(kind)
   local data = full_schedule()
-  if kind ~= "fluid" then return data end
+  local keep = KEEP[kind or "item"]
   local kept = {}
   for _, i in ipairs(data.interrupts) do
-    if FLUID_ONLY[i.name] then kept[#kept + 1] = i end
+    if keep[i.name] then kept[#kept + 1] = i end
   end
   data.interrupts = kept
   return data

@@ -62,10 +62,20 @@ function F.solid_fuel()
   }
 end
 
+function F.lubricant()
+  return {
+    name = "lubricant",
+    energy = 1,
+    ingredients = { { type = "fluid", name = "heavy-oil", amount = 10 } },
+    results = { { type = "fluid", name = "lubricant", amount = 10 } },
+  }
+end
+
 function F.chem()
   return {
     name = "chemical-plant", w = 3, speed = 1, base_productivity = 0,
     fluid_inputs = { { x = -1, y = -1, dir = 0 }, { x = 1, y = -1, dir = 0 } },
+    fluid_outputs = { { x = -1, y = 1, dir = 8 }, { x = 1, y = 1, dir = 8 } },
   }
 end
 
