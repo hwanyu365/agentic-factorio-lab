@@ -302,3 +302,22 @@ TestOverlap["test TC#134 같은 계획 유령은 경계 상자를 읽지 않고 
   lu.assertEquals(result.skip, expected.skip)
   lu.assertEquals(#result.blocking, #expected.blocking)
 end
+
+TestOverlap["test TC#366 찾은 건물이 없으면 계획 목록을 만들지 않고, 있으면 만든 목록으로 같은 판정을 한다"] = function()
+  local planned = { { name = "inserter", x = 0, y = 0, w = 1, h = 1, direction = "north" } }
+  local calls = 0
+  local function lazy()
+    calls = calls + 1
+    return planned
+  end
+  local results = overlap.check_all({ { planned = lazy, found = {} }, { planned = lazy, found = {} } })
+  lu.assertEquals(calls, 0)
+  lu.assertEquals(results, { { blocking = {}, skip = {} }, { blocking = {}, skip = {} } })
+  local chest = { type = "container", name = "wooden-chest", x = 0, y = 0, w = 1, h = 1 }
+  local targets = { { planned = lazy, found = {} }, { planned = lazy, found = { chest } } }
+  results = overlap.check_all(targets)
+  lu.assertEquals(calls, 2)
+  lu.assertIs(targets[2].planned, lazy)
+  lu.assertEquals(results[1], { blocking = {}, skip = {} })
+  lu.assertEquals(results[2], overlap.check(planned, { chest }))
+end

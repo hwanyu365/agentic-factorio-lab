@@ -22,6 +22,14 @@ function M.key(parts)
   return table.concat(out, "\0")
 end
 
+-- 생성 입력·결과는 요청 중 이 네 값만 읽는다 → 결과 제공 방식이 달라도 같은 열쇠다 (D#52).
+function M.plan_key(request, surface, force, epoch, grid)
+  return M.key({
+    kind = request.kind, recipe = request.recipe, resource = request.resource, target = request.target,
+    surface = surface, force = force, epoch = epoch, grid = grid,
+  })
+end
+
 -- 직전 하나만 둔다 → 같은 요청을 이어 누르는 경우(계산 → 커서·배치)만 노린다.
 function M.get(cache, key, make)
   if cache.key == key then return cache.value end

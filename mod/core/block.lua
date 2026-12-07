@@ -1337,7 +1337,7 @@ local function beacon_count(input, blocks)
   return { name = input.beacon.name, module = input.beacon.module.name, count = n }
 end
 
-local function production_plan(input, f)
+local function production_size(input, f)
   local s, err = production_shape(input, f)
   if not s then return nil, err end
   local per_machine = calc.machine_rate(input.recipe, input.machine, input.research_prod)
@@ -1353,12 +1353,18 @@ local function production_plan(input, f)
   local count = math.ceil(input.target / capacity)
   local too_many = grid.too_many_blocks(count)
   if too_many then return nil, too_many end
+  return { input = input, s = s, limits = limits, per_machine = per_machine, capacity = capacity, count = count }
+end
+
+-- 후보 틀은 용량만으로 고른다 → 블록 건물 목록은 고른 후보 하나만 만든다 (NFR#4).
+local function production_build(f, z)
+  local input, s, capacity, count, stage = z.input, z.s, z.capacity, z.count, z.input.stage
   local full = machines_for(capacity, s.e)
   local blocks = {}
   local shared
   local last = machines_for(input.target - (count - 1) * capacity, s.e)
   for i = 1, count do
-    if i == count then
+    if i == count and last ~= full then
       blocks[i] = build_production(input, f, s, last)
     else
       shared = shared or build_production(input, f, s, full)
@@ -1367,7 +1373,7 @@ local function production_plan(input, f)
   end
   local machines = (count - 1) * full + last
   return {
-    capacity = capacity, limits = limits, per_machine = per_machine, machines = machines,
+    capacity = capacity, limits = z.limits, per_machine = z.per_machine, machines = machines,
     blocks_needed = count, blocks = blocks,
     stage = stage and { item = stage.item, machines = machines },
     beacon = input.beacon_on and beacon_count(input, blocks),
@@ -1476,17 +1482,18 @@ local function production(input, f)
   local chain = refinery_of(input)
   if chain then return refinery(input, f, chain) end
   local staged = stage_input(input)
-  local stage_plan = staged and production_plan(staged, f)
-  if stage_plan then return stage_plan end
+  local stage_size = staged and production_size(staged, f)
+  if stage_size then return production_build(f, stage_size) end
   input = four_sorted(input)
-  local plan, err = production_plan(input, f)
-  local two = plan and two_belt_input(input)
-  local alt = two and production_plan(two, f)
-  if alt and alt.capacity > plan.capacity then plan = alt end
-  local lit = plan and beacon_input(input)
-  local bright = lit and production_plan(lit, f)
-  if bright and bright.capacity > plan.capacity then return bright end
-  return plan, err
+  local best, err = production_size(input, f)
+  local two = best and two_belt_input(input)
+  local alt = two and production_size(two, f)
+  if alt and alt.capacity > best.capacity then best = alt end
+  local lit = best and beacon_input(input)
+  local bright = lit and production_size(lit, f)
+  if bright and bright.capacity > best.capacity then best = bright end
+  if not best then return nil, err end
+  return production_build(f, best)
 end
 
 -- 정유소당 분당 양이다. 분해 기계 수는 정유소가 내는 원료를 모두 분해하도록 올림한다 (D#81).

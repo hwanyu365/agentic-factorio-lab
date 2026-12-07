@@ -102,27 +102,34 @@ end
 
 local function fmt(v) return string.format("%.1f", v) end
 
+local function read_input(force, surface, cfg, request)
+  if request.kind == "mining" then
+    if not request.resource then return nil, { code = "no_resource_selected" } end
+    return input.mining(force, surface, cfg, request)
+  end
+  if request.kind == "power" then return input.power(force, surface, cfg, request) end
+  if request.kind == "nuclear" then return input.nuclear(force, surface, cfg, request) end
+  if not request.recipe then return nil, { code = "no_recipe" } end
+  return input.production(force, surface, cfg, request)
+end
+
+local input_cache = {}
+
+-- 입력 읽기도 생성 결과와 같은 열쇠로 다시 쓴다 → 버튼 뒤 선택 틱이 원형 조회를 다시 하지 않는다 (D#52).
 local function base_input(player, request, surface)
   surface = surface or player.surface
   local cfg = storage.grids[surface.index]
   if not cfg then return nil, "no-grid" end
   if not request.target or request.target <= 0 then return nil, { code = "bad_target" } end
-  if request.kind == "mining" then
-    if not request.resource then return nil, { code = "no_resource_selected" } end
-    return input.mining(player.force, surface, cfg, request)
-  end
-  if request.kind == "power" then return input.power(player.force, surface, cfg, request) end
-  if request.kind == "nuclear" then return input.nuclear(player.force, surface, cfg, request) end
-  if not request.recipe then return nil, { code = "no_recipe" } end
-  return input.production(player.force, surface, cfg, request)
+  local force = player.force
+  local key = memo.plan_key(request, surface.index, force.name, storage.plan_epoch[force.name] or 0, cfg)
+  return memo.get(input_cache, key, function() return read_input(force, surface, cfg, request) end)
 end
 
 local function production_plan(player, request, base)
   local surface = player.surface
-  local key = memo.key({
-    kind = request.kind, recipe = request.recipe, target = request.target, surface = surface.index,
-    force = player.force.name, epoch = storage.plan_epoch[player.force.name] or 0, grid = storage.grids[surface.index],
-  })
+  local force = player.force.name
+  local key = memo.plan_key(request, surface.index, force, storage.plan_epoch[force] or 0, storage.grids[surface.index])
   return memo.get(plan_cache, key, function() return block.generate(base) end)
 end
 

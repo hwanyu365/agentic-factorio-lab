@@ -149,13 +149,23 @@ function M.check(planned, found, track)
 end
 
 -- 블록마다 { planned, found } 를 받아 선택 전체 계획을 한 번만 색인한다.
+-- planned 는 목록을 돌려주는 함수여도 된다 → 빈 땅 배치는 계획 건물 수만큼 표를 만들지 않는다 (NFR#4).
 function M.check_all(targets, track)
-  local all = {}
-  for _, t in ipairs(targets) do
-    for _, p in ipairs(t.planned) do all[#all + 1] = p end
+  local results, any = {}, false
+  for k, t in ipairs(targets) do
+    results[k] = { blocking = {}, skip = {} }
+    any = any or #t.found > 0
   end
-  local plan, results = { list = all }, {}
-  for k, t in ipairs(targets) do results[k] = check(t.planned, t.found, track, plan) end
+  if not any then return results end
+  local all, lists = {}, {}
+  for k, t in ipairs(targets) do
+    local planned = t.planned
+    if type(planned) == "function" then planned = planned() end
+    lists[k] = planned
+    for _, p in ipairs(planned) do all[#all + 1] = p end
+  end
+  local plan = { list = all }
+  for k, t in ipairs(targets) do results[k] = check(lists[k], t.found, track, plan) end
   return results
 end
 

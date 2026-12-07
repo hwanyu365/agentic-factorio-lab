@@ -4805,3 +4805,14 @@ TestBlock["test TC#355 비컨 틀 용량이 크지 않거나 비컨이 없거나
     lu.assertEquals(count(plan.blocks[1].entities, "beacon"), 0, "case " .. i)
   end
 end
+
+TestBlock["test TC#368 마지막 블록 기계 수가 꽉 찬 블록과 같으면 그 건물 목록을 함께 쓰고, 다르면 따로 만든다"] = function()
+  local capacity = assert(block.generate(F.production({ target = 1000 }))).capacity
+  local even = assert(block.generate(F.production({ target = 2 * capacity })))
+  lu.assertEquals(even.blocks_needed, 2)
+  lu.assertIs(even.blocks[2], even.blocks[1])
+  local odd = assert(block.generate(F.production({ target = 2 * capacity - capacity / 2 })))
+  lu.assertEquals(odd.blocks_needed, 2)
+  lu.assertNotIs(odd.blocks[2], odd.blocks[1])
+  lu.assertTrue(#odd.blocks[2].entities < #odd.blocks[1].entities)
+end
