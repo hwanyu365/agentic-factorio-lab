@@ -1189,6 +1189,7 @@ TestBlock["test TC#168 지원하는 유체 레시피 모양과 맞는 유체 모
     F.fluid({ recipe = recipe({ coal, b, gas, water }, { a }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ coal, gas, water }, { a }), machine = one_x }),
     F.fluid({ recipe = recipe({ coal, gas }, { a, b }), machine = F.foundry() }),
+    F.fluid({ recipe = recipe({ gas, coal }, { x, a }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ coal, gas }, { x }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ gas }, { x }), machine = F.foundry() }),
     F.fluid({ recipe = recipe({ water, gas }, { a }), machine = F.foundry() }),
