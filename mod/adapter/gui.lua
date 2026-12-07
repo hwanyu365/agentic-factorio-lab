@@ -11,6 +11,19 @@ local function refs(player_index)
   return p.refs, p
 end
 
+local function progress_tab(pane, r)
+  local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-progress" } })
+  local flow = pane.add({ type = "flow", direction = "vertical" })
+  pane.add_tab(tab, flow)
+  r.stage_title = flow.add({ type = "label" })
+  r.stage_title.style.font = "default-bold"
+  r.stage_goals = flow.add({ type = "flow", direction = "vertical" })
+  r.stage_hint = flow.add({ type = "label" })
+  r.stage_hint.style.single_line = false
+  r.stage_hint.style.maximal_width = 420
+  flow.add({ type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" } })
+end
+
 local function grid_tab(pane, r)
   local tab = pane.add({ type = "tab", caption = { "afl-gui.tab-grid" } })
   local flow = pane.add({ type = "flow", direction = "vertical" })
@@ -292,6 +305,7 @@ function M.toggle(player)
   local frame = screen.add({ type = "frame", name = M.WINDOW, caption = { "afl-gui.title" }, direction = "vertical" })
   frame.auto_center = true
   local pane = frame.add({ type = "tabbed-pane" })
+  progress_tab(pane, r)
   grid_tab(pane, r)
   plan_tab(pane, r)
   materials_tab(pane, r)
@@ -304,6 +318,15 @@ function M.toggle(player)
   M.refresh(player)
 end
 
+
+function M.show_progress(player, view)
+  local r = refs(player.index)
+  if not alive(r.stage_title) then return end
+  r.stage_title.caption = view.title
+  r.stage_goals.clear()
+  for _, line in ipairs(view.goals) do r.stage_goals.add({ type = "label", caption = line }) end
+  r.stage_hint.caption = view.hint
+end
 
 function M.refresh(player)
   local r, p = refs(player.index)
