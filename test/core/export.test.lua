@@ -99,7 +99,7 @@ TestExport["test TC#120 4방위 이름은 게임 방향 값으로, 16방위 숫�
       seen = seen + 1
     end
   end
-  lu.assertEquals(seen, 4)
+  lu.assertEquals(seen, 6)
 end
 
 local function reach_of(wire) return function(name) if name:find("electric%-pole") then return wire end end end

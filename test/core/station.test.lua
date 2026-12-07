@@ -17,6 +17,7 @@ TestStation["test TC#10 하역 정거장 이름은 역할·품목 아이콘, 적
   lu.assertEquals(stops, {
     { station = "적재", limit = 1 },
     { station = "하역 [item=iron-plate]", limit = 1 },
+    { station = "하역 [item=iron-plate]", limit = 1 },
   })
 end
 

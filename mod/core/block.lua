@@ -225,11 +225,11 @@ function Layout:station(role, item, opts)
   return pole_y, first, last
 end
 
--- 둘째 재료는 서쪽 띠 x = 3 열을 북쪽으로 흘러 정거장(x = 2·3) 바로 남쪽 행에서 x = 4 로 비키고, y = C 행에서 재료 간선에 서쪽 옆으로 들어간다.
-function Layout:west_unload(item, first_pole_y)
+-- 서쪽 정거장 재료는 서쪽 띠 x = 3 열을 북쪽으로 흘러 정거장(x = 2·3) 바로 남쪽 행에서 x = 4 로 비키고, y = C 행에서 재료 간선에 서쪽 옆으로 들어간다.
+function Layout:west_unload(item, filter, first_pole_y)
   local f = self.f
   local L, C = f.L, f.C
-  local _, first, _, stop_end = self:station("unload", item, { west = true, filter = item })
+  local _, first, _, stop_end = self:station("unload", item, { west = true, filter = filter })
   local jog = L - stop_end + 2
   for y = jog + 1, L - first - 1 do self:belt(3, y, "north") end
   self:belt(3, jog, "east")
@@ -457,7 +457,7 @@ local function build_production(input, f, s, machines)
     end
   end
   local last_material = s.top + (used_pairs - 1) * s.unit + 3 + w
-  if second then lay:belt(trunk_in, 2, "south") end
+  lay:belt(trunk_in, 2, "south")
   for y = 3, last_material do
     if lay:free(trunk_in, y, 1, 1) then lay:belt(trunk_in, y, y == last_material and "east" or "south") end
   end
@@ -467,11 +467,13 @@ local function build_production(input, f, s, machines)
   lay:connect_column(px, north_pole_y, first_pole_y)
   lay:connect_column(px, last_pole_y, south_pole_y)
   lay:pole_row(south_pole_y, px, f.L - f.C - 2)
-  if second then lay:west_unload(second.name, first_pole_y) end
+  -- 하역 인서터는 벨트 한 줄에만 놓는다 → 재료가 1종이어도 서쪽 정거장이 간선 다른 줄을 채운다.
+  local west_item = second and second.name or first_item
+  lay:west_unload(west_item, second and west_item, first_pole_y)
   if f.fulgora then
     local rows = { 5, f.L - 6 }
     for k = 0, s.pairs do rows[#rows + 1] = f.C + k * s.unit end
-    lay:rods(rows, second and 5)
+    lay:rods(rows, 5)
   end
   return { entities = lay.entities, tracks = lay.tracks }
 end
