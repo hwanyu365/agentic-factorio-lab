@@ -410,6 +410,9 @@ local function fluid_kind(input)
     if r.type == "fluid" then fluid_out = true end
   end
   if #fluids == 0 and not fluid_out then return nil end
+  if #fluids == 2 and #solids == 0 and not fluid_out and #recipe.results == 1 and M.fluid_corners(input.machine) then
+    return { fluid = fluids[1], second = fluids[2] }
+  end
   local corners = fluid_out and M.fluid_out_corners or M.fluid_corners
   if #fluids ~= 1 or #solids > (fluid_out and 0 or 1) or #recipe.results ~= 1 or not corners(input.machine) then
     return false
@@ -437,6 +440,11 @@ local function production_shape(input, f)
   s.first_x = fluid and f.C + 2 or f.C + 1
   -- 유체 결과 블록은 마지막 짝 동쪽 지하 배관 한 칸을 더 비운다.
   s.per_row = math.floor((fluid and s.W - (fluid.out and 2 or 1) or s.W) / w)
+  s.step = w
+  if fluid and fluid.second then
+    s.step = w + 1
+    s.per_row = math.floor((s.W - 2) / s.step)
+  end
   if s.pairs < 1 or s.per_row < 1 then
     return nil, { code = "does_not_fit", reason = "machine_too_big" }
   end
@@ -506,6 +514,7 @@ local function production_limits(input, f, s, per_machine)
   if s.fluid then
     pump_rate = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
     fluid = pump_rate * per_output / s.fluid.fluid.amount
+    if s.fluid.second then fluid = math.min(fluid, pump_rate * per_output / s.fluid.second.amount) end
   end
   return {
     machine = machines * per_machine,
@@ -583,6 +592,34 @@ local function fluid_output_row(lay, y, xs)
   end
 end
 
+-- 두 유체 기계는 같은 x 열에 같은 유체 모서리가 위아래로 온다 → T 행은 둘째 유체, B 행은 첫째 유체 주 배관이고 M 행이 열마다 위아래를 잇는다.
+local function two_fluid_rows(lay, rows, tops, bottoms)
+  local input, C = lay.input, lay.f.C
+  local ptg, pipe = input.pipe_to_ground.name, input.pipe
+  local t, m, b = rows[1].in_y, rows[1].in_y + 1, rows[2].in_y
+  lay:add(pipe, C + 1, t, 1, 1)
+  lay:add(ptg, C - 1, b, 1, 1, "west")
+  lay:add(ptg, tops[1] + 1, b, 1, 1, "east")
+  for i, x0 in ipairs(tops) do
+    local last = i == #tops
+    lay:add(pipe, x0, t, 1, 1)
+    lay:add(ptg, x0 + 1, t, 1, 1, "west")
+    lay:add(pipe, x0 + 2, t, 1, 1)
+    lay:add(ptg, x0 + 3, t, 1, 1, "east")
+    lay:add(pipe, x0 + 2, m, 1, 1)
+    lay:add(pipe, x0 + 2, b, 1, 1)
+    if not last then
+      lay:add(ptg, x0 + 3, b, 1, 1, "west")
+      lay:add(ptg, x0 + 5, b, 1, 1, "east")
+    end
+    if i <= bottoms then
+      lay:add(pipe, x0 + 4, m, 1, 1)
+      lay:add(pipe, x0 + 4, b, 1, 1)
+    end
+  end
+  lay:add(pipe, tops[#tops] + 4, t, 1, 1)
+end
+
 local function build_production(input, f, s, machines)
   local lay = new_layout(input, f)
   lay.poles = {}
@@ -592,6 +629,12 @@ local function build_production(input, f, s, machines)
   local solid = not fluid or fluid.solid ~= nil
   local first_item = solid and (fluid and fluid.solid.name or recipe.ingredients[1].name)
   local north_pole_y = solid and lay:station("unload", first_item, { filter = second and first_item })
+  local two = fluid and fluid.second
+  local north_pumps_y
+  if two then
+    north_pumps_y = lay:station("unload", two.name, { pumps = true, kind = "fluid" })
+    north_pole_y = north_pumps_y + 3
+  end
   local fluid_out = fluid and fluid.out
   local south_pole_y, pump_x = lay:station("load", recipe.results[1].name,
     fluid_out and { pumps = true, kind = "fluid" } or nil)
@@ -599,7 +642,7 @@ local function build_production(input, f, s, machines)
   local trunk_in, trunk_out = f.C, f.L - f.C - 1
   local used_pairs = math.ceil(machines / (2 * s.per_row))
   local placed = 0
-  local first_pole_y, last_pole_y, last_in_y
+  local first_pole_y, last_pole_y, last_in_y, last_t_y
   for k = 0, used_pairs - 1 do
     local y0 = s.top + k * s.unit
     -- 인서터 방향은 집는 쪽을 가리킨다 (설치본 관측).
@@ -620,7 +663,7 @@ local function build_production(input, f, s, machines)
       local xs = {}
       for i = 0, s.per_row - 1 do
         if placed < machines then
-          local x0 = s.first_x + i * w
+          local x0 = s.first_x + i * s.step + ((two and n == 2) and 2 or 0)
           local mid = x0 + math.floor(w / 2)
           lay:add(input.machine.name, x0, r.machine_y, w, w, r.dir, { recipe = recipe.name })
           if not fluid_out then lay:add(input.inserter, mid, r.out_y, 1, 1, r.from) end
@@ -633,7 +676,7 @@ local function build_production(input, f, s, machines)
       end
       row_xs[n] = xs
       if #xs > 0 then
-        if fluid then
+        if fluid and not two then
           fluid_inserter_row(lay, r, xs, solid)
           last_in_y = r.in_y
         end
@@ -643,6 +686,10 @@ local function build_production(input, f, s, machines)
       end
     end
     if fluid and solid then fluid_material_row(lay, material_y, row_xs[1]) end
+    if two and #row_xs[1] > 0 then
+      two_fluid_rows(lay, rows, row_xs[1], #row_xs[2])
+      last_in_y, last_t_y = rows[2].in_y, rows[1].in_y
+    end
   end
   if solid then
     local last_material = s.top + (used_pairs - 1) * s.unit + 3 + w
@@ -659,10 +706,20 @@ local function build_production(input, f, s, machines)
   else
     for y = s.top, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
   end
+  if two then
+    local right = f.C
+    for _, e in ipairs(lay.entities) do
+      if e.name == input.pump.name and e.y == north_pumps_y then right = math.max(right, e.x) end
+    end
+    for x = f.C + 1, right do lay:add(input.pipe, x, north_pumps_y + 2, 1, 1) end
+    for y = north_pumps_y + 2, last_t_y do lay:add(input.pipe, f.C, y, 1, 1) end
+  end
   local px = f.C + 1
   if north_pole_y then
     lay:pole_row(north_pole_y, lay:north_pole_span())
     lay:connect_column(px, north_pole_y, first_pole_y)
+    -- 두 유체 블록은 재료 벨트 행 전주가 없어 열 쌍 사이를 이 열이 잇는다.
+    if two then lay:connect_column(px, first_pole_y, last_pole_y) end
   else
     lay:pole(px, first_pole_y)
     lay:connect_column(px, first_pole_y, last_pole_y)

@@ -71,6 +71,18 @@ function F.lubricant()
   }
 end
 
+function F.sulfur()
+  return {
+    name = "sulfur",
+    energy = 1,
+    ingredients = {
+      { type = "fluid", name = "water", amount = 30 },
+      { type = "fluid", name = "petroleum-gas", amount = 30 },
+    },
+    results = { { type = "item", name = "sulfur", amount = 2 } },
+  }
+end
+
 function F.chem()
   return {
     name = "chemical-plant", w = 3, speed = 1, base_productivity = 0,
