@@ -20,14 +20,6 @@ function M.edge_nodes(key)
   return { i .. "," .. j, i .. "," .. (j + 1) }
 end
 
--- 오른쪽 통행: 동서 선로는 남쪽(2번)이 동행, 남북 선로는 서쪽(1번)이 남행이다.
-function M.enters(key, track, node)
-  local nodes = M.edge_nodes(key)
-  local dir = parse_edge(key)
-  local forward = (dir == "h" and track == 2) or (dir == "v" and track == 1)
-  return node == (forward and nodes[2] or nodes[1])
-end
-
 local function edges_for(blocks)
   local set = {}
   for _, b in ipairs(blocks) do
@@ -159,7 +151,7 @@ end
 -- 대각선 쪽 끝(3·11·15)은 관측한 자리만 쓴다.
 local SIGNAL_OFFSET = {
   [0] = { 1.5, 0.5 }, [3] = { -0.5, 1.5 }, [4] = { -0.5, 1.5 },
-  [8] = { -1.5, -0.5 }, [11] = { 0.5, -1.5 }, [12] = { 0.5, -1.5 }, [15] = { 1.5, 0.5 },
+  [7] = { -1.5, -0.5 }, [8] = { -1.5, -0.5 }, [11] = { 0.5, -1.5 }, [12] = { 0.5, -1.5 }, [15] = { 1.5, 0.5 },
 }
 
 function M.signal_at(e, heading)
@@ -177,11 +169,10 @@ local function crossing_signals(key, area, input, elevated)
     local heading = heading_of(area.dir, track)
     for n, node in ipairs(nodes) do
       local x, y = at(area, n == 1 and c.B + c.J or input.pitch - c.J, off)
-      local enters = M.enters(key, track, node)
       local position, direction = M.signal_at({ x = x, y = y }, heading)
       out[#out + 1] = {
         node = node, edge = key, track = track,
-        type = (enters or area.dir == "h" or track == 2) and "chain" or "rail",
+        type = "chain",
         position = position, direction = direction,
       }
     end
@@ -193,6 +184,15 @@ local function crossing_signals(key, area, input, elevated)
     local x, y = at(area, t, M.TRACK_OFFSETS[2])
     local position, direction = M.signal_at({ x = x, y = y }, heading_of("v", 2))
     out[#out + 1] = { main = true, edge = key, track = 2, type = "rail", position = position, direction = direction }
+  end
+  -- 세로 변 남행 선로는 동쪽 정거장 분기의 본선 신호 자리에 일반 신호를 둔다.
+  local run = math.ceil(input.station_length / 2) * 2
+  local t1 = input.pitch - c.C - 2 * c.S - run + M.MAIN_SIGNAL
+  local ramped1 = elevated and t1 >= elevated.e1 - RAMP - 1 and t1 <= elevated.e2 + RAMP + 1
+  if area.dir == "v" and not ramped1 then
+    local x, y = at(area, t1, M.TRACK_OFFSETS[1])
+    local position, direction = M.signal_at({ x = x, y = y }, heading_of("v", 1))
+    out[#out + 1] = { main = true, edge = key, track = 1, type = "rail", position = position, direction = direction }
   end
   return out
 end

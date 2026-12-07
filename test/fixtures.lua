@@ -95,6 +95,19 @@ function F.cracking()
   }
 end
 
+function F.explosives()
+  return {
+    name = "explosives",
+    energy = 2.5,
+    ingredients = {
+      { type = "item", name = "coal", amount = 1 },
+      { type = "item", name = "sulfur", amount = 1 },
+      { type = "fluid", name = "water", amount = 10 },
+    },
+    results = { { type = "item", name = "explosives", amount = 2 } },
+  }
+end
+
 function F.chem()
   return {
     name = "chemical-plant", w = 3, speed = 1, base_productivity = 0,

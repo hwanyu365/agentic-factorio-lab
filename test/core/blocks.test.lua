@@ -359,6 +359,24 @@ TestBlocks["test TC#118 세로 띠의 서쪽 분기 건물은 자기 칸 블록�
   lu.assertEquals(blocks.get(map, 1, 1).built, 1)
 end
 
+TestBlocks["test TC#118 세로 띠의 동쪽 분기 건물은 자기 칸 다음 서쪽 이웃 블록의 계획 건물이면 그 블록을 갱신한다"] = function()
+  local map = {}
+  blocks.put(map, 1, 1, at({ x = 110, y = 110 }, {
+    { name = "rail-signal", x = 91, y = 21, w = 1, h = 1 },
+    { name = "inserter", x = 5, y = 5, w = 1, h = 1 },
+  }))
+  blocks.put(map, 2, 1, at({ x = 210, y = 110 }, { { name = "inserter", x = 5, y = 5, w = 1, h = 1 } }))
+  local signal = { name = "rail-signal", type = "rail-signal", force = "player", position = { x = 201.5, y = 131.5 } }
+  local r = blocks.refresh(map, CFG, signal, world({ ["rail-signal@201.5,131.5"] = true }))
+  lu.assertEquals(r, { bx = 1, by = 1, state = "building" })
+  lu.assertEquals(blocks.get(map, 1, 1).built, 1)
+  lu.assertEquals(blocks.get(map, 2, 1).built, 0)
+  local inside = { name = "inserter", type = "inserter", force = "player", position = { x = 215.5, y = 115.5 } }
+  r = blocks.refresh(map, CFG, inside, world({ ["inserter@215.5,115.5"] = true }))
+  lu.assertEquals(r, { bx = 2, by = 1, state = "done" })
+  lu.assertEquals(blocks.get(map, 1, 1).built, 1)
+end
+
 local function inserter_at(x)
   return { name = "inserter", type = "inserter", force = "player", position = { x = x, y = 13.5 } }
 end

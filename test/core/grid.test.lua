@@ -149,11 +149,11 @@ TestGrid["test TC#69 진행 중 작업이 있으면 블록 항목 유무와 관�
   lu.assertEquals(store[1].origin, { x = 0, y = 0 })
 end
 
-TestGrid["test TC#165 블록 조회 영역은 블록 안과 위·아래·서쪽 철도 띠를 덮고, 블록 건물은 모두 그 안에 있다"] = function()
+TestGrid["test TC#165 블록 조회 영역은 블록 안과 위·아래·서쪽·동쪽 철도 띠를 덮고, 블록 건물은 모두 그 안에 있다"] = function()
   local cfg = { origin = { x = 0, y = 0 }, pitch = 100 }
   local area, o = grid.block_area(cfg, 1, 2)
   lu.assertEquals(o, { x = 110, y = 210 })
-  lu.assertEquals(area, { left_top = { x = 100, y = 200 }, right_bottom = { x = 200, y = 310 } })
+  lu.assertEquals(area, { left_top = { x = 100, y = 200 }, right_bottom = { x = 210, y = 310 } })
   local block = require("core.block")
   local F = dofile("test/fixtures.lua")
   local input = F.production({ target = 2000, recipe = {
@@ -163,7 +163,7 @@ TestGrid["test TC#165 블록 조회 영역은 블록 안과 위·아래·서쪽 
     },
     results = { { type = "item", name = "electronic-circuit", amount = 1 } },
   } })
-  for _, one in ipairs({ input, F.production() }) do
+  for _, one in ipairs({ input, F.production(), F.fluid({ recipe = F.explosives() }) }) do
     for _, e in ipairs(assert(block.generate(one)).blocks[1].entities) do
       local x1, y1 = o.x + e.x, o.y + e.y
       local inside = x1 >= area.left_top.x and y1 >= area.left_top.y
