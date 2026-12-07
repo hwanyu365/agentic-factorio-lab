@@ -1612,8 +1612,9 @@ TestBlock["test TC#188 유체 결과 블록 빼는 인서터 행은 전주·지�
         for i = 1, #want do got[i] = name_at(x0 + i - 1) end
         lu.assertEquals(got, want, "out row " .. y .. " pair x " .. x0)
         tail = xs[j + 1] and x0 + 6 or x0 + 3
-        if xs[j + 1] and j + 1 == #xs then
-          lu.assertEquals(name_at(x0 + 6), ptg .. " east", "out row " .. y .. " end")
+        if xs[j + 1] then
+          local want_end = j + 1 == #xs and ptg .. " east" or pole
+          lu.assertEquals(name_at(x0 + 6), want_end, "out row " .. y .. " x " .. (x0 + 6))
         end
       end
       local from = name_at(tail) == ptg .. " east" and tail + 1 or tail
