@@ -182,6 +182,30 @@ function F.fluid(overrides)
   return input
 end
 
+function F.chemical_science()
+  return {
+    name = "chemical-science-pack",
+    energy = 24,
+    ingredients = {
+      { type = "item", name = "engine-unit", amount = 2 },
+      { type = "item", name = "advanced-circuit", amount = 3 },
+      { type = "item", name = "sulfur", amount = 1 },
+    },
+    results = { { type = "item", name = "chemical-science-pack", amount = 2 } },
+  }
+end
+
+function F.three(overrides)
+  local input = F.production({
+    recipe = F.chemical_science(),
+    target = 2000,
+    underground = { name = "underground-belt", max = 5 },
+    long_inserter = { name = "long-handed-inserter", rotation = 0.02, hand = 1 },
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 function F.mining(overrides)
   local tiles = {}
   for x = 14, 75 do
@@ -205,6 +229,7 @@ function F.consumers()
     ["assembling-machine-2"] = true,
     ["assembling-machine-3"] = true,
     ["inserter"] = true,
+    ["long-handed-inserter"] = true,
     ["electric-mining-drill"] = true,
     ["chemical-plant"] = true,
     ["foundry"] = true,

@@ -53,12 +53,13 @@ TestBlock["test TC#9 목표량이 용량을 넘으면 블록 수가 용량으로
   lu.assertEquals(#plan.blocks, 3)
 end
 
-TestBlock["test TC#9 고체 재료 3종과 유체 레시피와 틀보다 큰 기계는 사유와 함께 실패한다"] = function()
+TestBlock["test TC#9 고체 재료 4종과 유체 레시피와 틀보다 큰 기계는 사유와 함께 실패한다"] = function()
   local three = F.gear()
   three.ingredients = {
     { type = "item", name = "a", amount = 1 },
     { type = "item", name = "b", amount = 1 },
     { type = "item", name = "c", amount = 1 },
+    { type = "item", name = "d", amount = 1 },
   }
   local plan, err = block.generate(F.production({ recipe = three }))
   lu.assertNil(plan)
@@ -129,6 +130,8 @@ TestBlock["test TC#20 풀고라 블록의 모든 건물이 피뢰 범위 안에 
   covered_by_rods(F.production({ planet = "fulgora", target = 60 }))
   covered_by_rods(F.production({ planet = "fulgora", target = 1000, recipe = circuit() }))
   covered_by_rods(F.mining({ planet = "fulgora" }))
+  covered_by_rods(F.fluid({ recipe = F.explosives(), planet = "fulgora" }))
+  covered_by_rods(F.fluid({ recipe = F.sulfuric_acid(), planet = "fulgora" }))
 end
 
 TestBlock["test TC#20 풀고라가 아니면 피뢰침을 놓지 않는다"] = function()
@@ -2783,4 +2786,319 @@ TestBlock["test TC#220 유체 변 고체 블록은 북쪽 고체·서쪽 유체 
     local _, err = block.generate(locked)
     lu.assertEquals(err, { code = "locked", tech = c[2] })
   end
+end
+
+local function em_plant() return { name = "electromagnetic-plant", w = 4, speed = 2, base_productivity = 0.5 } end
+
+local function three_belt_rows(input, entities)
+  local L, C = input.pitch - grid.CONST.B, grid.CONST.C
+  local west_rows, a_rows = {}, {}
+  for _, e in ipairs(entities) do
+    if e.name == input.belt.name and e.direction == "west" and e.x == C + 5 and e.y > C then
+      west_rows[#west_rows + 1] = e.y
+    end
+  end
+  table.sort(west_rows)
+  for _, y in ipairs(west_rows) do
+    local a = covering(entities, C + 5, y - 1)
+    lu.assertTrue(a and a.name == input.belt.name and a.direction == "east", "A 행 " .. (y - 1))
+    a_rows[y - 1] = true
+  end
+  return west_rows, a_rows, L, C
+end
+
+local function long_x(input, entities, x0, in_y)
+  local w = input.machine.w
+  local at = covering(entities, x0, in_y)
+  if at and at.name == input.splitter then return x0 + w - 1 end
+  return w == 3 and x0 + 2 or x0 + 1
+end
+
+local function three_machine_feeds(input, entities)
+  local w = input.machine.w
+  local b_rows, a_rows = three_belt_rows(input, entities)
+  local is_b = {}
+  for _, y in ipairs(b_rows) do is_b[y] = true end
+  local feeds = {}
+  for _, m in ipairs(entities) do
+    if m.name == input.machine.name then
+      local upper = a_rows[m.y + w + 1] == true
+      local lower = is_b[m.y - 2] == true
+      lu.assertTrue(upper ~= lower, "기계 " .. m.x .. "," .. m.y .. " 위치")
+      local in_y = upper and m.y + w or m.y - 1
+      local dir = upper and "south" or "north"
+      local near = upper and m.y + w + 1 or m.y - 2
+      local far = upper and m.y + w + 2 or m.y - 3
+      feeds[#feeds + 1] = { m = m, in_y = in_y, dir = dir, near = near, far = far, upper = upper }
+    end
+  end
+  return feeds, b_rows
+end
+
+TestBlock["test TC#222 재료 3종 블록은 열 쌍마다 재료 벨트 A·B 를 두고 기계마다 넣는 인서터는 가까운 벨트, 롱 인서터는 먼 벨트에서 집어 그 기계에 놓는다"] = function()
+  for _, machine in ipairs({ F.am2(), em_plant() }) do
+    local input = F.three({ machine = machine, belt = { name = "turbo-transport-belt", speed = 0.125 } })
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local w = machine.w
+    local feeds, b_rows = three_machine_feeds(input, entities)
+    lu.assertTrue(#feeds > 0)
+    lu.assertTrue(#b_rows > 1)
+    for k = 2, #b_rows do lu.assertEquals(b_rows[k] - b_rows[k - 1], 2 * w + 8, "열 쌍 높이") end
+    local longs = 0
+    for _, e in ipairs(entities) do if e.name == input.long_inserter.name then longs = longs + 1 end end
+    lu.assertEquals(longs, #feeds)
+    for _, f in ipairs(feeds) do
+      local x0 = f.m.x
+      local d = PICK[f.dir]
+      local tag = machine.name .. " " .. x0 .. "," .. f.m.y
+      local pole = covering(entities, x0, f.in_y)
+      lu.assertTrue(pole and (pole.name == input.pole.name or pole.name == input.splitter), "전주 " .. tag)
+      local ins = covering(entities, x0 + math.floor(w / 2), f.in_y)
+      lu.assertEquals(ins and ins.name, input.inserter, "넣는 인서터 " .. tag)
+      lu.assertEquals(ins.direction, f.dir, "넣는 인서터 방향 " .. tag)
+      local long = covering(entities, long_x(input, entities, x0, f.in_y), f.in_y)
+      lu.assertEquals(long and long.name, input.long_inserter.name, "롱 인서터 " .. tag)
+      lu.assertEquals(long.direction, f.dir, "롱 인서터 방향 " .. tag)
+      local take = covering(entities, ins.x + d[1], ins.y + d[2])
+      lu.assertTrue(take and take.name == input.belt.name and take.y == f.near, "넣는 인서터 집는 칸 " .. tag)
+      lu.assertEquals(covering(entities, ins.x - d[1], ins.y - d[2]), f.m, "넣는 인서터 놓는 칸 " .. tag)
+      local far = covering(entities, long.x + 2 * d[1], long.y + 2 * d[2])
+      lu.assertTrue(far and far.name == input.belt.name and far.y == f.far, "롱 인서터 집는 칸 " .. tag)
+      lu.assertEquals(covering(entities, long.x - 2 * d[1], long.y - 2 * d[2]), f.m, "롱 인서터 놓는 칸 " .. tag)
+    end
+  end
+end
+
+TestBlock["test TC#222 고체 재료 4종 레시피는 too_many_ingredients 로 실패한다"] = function()
+  local four = F.chemical_science()
+  four.ingredients[4] = { type = "item", name = "iron-plate", amount = 1 }
+  local plan, err = block.generate(F.three({ recipe = four }))
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" })
+  local no_long = F.three()
+  no_long.long_inserter = nil
+  plan, err = block.generate(no_long)
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" })
+end
+
+-- 지하 벨트 입구는 뒤에서 받은 줄을 출구로 그대로 넘긴다.
+local function lane_flow_ug(input, entities, drops)
+  local ug = input.underground.name
+  local at = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.belt.name or e.name == input.splitter or e.name == ug then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do at[cell_key(x, y)] = { e = e, x = x, y = y, d = STEP[e.direction] } end
+      end
+    end
+  end
+  local function points_into(c, n) return c and c.x + c.d[1] == n.x and c.y + c.d[2] == n.y end
+  local function enters(c, n)
+    if n.e.name == input.splitter or (n.d[1] == c.d[1] and n.d[2] == c.d[2]) then return "keep" end
+    lu.assertNotEquals(n.e.name, ug, "지하 벨트 옆 넣기 " .. cell_key(n.x, n.y))
+    local back = at[cell_key(n.x - n.d[1], n.y - n.d[2])]
+    local sides = 0
+    for _, v in ipairs({ left_of(n.d), { -left_of(n.d)[1], -left_of(n.d)[2] } }) do
+      if points_into(at[cell_key(n.x + v[1], n.y + v[2])], n) then sides = sides + 1 end
+    end
+    if not points_into(back, n) and sides == 1 then return "keep" end
+    return lane_of(n.d, { c.x - n.x, c.y - n.y })
+  end
+  local seen, queue = {}, {}
+  local function push(c, lane)
+    local k = cell_key(c.x, c.y) .. lane
+    if not seen[k] then seen[k] = true; queue[#queue + 1] = { c = c, lane = lane } end
+  end
+  for _, d in ipairs(drops) do
+    local b = at[cell_key(d.to[1], d.to[2])]
+    if b then push(b, lane_of(b.d, { d.to[1] - d.from[1], d.to[2] - d.from[2] })) end
+  end
+  local i = 1
+  while queue[i] do
+    local q = queue[i]
+    i = i + 1
+    local c = q.c
+    if c.e.name == ug and c.e.type == "input" then
+      for k = 1, input.underground.max + 1 do
+        local o = at[cell_key(c.x + c.d[1] * k, c.y + c.d[2] * k)]
+        if o and o.e.name == ug and o.e.direction == c.e.direction and o.e.type == "output" then
+          lu.assertTrue(k <= input.underground.max, "지하 벨트 거리 " .. k)
+          push(o, q.lane)
+          break
+        end
+      end
+    else
+      local outs = {}
+      if c.e.name == input.splitter then
+        for x = c.e.x, c.e.x + c.e.w - 1 do
+          for y = c.e.y, c.e.y + c.e.h - 1 do outs[#outs + 1] = at[cell_key(x, y)] end
+        end
+      else
+        outs[1] = c
+      end
+      for _, o in ipairs(outs) do
+        local n = at[cell_key(o.x + o.d[1], o.y + o.d[2])]
+        if n then push(n, enters(o, n) == "keep" and q.lane or enters(o, n)) end
+      end
+    end
+  end
+  return seen
+end
+
+local function three_unload_drops(input, entities)
+  local drops = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.inserter then
+      local d = PICK[e.direction]
+      local from = covering(entities, e.x + d[1], e.y + d[2])
+      if from and from.name == input.rail then
+        lu.assertNotNil(e.filter, "하역 인서터 필터 " .. e.x .. "," .. e.y)
+        drops[e.filter] = drops[e.filter] or {}
+        local list = drops[e.filter]
+        list[#list + 1] = { from = { e.x, e.y }, to = { e.x - d[1], e.y - d[2] }, at = e }
+      end
+    end
+  end
+  return drops
+end
+
+local function lanes_at(seen, k) return (seen[k .. "L"] and "L" or "") .. (seen[k .. "R"] and "R" or "") end
+
+TestBlock["test TC#223 재료 3종 블록은 첫째·둘째 재료가 A 집는 칸마다 서로 다른 한 줄로, 셋째 재료가 B 집는 칸에 오고 섞이지 않는다"] = function()
+  for _, input in ipairs({ F.three(), F.three({ target = 60 }), F.three({ machine = em_plant() }) }) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local drops = three_unload_drops(input, entities)
+    local names = { "engine-unit", "advanced-circuit", "sulfur" }
+    local seen = {}
+    for _, n in ipairs(names) do
+      lu.assertTrue(drops[n] and #drops[n] > 0, "하역 " .. n)
+      seen[n] = lane_flow_ug(input, entities, drops[n])
+    end
+    local feeds = three_machine_feeds(input, entities)
+    for _, f in ipairs(feeds) do
+      local cells = {}
+      local mid = f.m.x + math.floor(input.machine.w / 2)
+      local lx = long_x(input, entities, f.m.x, f.in_y)
+      cells[#cells + 1] = { mid, f.near }
+      cells[#cells + 1] = { lx, f.far }
+      for _, c in ipairs(cells) do
+        local k = cell_key(c[1], c[2])
+        local belt = covering(entities, c[1], c[2])
+        local e_l, a_l, s_l = lanes_at(seen["engine-unit"], k), lanes_at(seen["advanced-circuit"], k),
+          lanes_at(seen.sulfur, k)
+        if belt.direction == "east" then
+          lu.assertTrue(#e_l == 1 and #a_l == 1 and e_l ~= a_l, k .. " engine " .. e_l .. " circuit " .. a_l)
+          lu.assertEquals(s_l, "", "A 에 섞인 셋째 재료 " .. k)
+        else
+          lu.assertEquals(belt.direction, "west", k)
+          lu.assertTrue(#s_l >= 1, "B 에 오지 않는 셋째 재료 " .. k)
+          lu.assertEquals(e_l .. a_l, "", "B 에 섞인 첫째·둘째 재료 " .. k)
+        end
+      end
+    end
+    local ends = inserter_ends(input, entities)
+    lu.assertTrue(#ends.give > 0 and #ends.load > 0)
+    for _, c in ipairs(ends.give) do
+      local k = cell_key(c[1], c[2])
+      for _, n in ipairs(names) do lu.assertEquals(lanes_at(seen[n], k), "", n .. " 이 섞이는 결과 벨트 " .. k) end
+    end
+    for _, c in ipairs(ends.load) do
+      local k = cell_key(c[1], c[2])
+      for _, n in ipairs(names) do lu.assertEquals(lanes_at(seen[n], k), "", n .. " 이 섞이는 적재 벨트 " .. k) end
+    end
+    assert_reaches(fluid_belt_flow(input, entities, ends.give), ends.load, "결과가 닿지 않는 적재 인서터")
+  end
+end
+
+TestBlock["test TC#224 재료 3종 블록은 셋째 재료 하역 정거장을 동쪽 띠에 두고 건물이 겹치지 않으며 틀·전력·피뢰 범위 안이다"] = function()
+  local input = F.three()
+  local L = input.pitch - grid.CONST.B
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local stops = stops_of(entities)
+  for _, n in ipairs({ "하역 [item=engine-unit]", "하역 [item=advanced-circuit]", "하역 [item=sulfur]", "적재" }) do
+    lu.assertNotNil(stops[n], n)
+  end
+  local n = 0
+  for _ in pairs(stops) do n = n + 1 end
+  lu.assertEquals(n, 4)
+  lu.assertTrue(stops["하역 [item=sulfur]"].e.x >= L - grid.CONST.D)
+  local drops = three_unload_drops(input, entities)
+  for _, d in ipairs(drops.sulfur) do
+    lu.assertEquals(d.at.x, L - 3)
+    lu.assertEquals(d.at.direction, "east")
+  end
+  for _, d in ipairs(drops["engine-unit"]) do lu.assertEquals(d.at.y, 2) end
+  for _, d in ipairs(drops["advanced-circuit"]) do lu.assertEquals(d.at.x, 2) end
+  local used = {}
+  for _, e in ipairs(entities) do
+    if not BAND[e.name] then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = cell_key(x, y)
+          lu.assertNil(used[k], "겹침 " .. k .. " " .. e.name .. " / " .. tostring(used[k]))
+          used[k] = e.name
+        end
+      end
+    end
+  end
+  for _, i in ipairs({ F.three(), F.three({ target = 60 }), F.three({ machine = em_plant() }),
+    F.three({ planet = "fulgora" }), F.three({ pole = { name = "medium-electric-pole", supply = 3.5, wire = 9 } }) }) do
+    assert_inside_frame(i, true)
+    assert_powered(i)
+  end
+  covered_by_rods(F.three({ planet = "fulgora" }))
+  covered_by_rods(F.three({ planet = "fulgora", target = 60 }))
+end
+
+local function three_turbo(overrides)
+  local input = F.three({
+    machine = { name = "assembling-machine-3", w = 3, speed = 1.25, base_productivity = 0 },
+    belt = { name = "turbo-transport-belt", speed = 0.125 },
+    inserter = "bulk-inserter", inserter_rotation = 0.04, inserter_hand = 1,
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
+TestBlock["test TC#225 재료 3종 블록 용량은 재료마다 한 줄이고 인서터 한도는 위·아래 기계 한도 식대로다"] = function()
+  local plan = assert(block.generate(three_turbo()))
+  local per_row = math.floor((90 - 2 * 14 - 2) / 3) - 1
+  local pairs_ = math.floor((90 - 2 * 14) / (2 * 3 + 8))
+  lu.assertEquals(plan.limits.input, 1200)
+  lu.assertAlmostEquals(plan.limits.machine, pairs_ * 2 * per_row * 6.25, 1e-6)
+  local upper = math.min(2.5, 2.73 * 2 / 5, 1.2 * 2 / 1) * 60
+  local lower = math.min(2.5, 2.73 * 2 / 1, 1.2 * 2 / 5) * 60
+  lu.assertAlmostEquals(plan.limits.inserter, pairs_ * per_row * (upper + lower), 1e-6)
+  local l = plan.limits
+  lu.assertEquals(plan.capacity, math.min(l.machine, l.output, l.input, l.inserter))
+
+  plan = assert(block.generate(three_turbo({
+    long_inserter = { name = "long-handed-inserter", rotation = 0.02, hand = 3 },
+  })))
+  upper = math.min(2.5, 2.73 * 2 / 5, 3.4 * 2 / 1) * 60
+  lower = math.min(2.5, 2.73 * 2 / 1, 3.4 * 2 / 5) * 60
+  lu.assertAlmostEquals(plan.limits.inserter, pairs_ * per_row * (upper + lower), 1e-6)
+
+  plan = assert(block.generate(three_turbo({
+    long_inserter = { name = "long-handed-inserter", rotation = 0.03, hand = 1 },
+  })))
+  upper = math.min(2.5, 2.73 * 2 / 5) * 60
+  lower = math.min(2.5, 2.73 * 2 / 1) * 60
+  lu.assertAlmostEquals(plan.limits.inserter, pairs_ * per_row * (upper + lower), 1e-6)
+
+  plan = assert(block.generate(three_turbo({
+    inserter_rotation = 0.05,
+    long_inserter = { name = "long-handed-inserter", rotation = 0.03, hand = 1 },
+  })))
+  lu.assertNil(plan.limits.inserter)
+end
+
+TestBlock["test TC#226 재료 3종 블록은 롱 인서터·지하 벨트가 해금되지 않았으면 해금 기술과 함께 거부된다"] = function()
+  for _, name in ipairs({ "long-handed-inserter", "underground-belt" }) do
+    local plan, err = block.generate(F.three(with_locked({ name })))
+    lu.assertNil(plan, name)
+    lu.assertEquals(err, { code = "locked", tech = "tech-" .. name })
+  end
+  lu.assertNotNil(block.generate(F.production(with_locked({ "long-handed-inserter" }))))
 end

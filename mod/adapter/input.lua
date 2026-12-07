@@ -229,6 +229,20 @@ end
 
 local function near(v) return v ~= nil and math.abs(v[1]) <= 1.5 and math.abs(v[2]) <= 1.5 end
 
+local function far(v)
+  return v ~= nil and math.max(math.abs(v[1]), math.abs(v[2])) > 1.5 and math.abs(v[1]) <= 2.5 and math.abs(v[2]) <= 2.5
+end
+
+-- 해금된 롱 인서터가 없어도 원형을 넣는다 → 해금 검사가 그 건물의 기술을 알린다.
+local function long_inserter(force, items)
+  local filters = { { filter = "type", type = "inserter" } }
+  local function ok(e) return electric(e) and far(e.inserter_pickup_position) and far(e.inserter_drop_position) end
+  local function rate(e) return e.get_inserter_rotation_speed() end
+  local p = best(filters, items, ok, rate) or best(filters, function() return true end, ok, rate)
+  if not p then return nil end
+  return { name = p.name, rotation = rate(p), hand = 1 + p.inserter_stack_size_bonus + force.inserter_stack_size_bonus }
+end
+
 local function splitter_for(items, speed)
   return best({ { filter = "type", type = "splitter" } }, items,
     function(e) return e.belt_speed == speed end, function() return 0 end)
@@ -324,6 +338,8 @@ function M.production(force, surface, cfg, request)
   input.inserter_rotation = ins.get_inserter_rotation_speed()
   input.inserter_hand = 1 + ins.inserter_stack_size_bonus + bonus
   input.inserter_belt_stack = force.belt_stack_size_bonus > 0 and (ins.inserter_max_belt_stack_size or 1) > 1
+  input.long_inserter = long_inserter(force, items)
+  if input.long_inserter then add_buildings(input, { input.long_inserter.name }, items) end
   input.enabled[proto.name] = r.enabled
   if not r.enabled then input.unlocked_by[proto.name] = unlocking_tech(proto.name) end
   return input
