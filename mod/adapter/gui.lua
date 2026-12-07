@@ -37,6 +37,13 @@ local function progress_tab(pane, r)
   r.early_target.style.width = 60
   early.add({ type = "button", name = "afl-early-give", caption = { "afl-gui.early-give" } })
   r.early_msg = flow.add({ type = "label" })
+  flow.add({ type = "label", caption = { "afl-gui.steam-title" } }).style.font = "default-bold"
+  local steam = flow.add({ type = "flow", direction = "horizontal" })
+  steam.add({ type = "label", caption = { "afl-gui.steam-target" } })
+  r.steam_target = steam.add({ type = "textfield", name = "afl-steam-target", text = "3", numeric = true })
+  r.steam_target.style.width = 60
+  steam.add({ type = "button", name = "afl-steam-give", caption = { "afl-gui.steam-give" } })
+  r.steam_msg = flow.add({ type = "label" })
 end
 
 local function grid_tab(pane, r)
@@ -347,6 +354,12 @@ function M.early_input(player)
   local r = refs(player.index)
   if not (alive(r.early_resource) and alive(r.early_target)) then return nil end
   return EARLY_RESOURCES[r.early_resource.selected_index], tonumber(r.early_target.text)
+end
+
+function M.steam_input(player)
+  local r = refs(player.index)
+  if not alive(r.steam_target) then return nil end
+  return tonumber(r.steam_target.text)
 end
 
 function M.set_consulted(player, tick, path)
