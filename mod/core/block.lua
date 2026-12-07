@@ -717,8 +717,6 @@ local function production_shape(input, f)
   -- 고체 넷만은 동쪽 띠에 정거장 둘이 들어가는 피치에서 받는다 (D#118).
   if #recipe.ingredients >= 4 then
     if not M.solid_four(recipe) then return nil, { code = "does_not_fit", reason = "too_many_inputs" } end
-    local min = M.four_pitch(f)
-    if f.L + grid.CONST.B < min then return nil, { code = "does_not_fit", reason = "inputs_pitch", min = min } end
   end
   local fluid = fluid_kind(input)
   if fluid == false then return nil, { code = "does_not_fit", reason = "fluid" } end
@@ -727,6 +725,11 @@ local function production_shape(input, f)
   end
   local three = not fluid and #recipe.ingredients >= 3
   if three and not input.long_inserter then return nil, { code = "does_not_fit", reason = "too_many_ingredients" } end
+  -- 피치를 키워도 받을 수 없는 거부를 먼저 낸다 → 피치 안내를 따른 뒤 다른 사유로 다시 거부되지 않는다.
+  if #recipe.ingredients >= 4 then
+    local min = M.four_pitch(f)
+    if f.L + grid.CONST.B < min then return nil, { code = "does_not_fit", reason = "inputs_pitch", min = min } end
+  end
   local w = input.machine.w
   local extra = f.fulgora and 1 or 0
   -- 넣는 행 다섯 칸이 모두 차 둘째 유체를 아래쪽 기계 쪽으로 넘길 자리가 없다 → 기계를 한 행씩 둔다.

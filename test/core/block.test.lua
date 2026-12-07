@@ -3932,6 +3932,10 @@ TestBlock["test TC#327 고체 재료 4종 레시피는 재료 4종 최소 피치
   plan, err = block.generate(no_long)
   lu.assertNil(plan)
   lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" })
+  no_long.pitch = 120
+  plan, err = block.generate(no_long)
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_ingredients" }, "피치를 키워도 받을 수 없는 레시피")
   for _, name in ipairs({ "long-handed-inserter", "underground-belt" }) do
     plan, err = block.generate(F.four(with_locked({ name })))
     lu.assertNil(plan, name)
@@ -4042,21 +4046,22 @@ TestBlock["test TC#329 재료 4종 블록은 동쪽 띠에 셋째·넷째 재료
   table.sort(expected)
   lu.assertTrue(#expected > 0)
   lu.assertEquals(signals, expected, "남쪽 정거장 신호와 그 신호를 2S + run 북쪽으로 옮긴 신호")
-  local used = {}
-  for _, e in ipairs(entities) do
-    if not BAND[e.name] then
-      for x = e.x, e.x + e.w - 1 do
-        for y = e.y, e.y + e.h - 1 do
-          local k = cell_key(x, y)
-          lu.assertNil(used[k], "겹침 " .. k .. " " .. e.name .. " / " .. tostring(used[k]))
-          used[k] = e.name
+  for _, i in ipairs({ F.four(), F.four({ target = 30 }), F.four({ machine = em_plant() }),
+    F.four({ planet = "fulgora" }), F.four({ planet = "fulgora", target = 30 }),
+    F.four({ cars = 6, pitch = 178 }), F.four({ pitch = 230 }), F.four({ machine = em_plant(), pitch = 230 }),
+    F.four({ pole = { name = "medium-electric-pole", supply = 3.5, wire = 9 } }) }) do
+    local used = {}
+    for _, e in ipairs(assert(block.generate(i)).blocks[1].entities) do
+      if not BAND[e.name] then
+        for x = e.x, e.x + e.w - 1 do
+          for y = e.y, e.y + e.h - 1 do
+            local k = cell_key(x, y)
+            lu.assertNil(used[k], i.pitch .. " 겹침 " .. k .. " " .. e.name .. " / " .. tostring(used[k]))
+            used[k] = e.name
+          end
         end
       end
     end
-  end
-  for _, i in ipairs({ F.four(), F.four({ target = 30 }), F.four({ machine = em_plant() }),
-    F.four({ planet = "fulgora" }),
-    F.four({ pole = { name = "medium-electric-pole", supply = 3.5, wire = 9 } }) }) do
     assert_inside_frame(i, true)
     assert_powered(i)
   end
