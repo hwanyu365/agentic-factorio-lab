@@ -7,7 +7,7 @@ local function args(over)
   local a = {
     target = 3, researched = { ["steam-power"] = true, electronics = true },
     pump = { name = "offshore-pump", water = 1200 },
-    boiler = { name = "boiler", w = 3, h = 2, steam = 60 },
+    boiler = { name = "boiler", w = 3, h = 2, steam = 60, water = 6 },
     engine = { name = "steam-engine", w = 3, h = 5, steam = 30, mw = 0.9 },
     pole = { name = "small-electric-pole", supply = 2.5, wire = 7.5 },
     pipe = "pipe",
@@ -115,7 +115,10 @@ TestSteam["test TC#298 목표·보일러 상한·미연구·원형 값 실패는
     lu.assertNil(r)
     lu.assertEquals(err, { code = "bad_target" })
   end
-  local _, err = steam.generate(args({ target = 37 }))
+  local _, err = steam.generate(args({ target = 165.6 }))
+  lu.assertEquals(err, { code = "steam_too_many", max = 91 })
+  lu.assertEquals(steam.generate(args({ target = 163.8 })).boilers, 91)
+  _, err = steam.generate(args({ target = 37, pump = { name = "offshore-pump", water = 120 } }))
   lu.assertEquals(err, { code = "steam_too_many", max = 20 })
   _, err = steam.generate(args({ researched = { electronics = true } }))
   lu.assertEquals(err, { code = "locked", tech = "steam-power" })
@@ -129,6 +132,10 @@ TestSteam["test TC#298 목표·보일러 상한·미연구·원형 값 실패는
   end
   local a = args()
   a.engine.mw = nil
+  _, err = steam.generate(a)
+  lu.assertEquals(err, { code = "steam_no_prototype" })
+  a = args()
+  a.boiler.water = nil
   _, err = steam.generate(a)
   lu.assertEquals(err, { code = "steam_no_prototype" })
   _, err = steam.generate(args({ target = 0, researched = {} }))
@@ -145,7 +152,7 @@ TestSteam["test TC#299 원형 값 표 → 입력 변환이 증기량·출력을 
     boiler = { name = "boiler", tile_width = 3, tile_height = 2, max_energy_usage = 30000, target_temperature = 165 },
     engine = { name = "steam-engine", tile_width = 3, tile_height = 5, fluid_usage_per_tick = 0.5,
       maximum_temperature = 165, effectivity = 1 },
-    water_temperature = 15, steam_heat_capacity = 200,
+    water_temperature = 15, steam_heat_capacity = 200, water_heat_capacity = 2000,
     pole = { name = "small-electric-pole", supply_area_distance = 2.5, max_wire_distance = 7.5 },
     pipe = "pipe",
     fuel_value = 4000000,
@@ -156,8 +163,13 @@ TestSteam["test TC#299 원형 값 표 → 입력 변환이 증기량·출력을 
     { want.target, want.researched, want.pump, want.pole, want.pipe, want.fuel })
   lu.assertEquals({ a.boiler.name, a.boiler.w, a.boiler.h }, { "boiler", 3, 2 })
   lu.assertAlmostEquals(a.boiler.steam, 60, 1e-9)
+  lu.assertAlmostEquals(a.boiler.water, 6, 1e-9)
   lu.assertEquals({ a.engine.name, a.engine.w, a.engine.h, a.engine.steam }, { "steam-engine", 3, 5, 30 })
   lu.assertAlmostEquals(a.engine.mw, 0.9, 1e-9)
+  protos.water_heat_capacity = nil
+  a = steam.inputs(3, {}, protos)
+  lu.assertAlmostEquals(a.boiler.steam, 60, 1e-9)
+  lu.assertNil(a.boiler.water)
   a = steam.inputs(3, {}, {})
   lu.assertEquals({ a.pump, a.boiler, a.engine, a.pole, a.pipe, a.fuel }, {})
   a = steam.inputs(3, {}, { boiler = protos.boiler, engine = protos.engine })

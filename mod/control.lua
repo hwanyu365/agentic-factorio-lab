@@ -783,6 +783,7 @@ local function steam_protos()
   local water, vapor = prototypes.fluid["water"], prototypes.fluid["steam"]
   if water and vapor then
     out.water_temperature, out.steam_heat_capacity = water.default_temperature, vapor.heat_capacity
+    out.water_heat_capacity = water.heat_capacity
   end
   local pole = entity["small-electric-pole"]
   if pole then
