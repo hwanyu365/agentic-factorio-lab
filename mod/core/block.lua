@@ -539,7 +539,7 @@ function M.machine_candidates(cands, recipe)
   if not has_fluid_input(recipe) then
     local out = {}
     for _, c in ipairs(cands) do
-      if M.fluid_side_out(c) then out[#out + 1] = c end
+      if M.fluid_side_out(c) or M.fluid_out_corners(c) then out[#out + 1] = c end
     end
     return (#out > 0 and melt_shape(recipe)) and out or cands
   end
@@ -606,7 +606,7 @@ local function fluid_kind(input)
     return { solid = solids[1], solid2 = solids[2], fluid = fluids[1], east = true, three = true,
       side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
   end
-  if melt_shape(recipe) and M.fluid_side_out(input.machine) then
+  if melt_shape(recipe) and (M.fluid_side_out(input.machine) or M.fluid_out_corners(input.machine)) then
     local north = input.machine.fluid_outputs[1].y < 0
     return { solid = solids[1], solid2 = solids[2], out = true, out_side = north and "north" or "south" }
   end
