@@ -163,7 +163,10 @@ TestGrid["test TC#165 블록 조회 영역은 블록 안과 위·아래·서쪽�
     },
     results = { { type = "item", name = "electronic-circuit", amount = 1 } },
   } })
-  for _, one in ipairs({ input, F.production(), F.fluid({ recipe = F.explosives() }) }) do
+  local blocks = {
+    input, F.production(), F.fluid({ recipe = F.explosives() }), F.fluid({ recipe = F.sulfuric_acid() }),
+  }
+  for _, one in ipairs(blocks) do
     for _, e in ipairs(assert(block.generate(one)).blocks[1].entities) do
       local x1, y1 = o.x + e.x, o.y + e.y
       local inside = x1 >= area.left_top.x and y1 >= area.left_top.y

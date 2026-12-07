@@ -429,8 +429,8 @@ local function fluid_kind(input)
   end
   if #fluids == 0 and not fluid_out then return nil end
   local corners = fluid_out and M.fluid_out_corners or M.fluid_corners
-  if #fluids == 1 and #solids == 2 and not fluid_out and #recipe.results == 1 and M.fluid_corners(input.machine) then
-    return { solid = solids[1], solid2 = solids[2], fluid = fluids[1], east = true }
+  if #fluids == 1 and #solids == 2 and #recipe.results == 1 and corners(input.machine) then
+    return { solid = solids[1], solid2 = solids[2], fluid = fluids[1], east = true, out = fluid_out }
   end
   if #fluids == 2 and #solids == 0 and #recipe.results == 1 and corners(input.machine) then
     return { fluid = fluids[1], second = fluids[2], out = fluid_out }
@@ -523,13 +523,14 @@ end
 
 local function by_hand(list, hand) return list[math.min(hand, #list)] end
 
-local function inserter_limit(input, solids, per_output, lanes)
+local function inserter_limit(input, solids, per_output, lanes, no_drop)
   local t = HAND[input.inserter_rotation]
   if not (t and input.inserter_hand) then return nil end
   local lane = input.belt.speed * 240
   local pick = math.min(by_hand(t.pick, input.inserter_hand), lanes * lane)
   local drop_table = by_belt(t.drop, input.belt.speed)
-  local drop = input.inserter_belt_stack and math.huge or math.min(by_hand(drop_table, input.inserter_hand), lane)
+  local drop = (no_drop or input.inserter_belt_stack) and math.huge
+    or math.min(by_hand(drop_table, input.inserter_hand), lane)
   local need = 0
   for _, ing in ipairs(solids) do need = need + ing.amount end
   if need == 0 then return drop * 60 end
@@ -549,7 +550,8 @@ local function production_limits(input, f, s, per_machine)
   local machines = s.pairs * 2 * s.per_row
   -- 유체 블록의 고체 재료와 재료 2종 블록의 재료는 재료마다 벨트 한 줄에 실린다.
   local lanes = (#recipe.ingredients == 1 and not s.fluid) and 2 or 1
-  local per_inserter = not (s.fluid and s.fluid.out) and inserter_limit(input, solids, per_output, lanes) or nil
+  local out = s.fluid and s.fluid.out
+  local per_inserter = not (out and not s.fluid.solid) and inserter_limit(input, solids, per_output, lanes, out) or nil
   local fluid, pump_rate
   if s.fluid then
     pump_rate = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
@@ -800,7 +802,10 @@ local function build_production(input, f, s, machines)
   lay:pole_row(south_pole_y, px, f.L - f.C - 2)
   if fluid and fluid.east then
     lay:east_fluid(fluid.fluid.name, first_in_y, last_in_y)
-    lay:connect_row(first_pole_y, first_row_last, f.L - 6)
+    -- 유체 결과 행은 결과 간선 열까지 배관이라 비어 있는 첫 결과 벨트 행으로 동쪽 전주 열에 잇는다.
+    local east_y = fluid_out and s.top or first_pole_y
+    lay:pole(first_row_last, east_y)
+    lay:connect_row(east_y, first_row_last, f.L - 6)
     lay:west_unload(second.name, second.name, first_pole_y)
   elseif fluid then
     lay:west_fluid(fluid.fluid.name, last_in_y)
