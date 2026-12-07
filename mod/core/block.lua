@@ -185,7 +185,8 @@ function Layout:station(role, item, opts)
     p.heading = tf.heading(heading)
     return p
   end
-  local xs = f.C + f.S
+  local c0 = f.C + (opts.shift or 0)
+  local xs = c0 + f.S
   local north = role == "unload" and not opts.east
   local track_y = north and 0 or f.L - 2
   local ins_y = north and 2 or f.L - 3
@@ -202,16 +203,16 @@ function Layout:station(role, item, opts)
   local east_band = opts.east or nil
   self.tracks[#self.tracks + 1] = { a = at(xs, line_y), b = at(xs + run, line_y), west = west, east = east_band }
   self.tracks[#self.tracks + 1] = {
-    branch = true, west = west, east = east_band, inner = at(xs, line_y), outer = at(f.C, outer_y),
+    branch = true, west = west, east = east_band, inner = at(xs, line_y), outer = at(c0, outer_y),
   }
   self.tracks[#self.tracks + 1] = {
     branch = true, west = west, east = east_band, inner = at(xs + run, line_y), outer = at(east, outer_y),
   }
   -- 정거장 선로 끝의 출구 신호 자리는 정거장과 겹쳐 놓이지 않는다 → 합쳐지는 첫 조각 끝에 둔다 (설치본 관측).
   if north then
-    self:branch(from(f.C, outer_y, 4), turn({ 5, 5, 4 }))
+    self:branch(from(c0, outer_y, 4), turn({ 5, 5, 4 }))
     local merge = self:branch(from(xs + run, line_y, 4), turn({ 3, 3, 4 }))
-    self:signal(at(f.C + MAIN_SIGNAL, outer_y), tf.heading(4))
+    self:signal(at(c0 + MAIN_SIGNAL, outer_y), tf.heading(4))
     self:signal(at(xs, line_y), tf.heading(4))
     self:signal(merge, tf.heading(3))
   else
@@ -290,16 +291,48 @@ function Layout:west_fluid(fluid, last_in_y)
 end
 
 -- 동쪽 정거장 셋째 재료는 x = L − 4 열을 북쪽으로 흘러 y = C 행에서 서쪽으로 꺾이고, 동쪽 띠 둘째 간선 첫 칸에 동쪽 옆에서 들어간다.
-function Layout:east_unload(item, trunk_x, first_pole_y, first_row_last)
+function Layout:east_unload(item, trunk_x, first_pole_y, first_row_last, fourth, top)
   local f = self.f
   local L, C = f.L, f.C
-  local _, first = self:station("unload", item, { east = true, filter = item })
+  local shift = fourth and 2 * f.S + math.ceil(f.T / 2) * 2 or 0
+  local _, first = self:station("unload", item, { east = true, filter = item, shift = shift })
   local bottom = L - first - 1
   for y = C + 1, bottom do self:belt(L - 4, y, "north") end
   for x = trunk_x + 1, L - 4 do self:belt(x, C, "west") end
-  for _, y in ipairs(self:row_xs(C + 1, bottom)) do self:pole(L - 5, y) end
+  if fourth then bottom = self:east_fourth(fourth, trunk_x, top + 2) end
+  for _, y in ipairs(self:row_xs(C + 1, bottom)) do
+    if self:free(L - 5, y, 1, 1) then
+      self:pole(L - 5, y)
+    else
+      self:pole(L - 5, y - 1)
+      self:pole(L - 5, y + 1)
+    end
+  end
   self:pole(first_row_last, first_pole_y)
   self:connect_row(first_pole_y, first_row_last, L - 5)
+end
+
+-- 넷째 재료는 셋째 재료 하역 열(x = L − 4)을 피해 x = L − 8 열로 올라가 간선 밑 지하 벨트를 지나 간선 첫 칸에 서쪽 옆에서 들어간다 (D#118).
+-- 지나는 행은 첫 전주 행(s.top + 1) 한 행 아래다 → 기계 영역 망을 동쪽 띠 전주에 잇는 행을 막지 않는다.
+function Layout:east_fourth(item, trunk_x, row)
+  local f = self.f
+  local L, C = f.L, f.C
+  local _, first, last = self:station("unload", item, { east = true, filter = item })
+  local bottom, jog = L - first - 1, L - last - 2
+  for y = jog + 1, bottom do self:belt(L - 4, y, "north") end
+  self:belt(L - 4, jog, "west")
+  for x = L - 7, L - 5 do self:belt(x, jog, "west") end
+  self:belt(L - 8, jog, "north")
+  for y = row + 1, jog - 1 do self:belt(L - 8, y, "north") end
+  self:belt(L - 8, row, "west")
+  for x = trunk_x + 2, L - 9 do self:belt(x, row, "west") end
+  local ug = self.input.underground.name
+  self:add(ug, trunk_x + 1, row, 1, 1, "west", { type = "input" })
+  self:add(ug, trunk_x - 1, row, 1, 1, "west", { type = "output" })
+  for y = C + 1, row do self:belt(trunk_x - 2, y, "north") end
+  self:belt(trunk_x - 2, C, "east")
+  self:belt(trunk_x - 1, C, "east")
+  return bottom
 end
 
 function M.nearest_tile(cands, ex, ey, range2)
@@ -657,6 +690,19 @@ function Layout:east_fluid(fluid, first_in_y, last_in_y)
   end
 end
 
+function M.solid_four(recipe)
+  if #recipe.ingredients ~= 4 or #recipe.results ~= 1 or recipe.results[1].type == "fluid" then return false end
+  for _, i in ipairs(recipe.ingredients) do
+    if i.type == "fluid" then return false end
+  end
+  return true
+end
+
+function M.four_pitch(f)
+  local c = grid.CONST
+  return c.B + 2 * f.C + 4 * f.S + 2 * (math.ceil(f.T / 2) * 2)
+end
+
 -- 전주(x0)·가운데 넣는 인서터를 뺀 칸 중 전주에 가장 가까운 칸이다.
 function M.long_offset(w) return w == 3 and 2 or 1 end
 
@@ -668,15 +714,18 @@ local function production_shape(input, f)
     end
   end
   -- 재료를 받는 정거장 띠가 북·서·동 셋뿐이다 → 재료 넷은 기계·모양을 바꿔도 받을 자리가 없다 (D#82).
+  -- 고체 넷만은 동쪽 띠에 정거장 둘이 들어가는 피치에서 받는다 (D#118).
   if #recipe.ingredients >= 4 then
-    return nil, { code = "does_not_fit", reason = "too_many_inputs" }
+    if not M.solid_four(recipe) then return nil, { code = "does_not_fit", reason = "too_many_inputs" } end
+    local min = M.four_pitch(f)
+    if f.L + grid.CONST.B < min then return nil, { code = "does_not_fit", reason = "inputs_pitch", min = min } end
   end
   local fluid = fluid_kind(input)
   if fluid == false then return nil, { code = "does_not_fit", reason = "fluid" } end
-  if #recipe.ingredients > ((fluid and not fluid.solid2 and not fluid.fluid2) and 2 or 3) then
+  if #recipe.ingredients > ((fluid and not fluid.solid2 and not fluid.fluid2) and 2 or fluid and 3 or 4) then
     return nil, { code = "does_not_fit", reason = "too_many_ingredients" }
   end
-  local three = not fluid and #recipe.ingredients == 3
+  local three = not fluid and #recipe.ingredients >= 3
   if three and not input.long_inserter then return nil, { code = "does_not_fit", reason = "too_many_ingredients" } end
   local w = input.machine.w
   local extra = f.fulgora and 1 or 0
@@ -777,7 +826,7 @@ local function three_limit(input, ings, per_output)
   if t and input.inserter_hand and not input.inserter_belt_stack then
     drop = math.min(by_hand(by_belt(t.drop, input.belt.speed), input.inserter_hand), lane)
   end
-  local a, b = ings[1].amount + ings[2].amount, ings[3].amount
+  local a, b = ings[1].amount + ings[2].amount, ings[3].amount + (ings[4] and ings[4].amount or 0)
   local function rate(r, need) return r and r * per_output / need or math.huge end
   local upper = math.min(drop, rate(near, a), rate(far, b))
   local lower = math.min(drop, rate(near, b), rate(far, a))
@@ -1213,7 +1262,10 @@ local function build_production(input, f, s, machines)
       lay:connect_row(first_pole_y, first_row_last, f.L - 6)
     end
   else
-    if s.three then lay:east_unload(recipe.ingredients[3].name, trunk_b, first_pole_y, first_row_last) end
+    if s.three then
+      local fourth = recipe.ingredients[4]
+      lay:east_unload(recipe.ingredients[3].name, trunk_b, first_pole_y, first_row_last, fourth and fourth.name, s.top)
+    end
     -- 하역 인서터는 벨트 한 줄에만 놓는다 → 재료가 1종이어도 서쪽 정거장이 간선 다른 줄을 채운다.
     local west_item = second and second.name or first_item
     -- 용해 블록의 첫 전주 행 (C − 1, C) 칸은 서쪽 하역 벨트라 한 행 아래에서 잇는다.
@@ -1276,9 +1328,30 @@ local function two_belt_input(input)
   return out
 end
 
+-- 많이 드는 두 재료를 벨트 A, 적게 드는 두 재료를 벨트 B 에 싣는다 (D#118).
+local function four_sorted(input)
+  local recipe = input.recipe
+  if not M.solid_four(recipe) then return input end
+  local list = {}
+  for k, i in ipairs(recipe.ingredients) do list[k] = { i = i, k = k } end
+  table.sort(list, function(p, q)
+    if p.i.amount ~= q.i.amount then return p.i.amount > q.i.amount end
+    return p.k < q.k
+  end)
+  local sorted = {}
+  for k, v in pairs(recipe) do sorted[k] = v end
+  sorted.ingredients = {}
+  for k, v in ipairs(list) do sorted.ingredients[k] = v.i end
+  local out = {}
+  for k, v in pairs(input) do out[k] = v end
+  out.recipe = sorted
+  return out
+end
+
 local function production(input, f)
   local chain = refinery_of(input)
   if chain then return refinery(input, f, chain) end
+  input = four_sorted(input)
   local plan, err = production_plan(input, f)
   local two = plan and two_belt_input(input)
   local alt = two and production_plan(two, f)
@@ -1637,7 +1710,8 @@ function M.unlock_error(input)
       end
     end
   end
-  if input.kind ~= "mining" and fluid == nil and #input.recipe.ingredients == 3 and input.long_inserter then
+  if input.kind ~= "mining" and fluid == nil and input.long_inserter
+    and (#input.recipe.ingredients == 3 or M.solid_four(input.recipe)) then
     needs[#needs + 1] = input.long_inserter.name
     needs[#needs + 1] = input.underground.name
   end
