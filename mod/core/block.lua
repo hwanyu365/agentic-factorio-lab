@@ -421,6 +421,10 @@ function M.fluid_side(machine)
   return one_side(machine.w, machine.fluid_inputs, machine.fluid_outputs)
 end
 
+function M.fluid_side_three(machine)
+  return M.fluid_side(machine) and machine.w == 3
+end
+
 function M.fluid_side_feed(machine)
   if not M.fluid_side(machine) or machine.w ~= 5 then return false end
   local left, right = false, false
@@ -453,6 +457,14 @@ local function melt_shape(recipe)
   return n >= 1 and n <= 2 and #recipe.results == 1 and recipe.results[1].type == "fluid"
 end
 
+local function feed_shape(recipe)
+  local fluids, solids = 0, 0
+  for _, i in ipairs(recipe.ingredients) do
+    if i.type == "fluid" then fluids = fluids + 1 else solids = solids + 1 end
+  end
+  return fluids == 1 and solids >= 1 and solids <= 2 and #recipe.results == 1 and recipe.results[1].type ~= "fluid"
+end
+
 local function has_fluid_input(recipe)
   for _, i in ipairs(recipe.ingredients) do
     if i.type == "fluid" then return true end
@@ -475,7 +487,7 @@ function M.machine_candidates(cands, recipe)
     if M.fluid_side(c) then side[#side + 1] = c end
   end
   if #corner > 0 then return corner end
-  if #side > 0 and side_shape(recipe) then return side end
+  if #side > 0 and (side_shape(recipe) or feed_shape(recipe)) then return side end
   return cands
 end
 
@@ -528,6 +540,10 @@ local function fluid_kind(input)
     and M.fluid_side_feed(input.machine) then
     return { solid = solids[1], fluid = fluids[1], side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
   end
+  if feed_shape(recipe) and M.fluid_side_three(input.machine) then
+    return { solid = solids[1], solid2 = solids[2], fluid = fluids[1], east = true, three = true,
+      side = input.machine.fluid_inputs[1].y > 0 and "south" or "north" }
+  end
   if melt_shape(recipe) and M.fluid_side_out(input.machine) then
     local north = input.machine.fluid_outputs[1].y < 0
     return { solid = solids[1], solid2 = solids[2], out = true, out_side = north and "north" or "south" }
@@ -576,7 +592,7 @@ local function production_shape(input, f)
   local w = input.machine.w
   local extra = f.fulgora and 1 or 0
   -- 넣는 행 다섯 칸이 모두 차 둘째 유체를 아래쪽 기계 쪽으로 넘길 자리가 없다 → 기계를 한 행씩 둔다.
-  local single = fluid and fluid.fluid2 ~= nil
+  local single = fluid and (fluid.fluid2 ~= nil or fluid.three == true)
   local s = { w = w, unit = 2 * w + 7 + extra + (three and 1 or 0), top = f.C + extra, W = f.L - 2 * f.C - 2,
     fluid = fluid, three = three, single = single }
   if single then s.unit = w + 5 + extra end
@@ -687,14 +703,16 @@ local function production_limits(input, f, s, per_machine)
   local prod = calc.productivity(input.machine, input.research_prod)
   local per_output = recipe.results[1].amount * (1 + prod)
   local solids = s.fluid and { s.fluid.solid, s.fluid.solid2 } or recipe.ingredients
-  local lane = #recipe.ingredients == 1 and f.P or f.P / 2
+  -- 3칸 유체 변 고체 블록의 고체 1종은 북쪽·서쪽 정거장이 간선 두 줄을 채운다.
+  local one = #recipe.ingredients == 1 or (s.fluid and s.fluid.three and not s.fluid.solid2)
+  local lane = one and f.P or f.P / 2
   local limit_in
   for _, ing in ipairs(solids) do
     limit_in = math.min(limit_in or math.huge, lane * per_output / ing.amount)
   end
   local machines = s.pairs * (s.single and 1 or 2) * s.per_row
   -- 유체 블록의 고체 재료와 재료 2종 블록의 재료는 재료마다 벨트 한 줄에 실린다.
-  local lanes = (#recipe.ingredients == 1 and not (s.fluid and s.fluid.fluid)) and 2 or 1
+  local lanes = ((#recipe.ingredients == 1 and not (s.fluid and s.fluid.fluid)) or one) and 2 or 1
   local out = s.fluid and s.fluid.out
   local per_inserter, inserter_max
   if s.three then
@@ -813,6 +831,26 @@ local function fluid_two_side_rows(lay, y, xs)
   for x = xs[1] + 3, f.L - f.C - 3 do lay:add(input.pipe, x, y + 1, 1, 1) end
   lay:add(ptg, f.L - f.C - 2, y + 1, 1, 1, "west")
   lay:add(ptg, f.L - f.C, y + 1, 1, 1, "east")
+end
+
+-- 넣는 행 세 칸이 인서터·배관·전주로 차 이웃 기계로 유체를 넘길 자리가 없다 → 기계마다 세로 배관이 아래 유체 행에서 받는다.
+local function fluid_three_rows(lay, r, material_y, xs)
+  local f, input = lay.f, lay.input
+  local ug, ptg = input.underground.name, input.pipe_to_ground.name
+  for _, x0 in ipairs(xs) do
+    lay:add(input.inserter, x0, r.in_y, 1, 1, r.from)
+    lay:add(input.pipe, x0 + 1, r.in_y, 1, 1)
+    lay:pole(x0 + 2, r.in_y)
+    lay:add(ug, x0, material_y, 1, 1, "east", { type = "input" })
+    lay:add(input.pipe, x0 + 1, material_y, 1, 1)
+    lay:add(ug, x0 + 2, material_y, 1, 1, "east", { type = "output" })
+  end
+  for x = f.C + 1, f.L - f.C - 3 do
+    if lay:free(x, material_y, 1, 1) then lay:belt(x, material_y, "east") end
+  end
+  for x = xs[1] + 1, f.L - f.C - 3 do lay:add(input.pipe, x, material_y + 1, 1, 1) end
+  lay:add(ptg, f.L - f.C - 2, material_y + 1, 1, 1, "west")
+  lay:add(ptg, f.L - f.C, material_y + 1, 1, 1, "east")
 end
 
 local function fluid_side_row(lay, y, xs, w)
@@ -986,7 +1024,11 @@ local function build_production(input, f, s, machines)
       row_xs[n] = xs
       first_row_last = first_row_last or xs[#xs]
       if #xs > 0 then
-        if fluid and fluid.side and solid then
+        if fluid and fluid.three then
+          fluid_three_rows(lay, r, material_y, xs)
+          first_in_y = first_in_y or material_y + 1
+          last_in_y = material_y + 1
+        elseif fluid and fluid.side and solid then
           fluid_side_feed_row(lay, r, xs, s.single, fluid.east)
           first_in_y = first_in_y or r.in_y
           last_in_y = r.in_y
@@ -1014,7 +1056,7 @@ local function build_production(input, f, s, machines)
       end
     end
     if piped and solid and not fluid.side then fluid_material_row(lay, material_y, row_xs[1]) end
-    if s.single and #row_xs[1] > 0 then
+    if s.single and not fluid.three and #row_xs[1] > 0 then
       fluid_two_side_rows(lay, material_y, row_xs[1])
       first_two_y, last_two_y = first_two_y or material_y + 1, material_y + 1
     end
@@ -1071,7 +1113,7 @@ local function build_production(input, f, s, machines)
     local east_y = fluid_out and s.top or first_pole_y
     lay:pole(first_row_last, east_y)
     lay:connect_row(east_y, first_row_last, f.L - 6)
-    lay:west_unload(second.name, second.name, first_pole_y)
+    lay:west_unload(second and second.name or first_item, second and second.name, first_pole_y)
   elseif piped then
     lay:west_fluid(fluid.fluid.name, last_in_y)
     if s.single then
@@ -1233,7 +1275,9 @@ function M.unlock_error(input)
     needs[#needs + 1] = input.pipe
     if fluid.fluid then
       needs[#needs + 1] = input.pipe_to_ground.name
-      if fluid.solid and (not fluid.side or fluid.fluid2) then needs[#needs + 1] = input.underground.name end
+      if fluid.solid and (not fluid.side or fluid.fluid2 or fluid.three) then
+        needs[#needs + 1] = input.underground.name
+      end
     end
   end
   if input.kind ~= "mining" and fluid == nil and #input.recipe.ingredients == 3 and input.long_inserter then
