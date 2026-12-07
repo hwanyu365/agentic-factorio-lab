@@ -304,37 +304,34 @@ end
 local function resolve_targets(surface, cfg, base, list, plan)
   local map = storage.blocks[surface.index]
   if base.kind == "mining" then
-    local picked, err = blocks.pick_mining(map, list, base.target, function(b, remaining)
+    local picked, skipped = blocks.pick_mining(map, list, base.target, function(b, remaining)
       local i = input.for_block(base, surface, cfg, b.bx, b.by)
       i.target = remaining
       return block.generate(i)
     end)
-    if not picked then return nil, err end
+    if not picked then return nil, skipped end
     local out = {}
     for k, p in ipairs(picked) do out[k] = { bx = p.bx, by = p.by, entities = p.plan.blocks[1].entities } end
-    return out
+    return out, nil, skipped
   end
   local err
   if not plan then
     plan, err = block.generate(base)
     if not plan then return nil, err end
   end
-  local picked
-  picked, err = blocks.pick_production(map, list, plan.blocks_needed)
-  if not picked then return nil, err end
+  local picked, skipped
+  picked, skipped = blocks.pick_production(map, list, plan.blocks_needed, function(b, k)
+    return block.check_blocked(input.for_block(base, surface, cfg, b.bx, b.by), { plan.blocks[k] }) == nil
+  end)
+  if not picked then return nil, skipped end
   local out = {}
-  for k, p in ipairs(picked) do
-    local i = input.for_block(base, surface, cfg, p.bx, p.by)
-    local blocked = block.check_blocked(i, { plan.blocks[k] })
-    if blocked then return nil, blocked end
-    out[k] = { bx = p.bx, by = p.by, entities = plan.blocks[k].entities }
-  end
-  return out
+  for k, p in ipairs(picked) do out[k] = { bx = p.bx, by = p.by, entities = plan.blocks[k].entities } end
+  return out, nil, skipped
 end
 
 function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   storage.blocks[surface.index] = storage.blocks[surface.index] or {}
-  local targets, err = resolve_targets(surface, cfg, base, list, plan)
+  local targets, err, skipped = resolve_targets(surface, cfg, base, list, plan)
   if not targets then return nil, err end
   local judge = placement.in_territory(cfg.origin, cfg.pitch, function(c) return surface.get_territory_for_chunk(c) end,
     function(t) return #t.get_segmented_units() > 0 end)
@@ -360,7 +357,7 @@ function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
     cells[k] = { bx = t.bx, by = t.by }
   end
   enqueue(jobs.from_parts(parts, game.tick), "blocks", player, surface, cells)
-  return cells
+  return cells, nil, skipped
 end
 
 function M.cursor_payload(plan, kind)

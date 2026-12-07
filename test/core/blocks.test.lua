@@ -44,6 +44,53 @@ TestBlocks["test TC#63 배치 작업을 큐에 넣으면 그 블록 항목이 �
   lu.assertEquals(blocks.pick_production(map, list({ 0, 0 }, { 1, 0 }), 1), list({ 1, 0 }))
 end
 
+TestBlocks["test TC#332 생산 배치는 붙일 블록이 배치 불가 칸에 걸린 후보를 건너뛰고 같은 블록을 다음 후보에 붙인다"] = function()
+  local tried = {}
+  local function fits(b, k)
+    tried[#tried + 1] = { b.bx, b.by, k }
+    return not (b.bx == 1 and b.by == 0)
+  end
+  local picked, skipped = blocks.pick_production({}, list({ 2, 0 }, { 1, 0 }, { 0, 0 }, { 0, 1 }), 2, fits)
+  lu.assertEquals(picked, list({ 0, 0 }, { 2, 0 }))
+  lu.assertEquals(skipped, 1)
+  lu.assertEquals(tried, { { 0, 0, 1 }, { 1, 0, 2 }, { 2, 0, 2 } })
+end
+
+TestBlocks["test TC#332 생산 배치는 블록마다 자리가 달라 같은 후보도 붙일 블록에 따라 판정한다"] = function()
+  local function fits(b, k) return not (b.bx == 0 and k == 1) end
+  local picked, skipped = blocks.pick_production({}, list({ 0, 0 }, { 1, 0 }), 2, fits)
+  lu.assertNil(picked)
+  lu.assertEquals(skipped, { code = "not_enough_clear_blocks", needed = 2, candidates = 2, skipped = 1 })
+end
+
+TestBlocks["test TC#332 건너뛴 후보가 있어 필요 수를 못 채우면 필요·후보·건너뛴 수와 함께 거부된다"] = function()
+  local map = {}
+  blocks.put(map, 3, 0, entry())
+  local function fits(b) return b.bx ~= 0 end
+  local picked, err = blocks.pick_production(map, list({ 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }), 3, fits)
+  lu.assertNil(picked)
+  lu.assertEquals(err, { code = "not_enough_clear_blocks", needed = 3, candidates = 3, skipped = 1 })
+end
+
+TestBlocks["test TC#332 건너뛴 후보가 없으면 성공 때 건너뛴 수 0, 실패 때 not_enough_blocks 다"] = function()
+  local function fits() return true end
+  local picked, skipped = blocks.pick_production({}, list({ 0, 0 }, { 1, 0 }), 1, fits)
+  lu.assertEquals(picked, list({ 0, 0 }))
+  lu.assertEquals(skipped, 0)
+  local _, err = blocks.pick_production({}, list({ 0, 0 }), 2, fits)
+  lu.assertEquals(err, { code = "not_enough_blocks", needed = 2, candidates = 1 })
+end
+
+TestBlocks["test TC#332 채굴 배치도 성공 때 건너뛴 수를 돌려준다"] = function()
+  local function generate(b, remaining)
+    if b.bx == 0 then return nil, { code = "blocked_tiles", tiles = { "1,1" } } end
+    return { capacity = 600, target = remaining }
+  end
+  local picked, skipped = blocks.pick_mining({}, list({ 0, 0 }, { 1, 0 }), 500, generate)
+  lu.assertEquals(#picked, 1)
+  lu.assertEquals(skipped, 1)
+end
+
 local function mining_gen(capacity_of)
   local calls = {}
   local function generate(b, remaining)

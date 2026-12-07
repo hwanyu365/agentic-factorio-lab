@@ -83,6 +83,9 @@ end
 TestLocale["test TC#80 안내는 코드별 로캘 키와 정한 순서의 값으로 만들어진다"] = function()
   lu.assertEquals(notice.localise({ code = "not_enough_blocks", needed = 3, candidates = 2 }),
     { "afl-notice.not_enough_blocks", 3, 2 })
+  lu.assertEquals(notice.localise({ code = "not_enough_clear_blocks", needed = 3, candidates = 4, skipped = 2 }),
+    { "afl-notice.not_enough_clear_blocks", 3, 4, 2 })
+  lu.assertEquals(notice.localise({ code = "blocks_skipped", count = 2 }), { "afl-notice.blocks_skipped", 2 })
   lu.assertEquals(notice.localise({ code = "not_enough_capacity", target = 1000, total = 600, skipped = 1 }),
     { "afl-notice.not_enough_capacity", 1000, 600, 1 })
   lu.assertEquals(notice.localise({ code = "blocked_tiles", tiles = { "1,2", "3,4" } }),
