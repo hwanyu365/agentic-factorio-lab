@@ -26,6 +26,7 @@ local consult = require("core.consult")
 local early = require("core.early")
 local steam = require("core.steam")
 local robots = require("core.robots")
+local bus = require("core.bus")
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
@@ -765,6 +766,12 @@ local function robots_calc(player)
   gui.message(player, "robots_msg", robots.view(r))
 end
 
+local function bus_calc(player)
+  local r, err = bus.plan(bus.inputs(gui.bus_input(player), input.bus(player.force)))
+  if not r then return notify(player, "bus_msg", err) end
+  gui.message(player, "bus_msg", bus.view(r))
+end
+
 local CLICKS = {
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
@@ -783,6 +790,7 @@ local CLICKS = {
   ["afl-early-give"] = early_give,
   ["afl-steam-give"] = steam_give,
   ["afl-robots-calc"] = robots_calc,
+  ["afl-bus-calc"] = bus_calc,
 }
 
 script.on_event(defines.events.on_gui_click, function(e)

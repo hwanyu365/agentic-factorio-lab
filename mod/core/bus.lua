@@ -1,0 +1,131 @@
+local M = {}
+
+M.TARGETS = { "automation-science-pack", "logistic-science-pack" }
+M.MAX_DEPTH = 20
+
+function M.inputs(target, protos)
+  return { target = target, recipe = protos.recipe, machine = protos.machine, belt = protos.belt }
+end
+
+local function positive(v)
+  return type(v) == "number" and v > 0 and v < math.huge
+end
+
+local function up(v)
+  return math.ceil(v - 1e-9)
+end
+
+local function smelting(recipe)
+  for _, c in ipairs(recipe.categories or {}) do
+    if c == "smelting" then return true end
+  end
+  return false
+end
+
+local function output(recipe, item)
+  for _, r in ipairs(recipe.results) do
+    if r.name == item and type(r.amount) == "number" and r.amount > 0 then return r.amount end
+  end
+end
+
+local function sorted(list)
+  table.sort(list, function(x, y)
+    if x.rate ~= y.rate then return x.rate > y.rate end
+    return x.item < y.item
+  end)
+  return list
+end
+
+function M.plan(a)
+  if not positive(a.target) then return nil, { code = "bad_target" } end
+  if not (a.belt and positive(a.belt.speed)) then return nil, { code = "bus_no_machine" } end
+  local made, raw, order = {}, {}, {}
+  local function visit(item, kind, rate, depth)
+    local recipe = kind == "item" and a.recipe(item)
+    local amount = recipe and output(recipe, item)
+    if not amount then
+      if not raw[item] then
+        raw[item] = { item = item, rate = 0, kind = kind }
+        order[#order + 1] = raw[item]
+      end
+      raw[item].rate = raw[item].rate + rate
+      return nil
+    end
+    if depth > M.MAX_DEPTH then return { code = "bus_cycle" } end
+    if not recipe.enabled then return { code = "locked", tech = recipe.tech } end
+    local machine = a.machine(recipe)
+    if not (machine and positive(machine.speed)) then return { code = "bus_no_machine" } end
+    local entry = made[item]
+    if not entry then
+      entry = { item = item, rate = 0, recipe = recipe, machine = machine, amount = amount }
+      made[item] = entry
+    end
+    entry.rate = entry.rate + rate
+    local crafts = rate / (amount * (1 + (machine.base_productivity or 0)))
+    for _, i in ipairs(recipe.ingredients) do
+      local err = visit(i.name, i.type, crafts * i.amount, depth + 1)
+      if err then return err end
+    end
+    return nil
+  end
+  for _, t in ipairs(M.TARGETS) do
+    local err = visit(t, "item", a.target, 1)
+    if err then return nil, err end
+  end
+  local belt = a.belt.speed * 480 * 60
+  local out = { bus = {}, lines = {}, raw = sorted(order) }
+  for item, e in pairs(made) do
+    local per = 60 * e.machine.speed / e.recipe.energy * e.amount * (1 + (e.machine.base_productivity or 0))
+    local row = { item = item, rate = e.rate, machines = math.max(1, up(e.rate / per)), machine = e.machine.name }
+    if smelting(e.recipe) then
+      row.belts = up(e.rate / belt)
+      out.bus[#out.bus + 1] = row
+    else
+      out.lines[#out.lines + 1] = row
+    end
+  end
+  sorted(out.bus)
+  sorted(out.lines)
+  return out
+end
+
+local function round(v)
+  return math.floor(v * 10 + 0.5) / 10
+end
+
+local function icon(kind, name)
+  return "[" .. kind .. "=" .. name .. "]"
+end
+
+-- 로컬라이즈 문자열 하나는 매개변수 20개까지다 → 넘으면 앞부분을 한 겹 감싼다.
+local function join(parts)
+  local out = { "" }
+  for i, p in ipairs(parts) do
+    if i > 1 then out[#out + 1] = ", " end
+    out[#out + 1] = p
+    if #out >= 19 then out = { "", out } end
+  end
+  return out
+end
+
+function M.view(r)
+  local bus, lines, raw = {}, {}, {}
+  for _, e in ipairs(r.bus) do
+    bus[#bus + 1] = {
+      "afl-bus.bus-item", icon("item", e.item), round(e.rate), e.belts, icon("item", e.machine), e.machines,
+    }
+  end
+  for _, e in ipairs(r.lines) do
+    lines[#lines + 1] = {
+      "afl-bus.line-item", icon("item", e.item), round(e.rate), icon("item", e.machine), e.machines,
+    }
+  end
+  for _, e in ipairs(r.raw) do
+    raw[#raw + 1] = { "afl-bus.raw-item", icon(e.kind, e.item), round(e.rate) }
+  end
+  return {
+    "", { "afl-bus.bus", join(bus) }, "\n", { "afl-bus.lines", join(lines) }, "\n", { "afl-bus.raw", join(raw) },
+  }
+end
+
+return M

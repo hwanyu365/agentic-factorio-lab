@@ -1,0 +1,223 @@
+local lu = require("luaunit")
+local bus = require("core.bus")
+local notice = require("core.notice")
+
+local function item(name, amount) return { type = "item", name = name, amount = amount or 1 } end
+
+local function R(name, energy, ingredients, amount, category)
+  return {
+    name = name, energy = energy, ingredients = ingredients, results = { item(name, amount) },
+    categories = { category or "crafting" }, enabled = true,
+  }
+end
+
+local function recipes()
+  return {
+    ["automation-science-pack"] = R("automation-science-pack", 5, { item("copper-plate"), item("iron-gear-wheel") }),
+    ["logistic-science-pack"] = R("logistic-science-pack", 6, { item("inserter"), item("transport-belt") }),
+    inserter = R("inserter", 0.5, { item("electronic-circuit"), item("iron-gear-wheel"), item("iron-plate") }),
+    ["transport-belt"] = R("transport-belt", 0.5, { item("iron-plate"), item("iron-gear-wheel") }, 2),
+    ["electronic-circuit"] = R("electronic-circuit", 0.5, { item("iron-plate"), item("copper-cable", 3) }),
+    ["copper-cable"] = R("copper-cable", 0.5, { item("copper-plate") }, 2),
+    ["iron-gear-wheel"] = R("iron-gear-wheel", 0.5, { item("iron-plate", 2) }),
+    ["iron-plate"] = R("iron-plate", 3.2, { item("iron-ore") }, 1, "smelting"),
+    ["copper-plate"] = R("copper-plate", 3.2, { item("copper-ore") }, 1, "smelting"),
+  }
+end
+
+local ASSEMBLER = { name = "assembling-machine-1", speed = 0.5, base_productivity = 0 }
+local FURNACE = { name = "stone-furnace", speed = 1, base_productivity = 0 }
+local YELLOW = { name = "transport-belt", speed = 0.03125 }
+
+local function protos(over)
+  over = over or {}
+  local t = over.recipes or recipes()
+  return {
+    recipe = function(name) return t[name] end,
+    machine = function(recipe)
+      if recipe.categories[1] == "smelting" then return over.furnace or FURNACE end
+      return over.assembler or ASSEMBLER
+    end,
+    belt = over.belt or YELLOW,
+  }
+end
+
+local function by_item(list)
+  local out = {}
+  for _, e in ipairs(list) do out[e.item] = e end
+  return out
+end
+
+local function order(list)
+  local out = {}
+  for _, e in ipairs(list) do out[#out + 1] = e.item end
+  return out
+end
+
+TestBus = {}
+
+TestBus["test TC#315 3단계 기본값의 버스 재료·생산 라인·원광과 분당 양 순서"] = function()
+  local r = assert(bus.plan(bus.inputs(30, protos())))
+  local b = by_item(r.bus)
+  lu.assertEquals(order(r.bus), { "iron-plate", "copper-plate" })
+  lu.assertAlmostEquals(b["iron-plate"].rate, 225, 1e-9)
+  local iron = b["iron-plate"]
+  lu.assertEquals({ iron.belts, iron.machines, iron.machine }, { 1, 12, "stone-furnace" })
+  lu.assertAlmostEquals(b["copper-plate"].rate, 75, 1e-9)
+  lu.assertEquals({ b["copper-plate"].belts, b["copper-plate"].machines }, { 1, 4 })
+  lu.assertEquals(order(r.lines), {
+    "copper-cable", "iron-gear-wheel", "automation-science-pack", "electronic-circuit", "inserter",
+    "logistic-science-pack", "transport-belt",
+  })
+  local want = {
+    ["iron-gear-wheel"] = { 75, 2 }, ["copper-cable"] = { 90, 1 }, ["electronic-circuit"] = { 30, 1 },
+    inserter = { 30, 1 }, ["transport-belt"] = { 30, 1 }, ["automation-science-pack"] = { 30, 5 },
+    ["logistic-science-pack"] = { 30, 6 },
+  }
+  for _, e in ipairs(r.lines) do
+    lu.assertAlmostEquals(e.rate, want[e.item][1], 1e-9, e.item)
+    lu.assertEquals(e.machines, want[e.item][2], e.item)
+    lu.assertEquals(e.machine, "assembling-machine-1", e.item)
+  end
+  lu.assertEquals(order(r.raw), { "iron-ore", "copper-ore" })
+  lu.assertAlmostEquals(r.raw[1].rate, 225, 1e-9)
+  lu.assertAlmostEquals(r.raw[2].rate, 75, 1e-9)
+  lu.assertEquals(r.raw[1].kind, "item")
+end
+
+TestBus["test TC#316 기계 속도·결과 수량·기본 생산성·벨트 속도가 식대로 들어간다"] = function()
+  local fast = protos({
+    assembler = { name = "assembling-machine-2", speed = 0.75, base_productivity = 0 },
+    furnace = { name = "electric-furnace", speed = 2, base_productivity = 0.5 },
+    belt = { name = "express-transport-belt", speed = 0.09375 },
+  })
+  local r = assert(bus.plan(bus.inputs(300, fast)))
+  local b, l = by_item(r.bus), by_item(r.lines)
+  -- 철판 2250/분 ÷ 1.5(생산성) = 1500 광석/분, 용광로 하나 60×2÷3.2×1.5 = 56.25/분
+  lu.assertAlmostEquals(b["iron-plate"].rate, 2250, 1e-9)
+  lu.assertEquals({ b["iron-plate"].belts, b["iron-plate"].machines }, { 1, 40 })
+  lu.assertAlmostEquals(by_item(r.raw)["iron-ore"].rate, 1500, 1e-9)
+  -- 구리선 900/분, 기계 하나 60×0.75÷0.5×2 = 180/분
+  lu.assertAlmostEquals(l["copper-cable"].rate, 900, 1e-9)
+  lu.assertEquals(l["copper-cable"].machines, 5)
+  lu.assertEquals(l["copper-cable"].machine, "assembling-machine-2")
+end
+
+TestBus["test TC#317 목표·꺼진 레시피·기계 없음·순환 실패"] = function()
+  for _, t in ipairs({ 0, -1, math.huge, -math.huge, 0 / 0, "30" }) do
+    local r, err = bus.plan(bus.inputs(t, protos()))
+    lu.assertNil(r)
+    lu.assertEquals(err, { code = "bad_target" }, tostring(t))
+  end
+  local t = recipes()
+  t["iron-gear-wheel"].enabled = false
+  t["iron-gear-wheel"].tech = "automation"
+  t["logistic-science-pack"].enabled = false
+  t["logistic-science-pack"].tech = "logistic-science-pack"
+  local _, err = bus.plan(bus.inputs(30, protos({ recipes = t })))
+  lu.assertEquals(err, { code = "locked", tech = "automation" })
+  t = recipes()
+  t["logistic-science-pack"].enabled = false
+  t["logistic-science-pack"].tech = "logistic-science-pack"
+  _, err = bus.plan(bus.inputs(30, protos({ recipes = t })))
+  lu.assertEquals(err, { code = "locked", tech = "logistic-science-pack" })
+  local none = protos()
+  none.machine = function(recipe) if recipe.name ~= "copper-cable" then return ASSEMBLER end end
+  _, err = bus.plan(bus.inputs(30, none))
+  lu.assertEquals(err, { code = "bus_no_machine" })
+  t = recipes()
+  t["copper-cable"].enabled = false
+  t["copper-cable"].tech = "electronics"
+  none = protos({ recipes = t })
+  none.machine = function(recipe) if recipe.name ~= "copper-cable" then return ASSEMBLER end end
+  _, err = bus.plan(bus.inputs(30, none))
+  lu.assertEquals(err, { code = "locked", tech = "electronics" })
+  none = protos()
+  none.machine = function(recipe)
+    if recipe.name == "inserter" then return { name = "broken", speed = 0, base_productivity = 0 } end
+    return ASSEMBLER
+  end
+  _, err = bus.plan(bus.inputs(30, none))
+  lu.assertEquals(err, { code = "bus_no_machine" })
+  for _, belt in ipairs({ false, { name = "transport-belt", speed = 0 } }) do
+    local p = protos()
+    p.belt = belt or nil
+    _, err = bus.plan(bus.inputs(30, p))
+    lu.assertEquals(err, { code = "bus_no_machine" })
+  end
+  t = recipes()
+  t["iron-plate"].ingredients = { item("iron-gear-wheel") }
+  _, err = bus.plan(bus.inputs(30, protos({ recipes = t })))
+  lu.assertEquals(err, { code = "bus_cycle" })
+end
+
+TestBus["test TC#317 유체 재료·결과에 품목이 없는 레시피는 원광이고 시간 0 레시피는 기계 1대다"] = function()
+  local t = recipes()
+  t["iron-plate"].ingredients = { item("iron-ore"), { type = "fluid", name = "water", amount = 10 } }
+  local r = assert(bus.plan(bus.inputs(30, protos({ recipes = t }))))
+  local raw = by_item(r.raw)
+  lu.assertEquals(raw.water.kind, "fluid")
+  lu.assertAlmostEquals(raw.water.rate, 2250, 1e-9)
+  t = recipes()
+  t["copper-cable"].results = { item("copper-wire", 2) }
+  t["iron-gear-wheel"].results = { item("iron-gear-wheel", 0) }
+  t["copper-plate"].energy = 0
+  r = assert(bus.plan(bus.inputs(30, protos({ recipes = t }))))
+  raw = by_item(r.raw)
+  lu.assertAlmostEquals(raw["copper-cable"].rate, 90, 1e-9)
+  lu.assertAlmostEquals(raw["iron-gear-wheel"].rate, 75, 1e-9)
+  lu.assertEquals(by_item(r.bus)["copper-plate"].machines, 1)
+end
+
+local function locale_keys(lang)
+  local keys, section = {}, nil
+  for line in io.lines("mod/locale/" .. lang .. "/locale.cfg") do
+    local name = line:match("^%[(.+)%]$")
+    if name then
+      section = name
+    else
+      local k = line:match("^([^=]+)=")
+      if k then keys[section .. "." .. k] = true end
+    end
+  end
+  return keys
+end
+
+TestBus["test TC#318 결과 줄은 버스·생산·원광 세 줄이고 문구 키가 있다"] = function()
+  local v = bus.view(assert(bus.plan(bus.inputs(30, protos()))))
+  lu.assertEquals(v[1], "")
+  lu.assertEquals(v[2], { "afl-bus.bus", { "",
+    { "afl-bus.bus-item", "[item=iron-plate]", 225, 1, "[item=stone-furnace]", 12 }, ", ",
+    { "afl-bus.bus-item", "[item=copper-plate]", 75, 1, "[item=stone-furnace]", 4 } } })
+  lu.assertEquals(v[3], "\n")
+  lu.assertEquals(v[4][1], "afl-bus.lines")
+  lu.assertEquals(v[4][2][2], { "afl-bus.line-item", "[item=copper-cable]", 90, "[item=assembling-machine-1]", 1 })
+  lu.assertEquals(v[5], "\n")
+  lu.assertEquals(v[6], { "afl-bus.raw", { "",
+    { "afl-bus.raw-item", "[item=iron-ore]", 225 }, ", ", { "afl-bus.raw-item", "[item=copper-ore]", 75 } } })
+  local t = recipes()
+  t["iron-plate"].ingredients = { { type = "fluid", name = "water", amount = 1 } }
+  v = bus.view(assert(bus.plan(bus.inputs(1, protos({ recipes = t })))))
+  lu.assertEquals(v[6][2][2], { "afl-bus.raw-item", "[fluid=water]", 7.5 })
+  local many = {}
+  for i = 1, 30 do many[i] = { item = "x" .. i, rate = 1, kind = "item" } end
+  local joined = bus.view({ bus = {}, lines = {}, raw = many })[6][2]
+  lu.assertTrue(#joined <= 20)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    for _, k in ipairs({ "afl-bus.bus", "afl-bus.lines", "afl-bus.raw", "afl-bus.bus-item", "afl-bus.line-item",
+      "afl-bus.raw-item", "afl-gui.bus-title", "afl-gui.bus-target", "afl-gui.bus-calc", "afl-notice.bus_cycle",
+      "afl-notice.bad_target", "afl-notice.locked", "afl-notice.bus_no_machine" }) do
+      lu.assertTrue(keys[k], lang .. " " .. k)
+    end
+  end
+  lu.assertEquals(notice.localise({ code = "bus_cycle" }), { "afl-notice.bus_cycle" })
+end
+
+TestBus["test TC#319 메인버스 계획 모듈은 게임 전역을 쓰지 않는다"] = function()
+  local text = io.open("mod/core/bus.lua"):read("*a")
+  for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do
+    lu.assertNil(text:find("%f[%w_]" .. name .. "%f[^%w_]"), name)
+  end
+  lu.assertTrue(#text > 0)
+end
