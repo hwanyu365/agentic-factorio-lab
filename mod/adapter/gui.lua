@@ -44,6 +44,15 @@ local function progress_tab(pane, r)
   r.steam_target.style.width = 60
   steam.add({ type = "button", name = "afl-steam-give", caption = { "afl-gui.steam-give" } })
   r.steam_msg = flow.add({ type = "label" })
+  flow.add({ type = "label", caption = { "afl-gui.bus-title" } }).style.font = "default-bold"
+  local bus = flow.add({ type = "flow", direction = "horizontal" })
+  bus.add({ type = "label", caption = { "afl-gui.bus-target" } })
+  r.bus_target = bus.add({ type = "textfield", name = "afl-bus-target", text = "30", numeric = true })
+  r.bus_target.style.width = 60
+  bus.add({ type = "button", name = "afl-bus-calc", caption = { "afl-gui.bus-calc" } })
+  r.bus_msg = flow.add({ type = "label" })
+  r.bus_msg.style.single_line = false
+  r.bus_msg.style.maximal_width = 420
   flow.add({ type = "label", caption = { "afl-gui.robots-title" } }).style.font = "default-bold"
   local robots = flow.add({ type = "flow", direction = "horizontal" })
   robots.add({ type = "label", caption = { "afl-gui.robots-target" } })
@@ -370,6 +379,12 @@ function M.steam_input(player)
   local r = refs(player.index)
   if not alive(r.steam_target) then return nil end
   return tonumber(r.steam_target.text)
+end
+
+function M.bus_input(player)
+  local r = refs(player.index)
+  if not alive(r.bus_target) then return nil end
+  return tonumber(r.bus_target.text)
 end
 
 function M.robots_input(player)
