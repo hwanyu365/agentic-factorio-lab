@@ -170,15 +170,17 @@ local function recipe_filters()
   return out
 end
 
-local KINDS = { "production", "mining", "power" }
-local KIND_INDEX = { production = 1, mining = 2, power = 3 }
+local KINDS = { "production", "mining", "power", "nuclear" }
+local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4 }
 
 local function plan_tab(pane, r)
   local flow = content(pane, { "afl-gui.tab-plan" })
   local row = line_row(flow)
   r.kind = row.add({
     type = "drop-down", name = "afl-kind", selected_index = 1,
-    items = { { "afl-gui.kind-production" }, { "afl-gui.kind-mining" }, { "afl-gui.kind-power" } },
+    items = {
+      { "afl-gui.kind-production" }, { "afl-gui.kind-mining" }, { "afl-gui.kind-power" }, { "afl-gui.kind-nuclear" },
+    },
   })
   r.recipe = row.add({
     type = "choose-elem-button", name = "afl-recipe", elem_type = "recipe", elem_filters = recipe_filters(),
@@ -580,10 +582,11 @@ function M.request(player)
   local r = refs(player.index)
   if not alive(r.kind) then return nil end
   local kind = KINDS[r.kind.selected_index] or "production"
+  local picks = kind == "production" or kind == "mining"
   return {
     kind = kind,
-    recipe = kind ~= "power" and r.recipe.elem_value or nil,
-    resource = kind ~= "power" and r.resource.elem_value or nil,
+    recipe = picks and r.recipe.elem_value or nil,
+    resource = picks and r.resource.elem_value or nil,
     target = tonumber(r.target.text),
     cursor = r.delivery.selected_index == 2,
   }

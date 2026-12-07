@@ -112,6 +112,7 @@ local function base_input(player, request, surface)
     return input.mining(player.force, surface, cfg, request)
   end
   if request.kind == "power" then return input.power(player.force, surface, cfg, request) end
+  if request.kind == "nuclear" then return input.nuclear(player.force, surface, cfg, request) end
   if not request.recipe then return nil, { code = "no_recipe" } end
   return input.production(player.force, surface, cfg, request)
 end
@@ -156,6 +157,13 @@ local function calculate(player)
     return gui.message(player, "plan_msg", notice.localise({
       code = "power_calculated", capacity = fmt(plan.capacity / 1e6), panels = plan.panels,
       accumulators = plan.accumulators, blocks = plan.blocks_needed,
+    }))
+  end
+  if base.kind == "nuclear" then
+    return gui.message(player, "plan_msg", notice.localise({
+      code = "nuclear_calculated", capacity = fmt(plan.capacity / 1e6), reactors = plan.reactors,
+      exchangers = plan.exchangers, turbines = plan.turbines, water = fmt(plan.water),
+      fuel = string.format("%.2f", plan.fuel), blocks = plan.blocks_needed,
     }))
   end
   local lines = {}

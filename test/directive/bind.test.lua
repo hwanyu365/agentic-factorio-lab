@@ -68,6 +68,14 @@ TestDirectiveBind["test TC#267 전력 블록은 종류 power 와 목표 MW 로 �
   lu.assertEquals(list[1].blocks, { [0] = { [0] = { kind = "power", inputs = { mw = 30 }, status = "planned" } } })
 end
 
+TestDirectiveBind["test TC#364 원자력 블록은 종류 nuclear 와 목표 MW 로 내보낸다"] = function()
+  local s = surfaces()[1]
+  s.blocks = { [0] = { [0] = { kind = "nuclear", force = "player", state = "planned",
+    request = { kind = "nuclear", target = 320 } } } }
+  local list = bind.export_surfaces({ s }, "player")
+  lu.assertEquals(list[1].blocks, { [0] = { [0] = { kind = "nuclear", inputs = { mw = 320 }, status = "planned" } } })
+end
+
 TestDirectiveBind["test TC#101 결과 줄 문구는 사유 키·안내·문자열을 구분해 고른다"] = function()
   lu.assertEquals(bind.reason_text({ status = "skipped", reason = "not-approved" }), { "afl-reason.not-approved" })
   local t = bind.reason_text({ status = "failed", reason = "overlap", notice = { code = "overlap", count = 3 } })

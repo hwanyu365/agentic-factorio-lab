@@ -404,4 +404,21 @@ function F.power(overrides)
   return input
 end
 
+function F.nuclear(overrides)
+  local input = F.production({
+    kind = "nuclear",
+    target = 100,
+    reactor = { name = "nuclear-reactor", w = 5, h = 5, power = 40e6, bonus = 1 },
+    exchanger = { name = "heat-exchanger", w = 3, h = 2, power = 10e6, steam = 10e6 / (485 * 200) },
+    turbine = { name = "steam-turbine", w = 3, h = 5, steam = 60, power = 60 * 485 * 200 },
+    heat_pipe = "heat-pipe",
+    fuel = { name = "uranium-fuel-cell", burnt = "depleted-uranium-fuel-cell", value = 8e9 },
+    pump = { name = "pump", speed = 1200 },
+    pipe = "pipe",
+  })
+  input.recipe, input.machine = nil, nil
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 return F

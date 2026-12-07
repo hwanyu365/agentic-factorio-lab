@@ -1794,6 +1794,134 @@ local function mining(input, f)
   }
 end
 
+local first_locked
+
+local NUCLEAR_PLANETS = { nauvis = true, vulcanus = true, gleba = true }
+local NUCLEAR_SIZES = { reactor = { 5, 5 }, exchanger = { 3, 2 }, turbine = { 3, 5 } }
+
+local function nuclear_numbers(input)
+  local r, x, t = input.reactor, input.exchanger, input.turbine
+  local heat = 2 * r.power * (1 + r.bonus)
+  local h = math.ceil(heat / x.power - 1e-9)
+  local per = math.ceil(x.steam / t.steam - 1e-9)
+  return {
+    heat = heat, h = h, hn = math.ceil(h / 2), per = per,
+    capacity = math.min(heat, h * x.power, h * per * t.power),
+    water = h * x.steam, fuel = 2 * 60 * r.power / input.fuel.value,
+  }
+end
+
+-- 서쪽 펌프 열의 전주는 배관이 지나는 칸이면 위·아래 칸에 둔다 → 공급 주기 칸이 막혀도 펌프 사이가 끊기지 않는다.
+function Layout:pump_poles(top, bottom)
+  for _, y in ipairs(self:row_xs(top, bottom)) do
+    if self:free(5, y, 1, 1) then
+      self:pole(5, y)
+    else
+      self:pole(5, y - 1)
+      self:pole(5, y + 1)
+    end
+  end
+end
+
+-- 열교환기 기둥을 둘씩 묶고 묶음 안 1칸 틈에 전주를 둔다 → 틈 전주 하나가 양쪽 터빈 기둥에 닿는다.
+-- 열 축 서쪽 끝 배관이 두 열교환기 행의 물 연결에 닿고, 묶음 안 틈은 배관이, 묶음 사이는 열교환기끼리 물 연결을 잇는다 (D#130).
+local function build_nuclear(input, f, n)
+  local lay = new_layout(input, f)
+  lay.poles = {}
+  local L, C = f.L, f.C
+  local r, x, t = input.reactor, input.exchanger, input.turbine
+  local H = n.per * t.h
+  local ux, uy = C + 1, C + 3
+  local Y = uy + H + x.h
+  local function column_x(i) return ux + 1 + (2 * x.w + 1) * math.floor(i / 2) + (x.w + 1) * (i % 2) end
+  local R = column_x(n.hn - 1) + x.w
+  local E = R + 2 * r.w
+  local yb = Y + 1 + x.h + H
+  if E >= L - C - 1 or yb >= L - 6 then return nil end
+  local rows = { { count = n.hn, hx_y = Y - x.h, dir = "north" }, { count = n.h - n.hn, hx_y = Y + 1, dir = "south" } }
+  for _, row in ipairs(rows) do
+    local north = row.dir == "north"
+    for i = 0, row.count - 1 do
+      local hx = column_x(i)
+      lay:add(x.name, hx, row.hx_y, x.w, x.h, row.dir)
+      for k = 0, n.per - 1 do
+        local ty = north and row.hx_y - (k + 1) * t.h or row.hx_y + x.h + k * t.h
+        lay:add(t.name, hx, ty, t.w, t.h)
+        if i % 2 == 0 then lay:pole(hx + x.w, ty + math.floor(t.h / 2)) end
+      end
+      if i % 2 == 1 then lay:add(input.pipe, hx - 1, north and Y - 1 or Y + 1, 1, 1) end
+    end
+  end
+  for hx = ux + 1, R - 1 do lay:add(input.heat_pipe, hx, Y, 1, 1) end
+  local ry = Y - math.floor(r.h / 2)
+  lay:add(r.name, R, ry, r.w, r.h)
+  lay:add(r.name, R + r.w, ry, r.w, r.h)
+  local _, first_n, last_n = lay:station("unload", input.fuel.name)
+  for y = 3, uy - 2 do lay:belt(C, y, "south") end
+  for bx = C, R do lay:belt(bx, uy - 1, "east") end
+  for y = uy - 1, Y - 5 do lay:belt(R + 1, y, "south") end
+  for bx = R + 1, R + 2 * r.w - 2 do lay:belt(bx, Y - 4, "east") end
+  local fx = { R + r.w - 2, R + r.w + 1 }
+  for _, ix in ipairs(fx) do
+    lay:add(input.inserter, ix, Y - 3, 1, 1, "north")
+    lay:add(input.inserter, ix, Y + 3, 1, 1, "north")
+  end
+  local _, first_s, last_s = lay:station("load", input.fuel.burnt)
+  local out_x = L - C - 1
+  for bx = fx[1], out_x - 1 do lay:belt(bx, Y + 4, "east") end
+  for y = Y + 4, L - 5 do lay:belt(out_x, y, "south") end
+  lay:belt(out_x, L - 4, "west")
+  local bottom = lay:station("unload", "water", { west = true, pumps = true, kind = "fluid" })
+  local top = math.huge
+  for _, e in ipairs(lay.entities) do
+    if e.name == input.pump.name then top = math.min(top, e.y) end
+  end
+  for y = math.min(top, Y), math.max(bottom, Y) do lay:add(input.pipe, 4, y, 1, 1) end
+  for px = 5, ux - 1 do lay:add(input.pipe, px, Y, 1, 1) end
+  for y = Y - 1, Y + 1 do lay:add(input.pipe, ux, y, 1, 1) end
+  lay:pole_row(uy - 2, ux, E)
+  lay:pole_row(yb, ux, E)
+  lay:connect_column(E, uy - 2, yb)
+  lay:pole(fx[1] + 1, Y - 3)
+  lay:pole(fx[1] + 1, Y + 3)
+  lay:connect_row(Y - 3, fx[1] + 1, E)
+  lay:connect_row(Y + 3, fx[1] + 1, E)
+  lay:pole_row(4, first_n, last_n)
+  lay:connect_column(first_n, 4, uy - 2)
+  lay:pole_row(L - 5, first_s, last_s)
+  lay:pole(first_s, yb)
+  lay:connect_column(first_s, yb, L - 5)
+  lay:pump_poles(top, bottom)
+  lay:connect_column(5, top, uy - 2)
+  lay:connect_row(uy - 2, 5, ux)
+  return { entities = lay.entities, tracks = lay.tracks }
+end
+
+local function nuclear(input, f)
+  if not NUCLEAR_PLANETS[input.planet or ""] then return nil, { code = "unsupported_planet", planet = input.planet } end
+  local locked = first_locked(input, {
+    input.reactor.name, input.exchanger.name, input.turbine.name, input.heat_pipe, input.pump.name, input.pipe,
+    input.belt.name, input.inserter, input.pole.name, input.rail, input.stop, input.signal,
+  })
+  if locked then return nil, locked end
+  local NO_UNIT = { code = "does_not_fit", reason = "no_unit" }
+  for k, size in pairs(NUCLEAR_SIZES) do
+    if input[k].w ~= size[1] or input[k].h ~= size[2] then return nil, NO_UNIT end
+  end
+  local n = nuclear_numbers(input)
+  local shared = build_nuclear(input, f, n)
+  if not shared then return nil, NO_UNIT end
+  local count = math.ceil(input.target * 1e6 / n.capacity - 1e-9)
+  local too_many = grid.too_many_blocks(count)
+  if too_many then return nil, too_many end
+  local blocks = {}
+  for i = 1, count do blocks[i] = shared end
+  return {
+    capacity = n.capacity, blocks_needed = count, blocks = blocks, reactors = 2, exchangers = n.h,
+    turbines = n.h * n.per, water = n.water, fuel = n.fuel,
+  }
+end
+
 local function refinery_needs(input, chain)
   local needs = { input.recipe.name, input.machine.name, chain.x_crack.recipe.name, chain.y_crack.recipe.name,
     chain.x_crack.machine.name, chain.y_crack.machine.name, input.pole.name, input.rail, input.stop, input.signal }
@@ -1804,7 +1932,7 @@ local function refinery_needs(input, chain)
   return needs
 end
 
-local function first_locked(input, needs)
+first_locked = function(input, needs)
   for _, name in ipairs(needs) do
     if not input.enabled[name] then return { code = "locked", tech = input.unlocked_by[name] } end
   end
@@ -1852,6 +1980,8 @@ function M.generate(input)
   local plan, err
   if input.kind == "power" then
     plan, err = power.generate(input, frame(input).L)
+  elseif input.kind == "nuclear" then
+    plan, err = nuclear(input, frame(input))
   else
     if not M.SUPPORTED_PLANETS[input.planet or ""] then
       return nil, { code = "unsupported_planet", planet = input.planet }
