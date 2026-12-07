@@ -109,6 +109,11 @@ function M.view(result, shown)
   }
 end
 
+function M.hud(result)
+  local v = M.view(result)
+  return { title = v.title, next = v.next and { "", { "afl-progress.next" }, " ", v.goals[v.next] } }
+end
+
 function M.researched(techs)
   local out = {}
   for name, t in pairs(techs) do

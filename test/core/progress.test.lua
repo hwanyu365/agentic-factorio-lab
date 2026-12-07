@@ -233,3 +233,18 @@ TestProgress["test TC#339 보기는 보이는 단계 제목·다음 할 일 순�
     end
   end
 end
+
+TestProgress["test TC#341 패널 보기는 현재 단계 제목과 다음 할 일 줄이고 다음 할 일이 없으면 그 줄이 없다"] = function()
+  local h = progress.hud(progress.evaluate({ ["steam-power"] = true }, {}))
+  lu.assertEquals(h.title, { "afl-progress.title", 1, 8, { "afl-progress.stage-start" } })
+  local line = { "afl-progress.goal-tech", { "afl-progress.todo" }, { "technology-name.electronics" } }
+  lu.assertEquals(h.next, { "", { "afl-progress.next" }, " ", line })
+  h = progress.hud(progress.evaluate(all_done()))
+  lu.assertEquals(h.title, { "afl-progress.title-complete", 8, 8, { "afl-progress.stage-megabase" } })
+  lu.assertNil(h.next)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    lu.assertTrue(keys["mod-setting-name.afl-hud"], lang .. " setting")
+    lu.assertTrue(keys["afl-gui.open-window"], lang .. " open-window")
+  end
+end

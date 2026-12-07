@@ -60,8 +60,15 @@ local function bump_epoch(force)
   storage.plan_epoch[force.name] = (storage.plan_epoch[force.name] or 0) + 1
 end
 
-script.on_init(init)
-script.on_configuration_changed(init)
+local update_hud
+
+local function start()
+  init()
+  for _, player in pairs(game.players) do update_hud(player) end
+end
+
+script.on_init(start)
+script.on_configuration_changed(start)
 
 local function notify(player, where, n)
   local text = notice.localise(n)
@@ -646,6 +653,22 @@ local function show_progress(player, keep)
   gui.set_consulted(player, player_data(player).consulted, CONSULT_FILE)
 end
 
+update_hud = function(player)
+  if not (player and player.valid) then return end
+  gui.ensure_button(player)
+  if not settings.get_player_settings(player)["afl-hud"].value then return gui.show_hud(player, nil) end
+  local force = player.force
+  local _, _, flow = nauvis_stats(force)
+  local result = progress.evaluate(progress.researched(force.technologies), progress.production(flow))
+  gui.show_hud(player, progress.hud(result))
+end
+
+local function update_huds(players)
+  for _, player in pairs(players) do
+    if player.connected then update_hud(player) end
+  end
+end
+
 local function export_consult(player)
   local force = player.force
   local nauvis, stats, flow = nauvis_stats(force)
@@ -837,6 +860,7 @@ script.on_event(defines.events.on_research_finished, function(e)
   local research = e.research
   local force = research.force
   bump_epoch(force)
+  update_huds(force.players)
   local unlocked = input.unlocked_entities(research)
   local count = 0
   if next(unlocked) then
@@ -872,6 +896,14 @@ local function toggle(e)
   if p and p.guide then guide_status(player, p.guide) end
   show_directive(player)
 end
+
+CLICKS["afl-open"] = function(player) toggle({ player_index = player.index }) end
+CLICKS["afl-window-close"] = CLICKS["afl-open"]
+
+script.on_event({ defines.events.on_player_created, defines.events.on_player_joined_game }, function(e)
+  update_hud(game.get_player(e.player_index))
+end)
+script.on_nth_tick(600, function() update_huds(game.players) end)
 
 script.on_event(WINDOW, toggle)
 script.on_event(defines.events.on_lua_shortcut, function(e)
@@ -1087,6 +1119,7 @@ script.on_event(defines.events.on_udp_packet_received, function(e)
 end)
 
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(e)
+  if e.setting == "afl-hud" and e.player_index then return update_hud(game.get_player(e.player_index)) end
   if e.setting ~= "afl-udp-receive" or not e.player_index then return end
   local player = game.get_player(e.player_index)
   if not player then return end
