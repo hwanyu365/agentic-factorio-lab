@@ -820,6 +820,7 @@ local function early_protos(resource)
     out.drill = {
       name = d.name, tile_width = d.tile_width, tile_height = d.tile_height, mining_speed = d.mining_speed,
       vector_to_place_result = d.vector_to_place_result, max_energy_usage = d.get_max_energy_usage(),
+      fuel_inventory_size = d.burner_prototype and d.burner_prototype.fuel_inventory_size,
     }
   end
   local f = entity["stone-furnace"]
@@ -827,11 +828,17 @@ local function early_protos(resource)
     out.furnace = {
       name = f.name, tile_width = f.tile_width, tile_height = f.tile_height, crafting_speed = f.get_crafting_speed(),
       max_energy_usage = f.get_max_energy_usage(),
+      result_inventory_size = f.get_inventory_size(defines.inventory.crafter_output),
     }
   end
   local recipe = early.SMELT[resource] and prototypes.recipe[early.SMELT[resource]]
   if recipe then out.recipe = { energy = recipe.energy, products = recipe.products } end
-  if entity["wooden-chest"] then out.chest = { name = "wooden-chest" } end
+  local chest = entity["wooden-chest"]
+  if chest then
+    out.chest = { name = chest.name, inventory_size = chest.get_inventory_size(defines.inventory.chest) }
+  end
+  local item = prototypes.item[recipe and recipe.products[1].name or resource]
+  if item then out.item = { stack_size = item.stack_size } end
   local coal = prototypes.item["coal"]
   if coal then out.fuel = { fuel_value = coal.fuel_value } end
   return out

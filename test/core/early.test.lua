@@ -287,6 +287,70 @@ TestEarly["test TC#423 원형 값 변환은 용광로 최대 소비 전력을 �
   lu.assertEquals(a.furnace.energy, 90000)
 end
 
+local function slotted(over)
+  local a = args(over)
+  a.furnace.slots, a.chest.slots, a.drill.fuel_slots = a.furnace.slots or 1, 16, 1
+  a.stack = ({ ["iron-ore"] = 100, ["copper-ore"] = 100, stone = 50, coal = 50 })[a.resource]
+  return a
+end
+
+TestEarly["test TC#473 받는 건물 결과 칸과 석탄 드릴 연료 칸이 가득 차는 시간은 칸 용량을 받는 분당 양으로 나눈 값이다"] = function()
+  lu.assertAlmostEquals(early.generate(slotted()).full_min, 100 / 15, 1e-9)
+  lu.assertAlmostEquals(early.generate(slotted({ target = 45 })).full_min, 100 / 15, 1e-9)
+  lu.assertAlmostEquals(early.generate(slotted({ resource = "stone" })).full_min, 800 / 15, 1e-9)
+  lu.assertAlmostEquals(early.generate(slotted({ resource = "coal" })).full_min, 50 / 12.75, 1e-9)
+  lu.assertAlmostEquals(early.generate(slotted({ resource = "copper-ore", furnace = {
+    name = "stone-furnace", w = 2, h = 2, speed = 0.5, slots = 2 } })).full_min, 200 / 9.375, 1e-9)
+  lu.assertNil(early.generate(args()).full_min)
+  for _, case in ipairs({ { "iron-ore", "furnace" }, { "stone", "chest" }, { "coal", "drill" } }) do
+    local a = slotted({ resource = case[1] })
+    a.stack = nil
+    lu.assertNil(early.generate(a).full_min, case[1] .. " stack")
+    a = slotted({ resource = case[1] })
+    a[case[2]][case[2] == "drill" and "fuel_slots" or "slots"] = nil
+    lu.assertNil(early.generate(a).full_min, case[1] .. " slots")
+  end
+end
+
+TestEarly["test TC#474 가득 참 줄은 결과 줄 바로 다음에 오고 소수 첫째 자리로 반올림한다"] = function()
+  local a = slotted()
+  a.furnace.energy = 90000
+  local r = early.generate(a)
+  local drill, furnace = { "entity-name.burner-mining-drill" }, { "entity-name.stone-furnace" }
+  local result, full = { "afl-early.result", 2, drill, furnace, 2, 15 }, { "afl-early.full", furnace, 6.7 }
+  local fuel = { "afl-early.fuel", 7.2 }
+  lu.assertEquals(early.view(r), { "", result, "\n", full, "\n", fuel })
+  lu.assertEquals(early.view(r, { drills = 2, receivers = 2 }),
+    { "", result, "\n", full, "\n", fuel, "\n", { "afl-early.have", drill, 2, 2, furnace, 2, 2 } })
+  r = early.generate(slotted({ resource = "stone" }))
+  lu.assertEquals(early.view(r)[4], { "afl-early.full", { "entity-name.wooden-chest" }, 53.3 })
+  r = early.generate(slotted({ resource = "coal" }))
+  local self_result = { "afl-early.result-self", 4, drill, 25.5 }
+  local self_full = { "afl-early.full-self", drill, 3.9 }
+  lu.assertEquals(early.view(r), { "", self_result, "\n", self_full })
+  lu.assertEquals(early.view(r, { drills = 1 }),
+    { "", self_result, "\n", self_full, "\n", { "afl-early.short-self", drill, 1, 4 } })
+  r.full_min = nil
+  lu.assertEquals(early.view(r), self_result)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    for _, k in ipairs({ "afl-early.full", "afl-early.full-self" }) do lu.assertTrue(keys[k], lang .. " " .. k) end
+  end
+end
+
+TestEarly["test TC#475 원형 값 변환은 결과 칸·상자 칸·드릴 연료 칸 수와 받는 품목 한 칸 용량을 옮긴다"] = function()
+  local a = early.inputs("iron-ore", 30, {
+    drill = { name = "burner-mining-drill", tile_width = 2, tile_height = 2, mining_speed = 0.25,
+      vector_to_place_result = { -0.35, -1.3 }, fuel_inventory_size = 1 },
+    furnace = { name = "stone-furnace", tile_width = 2, tile_height = 2, crafting_speed = 1,
+      result_inventory_size = 1 },
+    chest = { name = "wooden-chest", inventory_size = 16 },
+    item = { stack_size = 100 },
+  })
+  lu.assertEquals({ a.drill.fuel_slots, a.furnace.slots, a.chest.slots, a.stack }, { 1, 1, 16, 100 })
+  lu.assertEquals(early.inputs("stone", 30, { chest = { name = "wooden-chest" } }).chest, { name = "wooden-chest" })
+end
+
 TestEarly["test TC#291 초반 배치 모듈은 게임 전역을 쓰지 않는다"] = function()
   local text = io.open("mod/core/early.lua"):read("*a")
   for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do

@@ -18,16 +18,18 @@ function M.inputs(resource, target, protos)
   local d = protos.drill
   if d then
     a.drill = { name = d.name, w = d.tile_width, h = d.tile_height, speed = d.mining_speed,
-      out = vector(d.vector_to_place_result), energy = d.max_energy_usage and d.max_energy_usage * 60 }
+      out = vector(d.vector_to_place_result), energy = d.max_energy_usage and d.max_energy_usage * 60,
+      fuel_slots = d.fuel_inventory_size }
   end
   local f = protos.furnace
   if f then
     a.furnace = { name = f.name, w = f.tile_width, h = f.tile_height, speed = f.crafting_speed,
-      energy = f.max_energy_usage and f.max_energy_usage * 60 }
+      energy = f.max_energy_usage and f.max_energy_usage * 60, slots = f.result_inventory_size }
   end
   local r = protos.recipe
   if r then a.smelt = { energy = r.energy, amount = r.products[1].amount } end
-  if protos.chest then a.chest = { name = protos.chest.name } end
+  if protos.chest then a.chest = { name = protos.chest.name, slots = protos.chest.inventory_size } end
+  if protos.item then a.stack = protos.item.stack_size end
   if protos.fuel then a.fuel = protos.fuel.fuel_value end
   return a
 end
@@ -41,6 +43,10 @@ local function rates(a)
   if SELF[a.resource] then return 2 * (drill - a.drill.energy * 60 / a.fuel) end
   if CHEST[a.resource] then return drill end
   return math.min(drill, a.furnace.speed * 60 * a.smelt.amount / a.smelt.energy)
+end
+
+local function fill_minutes(slots, stack, per_min)
+  if slots and stack then return slots * stack / per_min end
 end
 
 local function receiver_at(a, d, south)
@@ -99,12 +105,13 @@ function M.generate(a)
   if pairs > M.MAX_PAIRS then return nil, { code = "early_too_many", max = M.MAX_PAIRS } end
   if self then
     return {
-      pairs = pairs, per_pair = per_pair,
+      pairs = pairs, per_pair = per_pair, full_min = fill_minutes(a.drill.fuel_slots, a.stack, per_pair / 2),
       drills = { name = a.drill.name, count = 2 * pairs },
       entities = facing(a, pairs),
     }
   end
-  local receiver = chest and a.chest.name or a.furnace.name
+  local receiver, slots = a.furnace and a.furnace.name, a.furnace and a.furnace.slots
+  if chest then receiver, slots = a.chest.name, a.chest.slots end
   local receiver_energy = chest and 0 or a.furnace.energy
   local fuel_per_min
   if a.drill.energy and receiver_energy and a.fuel then
@@ -112,24 +119,41 @@ function M.generate(a)
   end
   return {
     pairs = pairs, per_pair = per_pair, fuel_per_min = fuel_per_min,
+    full_min = fill_minutes(slots, a.stack, per_pair),
     drills = { name = a.drill.name, count = pairs },
     receivers = { name = receiver, count = pairs },
     entities = layout(a, pairs),
   }
 end
 
+local function tenth(x)
+  return math.floor(x * 10 + 0.5) / 10
+end
+
 local function view_self(r, have)
   local drill = { "entity-name." .. r.drills.name }
-  local result = { "afl-early.result-self", r.drills.count, drill, r.per_pair }
-  if not have then return result end
-  local key = have.drills < r.drills.count and "afl-early.short-self" or "afl-early.have-self"
-  return { "", result, "\n", { key, drill, have.drills, r.drills.count } }
+  local lines = { "", { "afl-early.result-self", r.drills.count, drill, r.per_pair } }
+  if r.full_min then
+    lines[#lines + 1] = "\n"
+    lines[#lines + 1] = { "afl-early.full-self", drill, tenth(r.full_min) }
+  end
+  if have then
+    local key = have.drills < r.drills.count and "afl-early.short-self" or "afl-early.have-self"
+    lines[#lines + 1] = "\n"
+    lines[#lines + 1] = { key, drill, have.drills, r.drills.count }
+  end
+  if #lines == 2 then return lines[2] end
+  return lines
 end
 
 function M.view(r, have)
   if not r.receivers then return view_self(r, have) end
   local drill, receiver = { "entity-name." .. r.drills.name }, { "entity-name." .. r.receivers.name }
   local lines = { "", { "afl-early.result", r.drills.count, drill, receiver, r.receivers.count, r.per_pair } }
+  if r.full_min then
+    lines[#lines + 1] = "\n"
+    lines[#lines + 1] = { "afl-early.full", receiver, tenth(r.full_min) }
+  end
   if r.fuel_per_min then
     lines[#lines + 1] = "\n"
     lines[#lines + 1] = { "afl-early.fuel", math.floor(r.fuel_per_min * 100 + 0.5) / 100 }
