@@ -192,3 +192,13 @@ TestGrid["test TC#439 격자 바뀜은 저장된 격자가 없거나 원점·피
   lu.assertTrue(grid.changed(old, { origin = { x = 0, y = 2 }, pitch = 100 }))
   lu.assertTrue(grid.changed(old, { origin = { x = 0, y = 0 }, pitch = 110 }))
 end
+
+TestGrid["test TC#440 영역이 걸치는 청크 좌표를 모두 내고 오른쪽·아래 경계는 열린 구간이다"] = function()
+  local area = { left_top = { x = -10, y = -300 }, right_bottom = { x = 64, y = -224 } }
+  lu.assertEquals(grid.chunks(area), {
+    { x = -1, y = -10 }, { x = 0, y = -10 }, { x = 1, y = -10 },
+    { x = -1, y = -9 }, { x = 0, y = -9 }, { x = 1, y = -9 },
+    { x = -1, y = -8 }, { x = 0, y = -8 }, { x = 1, y = -8 },
+  })
+  lu.assertEquals(grid.chunks({ left_top = { x = 0, y = 0 }, right_bottom = { x = 1, y = 1 } }), { { x = 0, y = 0 } })
+end
