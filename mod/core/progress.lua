@@ -40,7 +40,7 @@ M.STAGES = {
   },
   { id = "rail", how = true, techs = { "railway", "automated-rail-transportation" }, items = {} },
   {
-    id = "science", tool = "city", techs = { "production-science-pack", "utility-science-pack" },
+    id = "science", tool = "city", how = true, techs = { "production-science-pack", "utility-science-pack" },
     items = each_science(60),
   },
   { id = "megabase", tool = "city", techs = {}, items = each_science(1000) },

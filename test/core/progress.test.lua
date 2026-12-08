@@ -291,10 +291,10 @@ TestProgress["test TC#339 보기는 보이는 단계 제목·다음 할 일 순�
   local power = progress.goals_at(2, { ["automation-science-pack"] = true, automation = true }, {})
   power.index = 2
   lu.assertEquals(progress.view(result, power).how, { "afl-progress.how-power-item-automation-science-pack" })
-  local science = progress.goals_at(7, researched, {})
-  science.index = 7
-  lu.assertEquals(progress.view(result, science).next, 1)
-  lu.assertNil(progress.view(result, science).how)
+  local megabase = progress.goals_at(8, researched, {})
+  megabase.index = 8
+  lu.assertEquals(progress.view(result, megabase).next, 1)
+  lu.assertNil(progress.view(result, megabase).how)
   local rail = progress.goals_at(6, researched, {})
   rail.index = 6
   lu.assertNil(progress.view(result, rail).tool)
@@ -306,7 +306,7 @@ TestProgress["test TC#339 보기는 보이는 단계 제목·다음 할 일 순�
     lu.assertTrue(keys["afl-progress.title-view"], lang .. " title-view")
     lu.assertTrue(keys["afl-progress.next"], lang .. " next")
     lu.assertTrue(keys["afl-gui.progress-stage"], lang .. " progress-stage")
-    for i = 1, 6 do
+    for i = 1, 7 do
       local s = progress.STAGES[i]
       for _, g in ipairs(progress.goals_at(i, {}, {}).goals) do
         local key = "afl-progress.how-" .. s.id .. "-" .. g.kind .. "-" .. g.name
@@ -389,6 +389,31 @@ TestProgress["test TC#480 건설 로봇 단계 안내는 다음 단계 철도·�
       local v = locale_value(lang, "afl-progress", key)
       lu.assertNotNil(v, lang .. " " .. key)
       lu.assertStrContains(v, want, false)
+    end
+  end
+end
+
+TestProgress["test TC#525 7단계 기술 목표 방법 안내는 목표 밖 선행 기술과 팩 재료를 담는다"] = function()
+  local science = progress.goals_at(7, {}, {})
+  science.index = 7
+  local how = progress.view(progress.evaluate({}, {}), science).how
+  lu.assertEquals(how, { "afl-progress.how-science-tech-production-science-pack" })
+  local production, utility = "how-science-tech-production-science-pack", "how-science-tech-utility-science-pack"
+  local phrase = {
+    en = {
+      [production] = { "Productivity module", "Advanced material processing 2", "electric furnaces" },
+      [utility] = { "Robotics", "Processing unit", "Low density structure", "flying robot frames" },
+    },
+    ko = {
+      [production] = { "'생산 모듈'", "'고급 원료 가공' 2단계", "__ENTITY__electric-furnace__" },
+      [utility] = { "'로봇 공학'", "'처리 유닛'", "'저밀도 구조물'", "__ITEM__flying-robot-frame__" },
+    },
+  }
+  for lang, keys in pairs(phrase) do
+    for key, wants in pairs(keys) do
+      local v = locale_value(lang, "afl-progress", key)
+      lu.assertNotNil(v, lang .. " " .. key)
+      for _, want in ipairs(wants) do lu.assertStrContains(v, want, false) end
     end
   end
 end
