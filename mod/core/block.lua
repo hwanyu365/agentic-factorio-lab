@@ -235,7 +235,7 @@ function Layout:station(role, item, opts)
     self:signal(at(xs + run, line_y), tf.heading(12))
     self:signal(merge, tf.heading(11))
   end
-  local tags = { station = station.name(role, item, opts.kind), limit = station.LIMIT }
+  local tags = { station = opts.name or station.name(role, item, opts.kind), limit = station.LIMIT }
   local spans
   if north then
     put(input.stop, xs + run - 2, ins_y, 2, 2, "east", { tags = tags })
@@ -244,6 +244,7 @@ function Layout:station(role, item, opts)
     put(input.stop, xs, belt_y, 2, 2, "west", { tags = tags })
     spans = wagon_spans(f, xs, run, true)
   end
+  if opts.bare then return xs, run end
   local first, last = spans[1][1], spans[#spans][2]
   if opts.pumps then
     local bottom, left = 0, math.huge
@@ -2271,6 +2272,32 @@ local function nuclear(input, f)
   }
 end
 
+local DEPOT_WAITS = 3
+
+local function depot(input, f)
+  if input.planet == "fulgora" then return nil, { code = "unsupported_planet", planet = input.planet } end
+  local locked = first_locked(input, { input.rail, input.stop, input.signal, input.chest, input.fuel_inserter })
+  if locked then return nil, locked end
+  local lay = new_layout(input, f)
+  local xs, run = lay:station("unload", nil, { name = station.FUEL, bare = true })
+  local loco = xs + run - f.gap
+  for x = loco, loco + 1 do
+    lay:add(input.fuel_inserter, x, 2, 1, 1, "south")
+    lay:add(input.chest, x, 3, 1, 1)
+  end
+  local wait = { name = station.WAIT, bare = true }
+  lay:station("load", nil, wait)
+  lay:station("unload", nil, { name = station.WAIT, bare = true, west = true })
+  lay:station("unload", nil, { name = station.WAIT, bare = true, east = true })
+  local count = math.ceil(input.target / DEPOT_WAITS - 1e-9)
+  local too_many = grid.too_many_blocks(count)
+  if too_many then return nil, too_many end
+  local shared = { entities = lay.entities, tracks = lay.tracks }
+  local blocks = {}
+  for i = 1, count do blocks[i] = shared end
+  return { per_block = DEPOT_WAITS, blocks_needed = count, blocks = blocks }
+end
+
 local function refinery_needs(input, chain)
   local cracks = chain.heavy and { chain.y_crack } or { chain.x_crack, chain.y_crack }
   local needs = { input.recipe.name, input.machine.name }
@@ -2345,10 +2372,12 @@ function M.generate(input)
     if not M.SUPPORTED_PLANETS[input.planet or ""] then
       return nil, { code = "unsupported_planet", planet = input.planet }
     end
-    local locked = M.unlock_error(input)
+    local locked = input.kind ~= "depot" and M.unlock_error(input)
     if locked then return nil, locked end
     local f = frame(input)
-    if input.kind == "mining" and input.resource.offshore then
+    if input.kind == "depot" then
+      plan, err = depot(input, f)
+    elseif input.kind == "mining" and input.resource.offshore then
       plan, err = offshore_mining(input, f)
     elseif input.kind == "mining" and input.resource.fluid then
       plan, err = fluid_mining(input, f)

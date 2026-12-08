@@ -190,8 +190,8 @@ local function recipe_filters()
   return out
 end
 
-local KINDS = { "production", "mining", "power", "nuclear" }
-local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4 }
+local KINDS = { "production", "mining", "power", "nuclear", "depot" }
+local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4, depot = 5 }
 
 local function plan_tab(pane, r)
   local flow = content(pane, { "afl-gui.tab-plan" })
@@ -201,6 +201,7 @@ local function plan_tab(pane, r)
     type = "drop-down", name = "afl-kind", selected_index = 1,
     items = {
       { "afl-gui.kind-production" }, { "afl-gui.kind-mining" }, { "afl-gui.kind-power" }, { "afl-gui.kind-nuclear" },
+      { "afl-gui.kind-depot" },
     },
   })
   r.recipe = row.add({

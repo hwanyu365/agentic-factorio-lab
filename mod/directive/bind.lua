@@ -31,6 +31,8 @@ local function block_view(entry)
   local inputs
   if entry.kind == "power" or entry.kind == "nuclear" then
     inputs = { mw = r.target }
+  elseif entry.kind == "depot" then
+    inputs = { trains = r.target }
   else
     inputs = { per_minute = r.target }
     if entry.kind == "mining" then

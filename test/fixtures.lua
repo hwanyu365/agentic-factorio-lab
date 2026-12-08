@@ -472,4 +472,16 @@ function F.nuclear(overrides)
   return input
 end
 
+function F.depot(overrides)
+  local input = F.production({
+    kind = "depot",
+    target = 6,
+    chest = "iron-chest",
+    fuel_inserter = "burner-inserter",
+  })
+  input.recipe, input.machine = nil, nil
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 return F

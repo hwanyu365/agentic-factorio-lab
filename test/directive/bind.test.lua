@@ -177,3 +177,11 @@ TestDirectiveBind["test TC#109 철거 대상은 그 세력의 안쪽 중심 건�
   lu.assertEquals(names(destroy), { "ghost", "tile" })
   lu.assertEquals(names(order), { "in", "corner" })
 end
+
+TestDirectiveBind["test TC#404 대기·연료 블록은 종류 depot 와 목표 열차 수로 내보낸다"] = function()
+  local s = surfaces()[1]
+  s.blocks = { [0] = { [0] = { kind = "depot", force = "player", state = "planned",
+    request = { kind = "depot", target = 6 } } } }
+  local list = bind.export_surfaces({ s }, "player")
+  lu.assertEquals(list[1].blocks, { [0] = { [0] = { kind = "depot", inputs = { trains = 6 }, status = "planned" } } })
+end
