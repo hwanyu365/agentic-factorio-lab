@@ -434,3 +434,13 @@ TestGui["test TC#523 마지막 입력에 목표가 없으면 저장된 종류의
   lu.assertEquals(opened({ kind = "production" }), "60")
   lu.assertEquals(opened({ kind = "depot", target = 5 }), "5")
 end
+
+TestGui["test TC#524 종류를 바꾸면 블록 계획 메시지 줄을 비운다"] = function()
+  local _, r, gui, player = open_window()
+  gui.message(player, "plan_msg", "blocks 1")
+  lu.assertTrue(r.plan_msg.visible)
+  r.kind.selected_index = 5
+  gui.kind_changed(player)
+  lu.assertEquals(r.plan_msg.caption, "")
+  lu.assertFalse(r.plan_msg.visible)
+end
