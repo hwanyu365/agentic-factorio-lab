@@ -198,6 +198,8 @@ end
 
 local KINDS = { "production", "mining", "power", "nuclear", "depot" }
 local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4, depot = 5 }
+local DEFAULT_TARGET = { depot = "3" }
+local DEFAULT_TARGETS = { ["60"] = true, ["3"] = true }
 
 local function pick(row, r, key, spec)
   local box = line_row(row)
@@ -750,7 +752,11 @@ function M.pitch(player)
 end
 
 function M.kind_changed(player)
-  show_picks(refs(player.index))
+  local r = refs(player.index)
+  show_picks(r)
+  if alive(r.target) and DEFAULT_TARGETS[r.target.text] then
+    r.target.text = DEFAULT_TARGET[KINDS[r.kind.selected_index]] or "60"
+  end
 end
 
 function M.request(player)

@@ -406,3 +406,21 @@ TestGui["test TC#521 재료 탭 빈 상태·세는 중 문구는 표 밖 한 줄
   gui.fill_materials(player, {})
   lu.assertFalse(r.materials.visible)
 end
+
+TestGui["test TC#522 종류를 바꾸면 기본값인 목표만 새 종류의 기본값으로 바뀐다"] = function()
+  local _, r, gui, player = open_window()
+  lu.assertEquals(r.target.text, "60")
+  r.kind.selected_index = 5
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "3")
+  r.kind.selected_index = 1
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "60")
+  r.kind.selected_index = 3
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "60")
+  r.target.text = "25"
+  r.kind.selected_index = 5
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "25")
+end
