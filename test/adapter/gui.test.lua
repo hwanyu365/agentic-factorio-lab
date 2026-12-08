@@ -424,3 +424,13 @@ TestGui["test TC#522 종류를 바꾸면 기본값인 목표만 새 종류의 �
   gui.kind_changed(player)
   lu.assertEquals(r.target.text, "25")
 end
+
+TestGui["test TC#523 마지막 입력에 목표가 없으면 저장된 종류의 기본 목표로 연다"] = function()
+  local function opened(last)
+    local _, r = open_window(function(env) env.storage.players[1] = { last_input = last } end)
+    return r.target.text
+  end
+  lu.assertEquals(opened({ kind = "depot" }), "3")
+  lu.assertEquals(opened({ kind = "production" }), "60")
+  lu.assertEquals(opened({ kind = "depot", target = 5 }), "5")
+end

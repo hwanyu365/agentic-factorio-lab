@@ -474,7 +474,7 @@ local function restore(r, last)
   if last.recipe and prototypes.recipe[last.recipe] then r.recipe.elem_value = last.recipe end
   if last.resource and prototypes.entity[last.resource] then r.resource.elem_value = last.resource end
   if last.product and prototypes.fluid[last.product] then r.product.elem_value = last.product end
-  if last.target then r.target.text = tostring(last.target) end
+  r.target.text = last.target and tostring(last.target) or DEFAULT_TARGET[last.kind] or "60"
   r.delivery.selected_index = last.cursor and 2 or 1
 end
 
