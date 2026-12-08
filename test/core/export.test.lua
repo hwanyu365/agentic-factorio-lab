@@ -206,6 +206,71 @@ TestExport["test TC#146 두 전주 중 짧은 연결 거리를 넘으면 잇지 
   lu.assertEquals(wires, { { 1, 5 }, { 3, 5 }, { 4, 5 } })
 end
 
+TestExport["test TC#464 청사진 전선은 건물 이름마다 연결 거리를 한 번만 묻는다"] = function()
+  local list = export.blueprint_entities(assert(block.generate(F.production({ target = 4000 }))).blocks[1].entities)
+  local asked = {}
+  export.pole_wires(list, function(name)
+    asked[name] = (asked[name] or 0) + 1
+    if name == "small-electric-pole" then return 7.5 end
+  end)
+  lu.assertTrue(asked["small-electric-pole"] ~= nil)
+  for name, n in pairs(asked) do lu.assertEquals({ name, n }, { name, 1 }) end
+end
+
+local function all_pairs_wires(list, reach)
+  local poles = {}
+  for i, e in ipairs(list) do
+    local r = reach(e.name)
+    if r then poles[#poles + 1] = { i = i, p = e.position, r = r } end
+  end
+  local edges = {}
+  for a = 1, #poles do
+    for b = a + 1, #poles do
+      local A, B = poles[a], poles[b]
+      local dx, dy = A.p.x - B.p.x, A.p.y - B.p.y
+      local d2, r = dx * dx + dy * dy, math.min(A.r, B.r)
+      if d2 <= r * r then edges[#edges + 1] = { d2 = d2, a = A.i, b = B.i } end
+    end
+  end
+  table.sort(edges, function(x, y)
+    if x.d2 ~= y.d2 then return x.d2 < y.d2 end
+    if x.a ~= y.a then return x.a < y.a end
+    return x.b < y.b
+  end)
+  local parent, out = {}, {}
+  for _, p in ipairs(poles) do parent[p.i] = p.i end
+  for _, e in ipairs(edges) do
+    local ra, rb = find(parent, e.a), find(parent, e.b)
+    if ra ~= rb then
+      parent[ra] = rb
+      out[#out + 1] = { e.a, e.b }
+    end
+  end
+  return out
+end
+
+TestExport["test TC#465 청사진 전선은 모든 전주 쌍을 비교한 최소 연결과 쌍·순서가 같다"] = function()
+  local reach = { big = 30, sub = 18, medium = 9, small = 7.5, tiny = 0.5 }
+  local names = { "big", "sub", "medium", "small", "tiny", "belt", "small", "medium" }
+  local function ask(name) return reach[name] end
+  math.randomseed(7)
+  for _ = 1, 300 do
+    local list, span = {}, math.random(4, 80)
+    for i = 1, math.random(0, 60) do
+      list[i] = {
+        name = names[math.random(#names)],
+        position = { x = math.random(-span, span) + 0.5 * math.random(0, 1), y = math.random(-span, span) + 0.5 },
+      }
+    end
+    lu.assertEquals(export.pole_wires(list, ask), all_pairs_wires(list, ask))
+  end
+  for _, input in ipairs({ F.production({ target = 4000 }), F.mining() }) do
+    local list = export.blueprint_entities(assert(block.generate(input)).blocks[1].entities)
+    local ask_block = reach_of(input.pole.wire)
+    lu.assertEquals(export.pole_wires(list, ask_block), all_pairs_wires(list, ask_block))
+  end
+end
+
 TestExport["test TC#155 청사진 항목과 유령 항목은 인서터 필터를 담는다"] = function()
   local entities = { { name = "inserter", x = 3, y = 2, w = 1, h = 1, direction = "north", filter = "iron-plate" } }
   lu.assertEquals(export.blueprint_entities(entities)[1].filter, "iron-plate")

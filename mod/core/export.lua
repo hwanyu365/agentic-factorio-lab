@@ -100,25 +100,52 @@ function M.cursor_result(plan, kind, cfg, id)
   return { type = "blueprint-book", pages = pages, snap = snap }
 end
 
+local EMPTY = {}
+
 local function root(parent, i)
   while parent[i] ~= i do i = parent[i] end
   return i
 end
 
 -- 게임은 같은 청사진 안 전주끼리는 지을 때 전선으로 잇지 않는다 (설치본 관측) → 청사진에 전선을 넣는다.
+-- 칸 크기가 가장 긴 연결 거리 이상이면 이을 수 있는 쌍은 이웃 칸 안에 있다 → 모든 쌍을 비교한 것과 간선이 같다.
 function M.pole_wires(list, reach)
-  local poles = {}
+  local poles, known, size = {}, {}, 1
   for i, e in ipairs(list) do
-    local r = reach(e.name)
-    if r then poles[#poles + 1] = { i = i, p = e.position, r = r } end
+    local r = known[e.name]
+    if r == nil then
+      r = reach(e.name) or false
+      known[e.name] = r
+    end
+    if r then
+      poles[#poles + 1] = { i = i, p = e.position, r = r }
+      if r > size then size = r end
+    end
+  end
+  local cells = {}
+  for _, P in ipairs(poles) do
+    P.cx, P.cy = math.floor(P.p.x / size), math.floor(P.p.y / size)
+    local col = cells[P.cx] or {}
+    cells[P.cx] = col
+    local cell = col[P.cy] or {}
+    col[P.cy] = cell
+    cell[#cell + 1] = P
   end
   local edges = {}
-  for a = 1, #poles do
-    for b = a + 1, #poles do
-      local A, B = poles[a], poles[b]
-      local dx, dy = A.p.x - B.p.x, A.p.y - B.p.y
-      local d2, r = dx * dx + dy * dy, math.min(A.r, B.r)
-      if d2 <= r * r then edges[#edges + 1] = { d2 = d2, a = A.i, b = B.i } end
+  for _, A in ipairs(poles) do
+    for cx = A.cx - 1, A.cx + 1 do
+      local col = cells[cx]
+      if col then
+        for cy = A.cy - 1, A.cy + 1 do
+          for _, B in ipairs(col[cy] or EMPTY) do
+            if B.i > A.i then
+              local dx, dy = A.p.x - B.p.x, A.p.y - B.p.y
+              local d2, r = dx * dx + dy * dy, math.min(A.r, B.r)
+              if d2 <= r * r then edges[#edges + 1] = { d2 = d2, a = A.i, b = B.i } end
+            end
+          end
+        end
+      end
     end
   end
   table.sort(edges, function(x, y)
