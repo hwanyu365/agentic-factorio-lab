@@ -80,7 +80,7 @@ TestForm["test TC#513 식별자 글자가 아닌 이름은 아이콘 태그 없�
   lu.assertEquals(form.directive_item({
     index = 1, type = "place_block", surface = "s", bx = 0, by = 0,
     kind = "production", recipe = "x][img=utility/warning_icon", product = "a b", per_minute = 1,
-  }), { "", "1. place_block s (0, 0) x][img=utility/warning_icon a b ", { "afl-gui.directive-rate", "1" } })
+  }), { "", "1. place_block s (0, 0) x]［img=utility/warning_icon a b ", { "afl-gui.directive-rate", "1" } })
 end
 
 TestForm["test TC#513 대상 값이 없는 항목은 번호·종류만 담는다"] = function()
@@ -90,4 +90,29 @@ TestForm["test TC#513 대상 값이 없는 항목은 번호·종류만 담는다
   lu.assertEquals(form.directive_item({ index = 3, type = "place_block", surface = "nauvis", bx = 1, by = 2 }),
     { "", "3. place_block nauvis (1, 2)" })
   lu.assertEquals(form.directive_item({ index = 4, type = "map_pin", surface = "nauvis" }), { "", "4. map_pin nauvis" })
+end
+
+TestForm["test TC#517 지시서 문자열의 대괄호는 전각으로 바뀌어 완전한 태그도 열리지 않는다"] = function()
+  lu.assertEquals(form.directive_item({
+    index = 1, type = "place_block", surface = "[virtual-signal=signal-A]", bx = 0, by = 0,
+    kind = "production", recipe = "[img=utility/warning_icon]", product = "[fluid=water]", per_minute = 1,
+  }), {
+    "", "1. place_block ［virtual-signal=signal-A] (0, 0) ［img=utility/warning_icon] ［fluid=water] ",
+    { "afl-gui.directive-rate", "1" },
+  })
+  lu.assertEquals(form.directive_item({ index = 2, type = "todo", text = "[color=0,0,0,0]x[/color] [[img=a]" }),
+    { "", "2. todo: ［color=0,0,0,0]x［/color] ［［img=a]" })
+  lu.assertEquals(form.directive_item({
+    index = 3, type = "map_pin", surface = "nauvis", position = { x = 1, y = 2 }, text = "[item=iron-plate]",
+  }), { "", "3. map_pin nauvis (1, 2): ［item=iron-plate]" })
+end
+
+TestForm["test TC#517 아이콘 종류는 kind 와 무관하게 실린 필드로 정한다"] = function()
+  lu.assertEquals(form.directive_item({
+    index = 1, type = "place_block", surface = "s", bx = 0, by = 0,
+    kind = "smelting", recipe = "iron-plate", per_minute = 1,
+  })[2], "1. place_block s (0, 0) [recipe=iron-plate] ")
+  lu.assertEquals(form.directive_item({
+    index = 2, type = "place_block", surface = "s", bx = 0, by = 0, resource = "iron-ore", per_minute = 1,
+  })[2], "2. place_block s (0, 0) [entity=iron-ore] ")
 end
