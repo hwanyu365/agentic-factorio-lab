@@ -79,7 +79,7 @@
 | `production` | array | 나우비스 10분 평균 분당 생산량이 큰 품목 20개까지 `{ name, per_minute }`(정수로 내림, 0 은 뺌). 많은 순, 같으면 이름순 |
 | `blocks` | object | `grid`(나우비스 격자 유무), `kinds`(그 세력 블록의 종류 → 상태 → 수) |
 
-- 빈 배열·빈 객체는 `helpers.table_to_json` 이 `[]` 로 낸다 (`spec_directive.md` §4.1 과 같다) → 읽는 쪽은 `kinds` 가 `[]` 이면 블록 없음으로 본다.
+- 빈 배열·빈 객체는 `helpers.table_to_json` 이 `{}` 로 낸다 (설치본 2.1.25 확인, `spec_directive.md` §4.1 과 같다) → 읽는 쪽은 `kinds` 가 `{}` 이면 블록 없음으로 본다.
 
 - 생산량은 상태 내보내기와 같은 값이다 (`spec_directive.md` §6.3 생산량, 그중 `produced`).
 
