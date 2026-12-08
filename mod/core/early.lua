@@ -4,7 +4,8 @@ M.MAX_PAIRS = 50
 M.SMELT = { ["iron-ore"] = "iron-plate", ["copper-ore"] = "copper-plate" }
 M.RESOURCES = { "iron-ore", "copper-ore", "coal", "stone" }
 
-local CHEST = { coal = true, stone = true }
+local CHEST = { stone = true }
+local SELF = { coal = true }
 
 local function vector(v)
   if not v then return nil end
@@ -17,13 +18,14 @@ function M.inputs(resource, target, protos)
   local d = protos.drill
   if d then
     a.drill = { name = d.name, w = d.tile_width, h = d.tile_height, speed = d.mining_speed,
-      out = vector(d.vector_to_place_result) }
+      out = vector(d.vector_to_place_result), energy = d.max_energy_usage and d.max_energy_usage * 60 }
   end
   local f = protos.furnace
   if f then a.furnace = { name = f.name, w = f.tile_width, h = f.tile_height, speed = f.crafting_speed } end
   local r = protos.recipe
   if r then a.smelt = { energy = r.energy, amount = r.products[1].amount } end
   if protos.chest then a.chest = { name = protos.chest.name } end
+  if protos.fuel then a.fuel = protos.fuel.fuel_value end
   return a
 end
 
@@ -33,6 +35,7 @@ end
 
 local function rates(a)
   local drill = a.drill.speed * 60 / a.mining_time
+  if SELF[a.resource] then return 2 * (drill - a.drill.energy * 60 / a.fuel) end
   if CHEST[a.resource] then return drill end
   return math.min(drill, a.furnace.speed * 60 * a.smelt.amount / a.smelt.energy)
 end
@@ -64,12 +67,25 @@ local function layout(a, pairs)
   return entities
 end
 
+local function facing(a, pairs)
+  local entities = {}
+  local dw, dh = a.drill.w, a.drill.h
+  for i = 1, pairs do
+    local x = (i - 1) * dw
+    entities[#entities + 1] = { name = a.drill.name, x = x, y = 0, w = dw, h = dh, direction = "south" }
+    entities[#entities + 1] = { name = a.drill.name, x = x, y = dh, w = dw, h = dh, direction = "north" }
+  end
+  return entities
+end
+
 function M.generate(a)
   if not valid_target(a.target) then return nil, { code = "bad_target" } end
-  local chest = CHEST[a.resource]
-  if not (chest or M.SMELT[a.resource]) then return nil, { code = "unsupported_resource" } end
+  local chest, self = CHEST[a.resource], SELF[a.resource]
+  if not (chest or self or M.SMELT[a.resource]) then return nil, { code = "unsupported_resource" } end
   local missing = not (a.mining_time and a.drill and a.drill.out)
-  if chest then
+  if self then
+    missing = missing or not (a.drill.energy and a.fuel)
+  elseif chest then
     missing = missing or not a.chest
   else
     missing = missing or not (a.furnace and a.smelt)
@@ -78,6 +94,13 @@ function M.generate(a)
   local per_pair = rates(a)
   local pairs = math.ceil(a.target / per_pair)
   if pairs > M.MAX_PAIRS then return nil, { code = "early_too_many", max = M.MAX_PAIRS } end
+  if self then
+    return {
+      pairs = pairs, per_pair = per_pair,
+      drills = { name = a.drill.name, count = 2 * pairs },
+      entities = facing(a, pairs),
+    }
+  end
   local receiver = chest and a.chest.name or a.furnace.name
   return {
     pairs = pairs, per_pair = per_pair,
@@ -87,7 +110,16 @@ function M.generate(a)
   }
 end
 
+local function view_self(r, have)
+  local drill = { "entity-name." .. r.drills.name }
+  local result = { "afl-early.result-self", r.drills.count, drill, r.per_pair }
+  if not have then return result end
+  local key = have.drills < r.drills.count and "afl-early.short-self" or "afl-early.have-self"
+  return { "", result, "\n", { key, drill, have.drills, r.drills.count } }
+end
+
 function M.view(r, have)
+  if not r.receivers then return view_self(r, have) end
   local drill, receiver = { "entity-name." .. r.drills.name }, { "entity-name." .. r.receivers.name }
   local result = { "afl-early.result", r.drills.count, drill, receiver, r.receivers.count, r.per_pair }
   if not have then return result end

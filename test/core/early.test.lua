@@ -7,10 +7,13 @@ local cursor = require("core.cursor")
 local function args(over)
   local a = {
     resource = "iron-ore", target = 30, mining_time = 1,
-    drill = { name = "burner-mining-drill", w = 2, h = 2, speed = 0.25, out = { x = -0.35, y = -1.3 } },
+    drill = {
+      name = "burner-mining-drill", w = 2, h = 2, speed = 0.25, out = { x = -0.35, y = -1.3 }, energy = 150000,
+    },
     furnace = { name = "stone-furnace", w = 2, h = 2, speed = 1 },
     smelt = { energy = 3.2, amount = 1 },
     chest = { name = "wooden-chest" },
+    fuel = 4000000,
   }
   for k, v in pairs(over or {}) do a[k] = v end
   return a
@@ -92,23 +95,20 @@ TestEarly["test TC#286 철 광석 30 은 쌍당 15·2쌍, 31 은 3쌍, 45 는 3�
   lu.assertEquals({ north, south }, { 2, 1 })
 end
 
-TestEarly["test TC#287 드릴 출력 위치는 짝 건물 하나 안에 있고, 건물끼리 겹치지 않으며 위 줄은 북쪽·아래 줄은 남쪽이다"] = function()
+TestEarly["test TC#287 철 광석은 드릴 출력 위치가 짝 건물 하나 안에 있고, 건물끼리 겹치지 않으며 위 줄은 북쪽·아래 줄은 남쪽이다"] = function()
   local out = args().drill.out
-  for _, resource in ipairs({ "iron-ore", "coal" }) do
-    for target = 1, 150, 7 do
-      check_layout(early.generate(args({ resource = resource, target = target })), out)
-    end
+  for target = 1, 150, 7 do
+    check_layout(early.generate(args({ target = target })), out)
   end
 end
 
-TestEarly["test TC#288 석탄·돌은 나무 상자로 받고 쌍당 생산이 드릴 채굴량이며, 용광로가 더 느리면 용광로 제련량이다"] = function()
-  for _, resource in ipairs({ "coal", "stone" }) do
-    local r = early.generate(args({ resource = resource, target = 30 }))
-    lu.assertEquals({ r.pairs, r.per_pair }, { 2, 15 })
-    lu.assertEquals(r.receivers, { name = "wooden-chest", count = 2 })
-    lu.assertEquals(count(r.entities, "stone-furnace"), 0)
-  end
-  local r = early.generate(args({ resource = "copper-ore", target = 30, smelt = { energy = 6.4, amount = 1 } }))
+TestEarly["test TC#288 돌은 나무 상자로 받고 쌍당 생산이 드릴 채굴량이며, 용광로가 더 느리면 용광로 제련량이다"] = function()
+  local r = early.generate(args({ resource = "stone", target = 30 }))
+  lu.assertEquals({ r.pairs, r.per_pair }, { 2, 15 })
+  lu.assertEquals(r.receivers, { name = "wooden-chest", count = 2 })
+  lu.assertEquals(count(r.entities, "stone-furnace"), 0)
+  check_layout(r, args().drill.out)
+  r = early.generate(args({ resource = "copper-ore", target = 30, smelt = { energy = 6.4, amount = 1 } }))
   lu.assertEquals({ r.pairs, r.per_pair }, { 4, 9.375 })
   r = early.generate(args({ mining_time = 2, target = 30 }))
   lu.assertEquals({ r.pairs, r.per_pair }, { 4, 7.5 })
@@ -131,17 +131,25 @@ TestEarly["test TC#289 목표·자원·쌍 수 상한·원형 값 실패는 각 
   lu.assertEquals(err, { code = "early_too_many", max = 50 })
   for _, case in ipairs({
     { "iron-ore", "mining_time" }, { "iron-ore", "drill" }, { "copper-ore", "furnace" }, { "iron-ore", "smelt" },
-    { "coal", "chest" }, { "stone", "chest" },
+    { "stone", "chest" }, { "coal", "fuel" },
   }) do
     a = args({ resource = case[1] })
     a[case[2]] = nil
     _, err = early.generate(a)
     lu.assertEquals(err, { code = "early_no_prototype" }, case[1] .. " " .. case[2])
   end
+  for _, case in ipairs({ { "iron-ore", "out" }, { "coal", "energy" } }) do
+    a = args({ resource = case[1] })
+    a.drill[case[2]] = nil
+    _, err = early.generate(a)
+    lu.assertEquals(err, { code = "early_no_prototype" }, case[1] .. " drill." .. case[2])
+  end
+  a = args({ resource = "coal" })
+  a.chest = nil
+  lu.assertNotNil(early.generate(a))
   a = args()
-  a.drill.out = nil
-  _, err = early.generate(a)
-  lu.assertEquals(err, { code = "early_no_prototype" })
+  a.fuel, a.drill.energy = nil, nil
+  lu.assertNotNil(early.generate(a))
   a = args({ resource = "coal" })
   a.furnace, a.smelt = nil, nil
   lu.assertNotNil(early.generate(a))
@@ -197,6 +205,54 @@ TestEarly["test TC#415 가진 수를 넘기면 결과 줄 아래 가진/필요 �
   end
 end
 
+TestEarly["test TC#417 석탄은 마주 보는 드릴 두 대가 한 쌍이고 각 드릴 출력이 짝 드릴 안에 들며 받는 건물이 없다"] = function()
+  local r = early.generate(args({ resource = "coal", target = 30 }))
+  lu.assertEquals({ r.pairs, r.per_pair }, { 2, 25.5 })
+  lu.assertEquals(r.drills, { name = "burner-mining-drill", count = 4 })
+  lu.assertNil(r.receivers)
+  lu.assertEquals(#r.entities, 4)
+  local out = args().drill.out
+  for target = 1, 150, 7 do
+    r = early.generate(args({ resource = "coal", target = target }))
+    lu.assertEquals(#r.entities, 2 * r.pairs)
+    for i, a in ipairs(r.entities) do
+      lu.assertEquals(a.name, "burner-mining-drill")
+      for j = i + 1, #r.entities do lu.assertFalse(overlaps(a, r.entities[j]), i .. "/" .. j) end
+    end
+    for i = 1, #r.entities, 2 do
+      local top, bottom = r.entities[i], r.entities[i + 1]
+      lu.assertEquals({ top.direction, bottom.direction }, { "south", "north" })
+      lu.assertEquals({ top.x, bottom.x, bottom.y }, { bottom.x, top.x, top.y + top.h })
+      lu.assertTrue(inside(output_point(top, out), bottom))
+      lu.assertTrue(inside(output_point(bottom, out), top))
+    end
+  end
+end
+
+TestEarly["test TC#418 석탄 결과 줄은 드릴 수·두 대당 생산이고 가진 수 줄은 드릴만이다"] = function()
+  local r = early.generate(args({ resource = "coal", target = 30 }))
+  local drill = { "entity-name.burner-mining-drill" }
+  local result = { "afl-early.result-self", 4, drill, 25.5 }
+  lu.assertEquals(early.view(r), result)
+  lu.assertEquals(early.view(r, { drills = 1 }), { "", result, "\n", { "afl-early.short-self", drill, 1, 4 } })
+  lu.assertEquals(early.view(r, { drills = 4 }), { "", result, "\n", { "afl-early.have-self", drill, 4, 4 } })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    for _, k in ipairs({ "afl-early.result-self", "afl-early.have-self", "afl-early.short-self" }) do
+      lu.assertTrue(keys[k], lang .. " " .. k)
+    end
+  end
+end
+
+TestEarly["test TC#419 원형 값 변환은 드릴 최대 소비 전력과 석탄 연료 값을 옮긴다"] = function()
+  local a = early.inputs("coal", 30, {
+    drill = { name = "burner-mining-drill", tile_width = 2, tile_height = 2, mining_speed = 0.25,
+      vector_to_place_result = { -0.35, -1.3 }, max_energy_usage = 2500 },
+    fuel = { fuel_value = 4000000 },
+  })
+  lu.assertEquals({ a.drill.energy, a.fuel }, { 150000, 4000000 })
+end
+
 TestEarly["test TC#291 초반 배치 모듈은 게임 전역을 쓰지 않는다"] = function()
   local text = io.open("mod/core/early.lua"):read("*a")
   for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do
@@ -209,10 +265,11 @@ TestEarly["test TC#293 원형 값 표를 생성기 입력으로 옮기고, 원�
   local protos = {
     resource = { mining_time = 1 },
     drill = { name = "burner-mining-drill", tile_width = 2, tile_height = 2, mining_speed = 0.25,
-      vector_to_place_result = { x = -0.35, y = -1.3 } },
+      vector_to_place_result = { x = -0.35, y = -1.3 }, max_energy_usage = 2500 },
     furnace = { name = "stone-furnace", tile_width = 2, tile_height = 2, crafting_speed = 1 },
     recipe = { energy = 3.2, products = { { name = "iron-plate", amount = 1 } } },
     chest = { name = "wooden-chest" },
+    fuel = { fuel_value = 4000000 },
   }
   lu.assertEquals(early.inputs("iron-ore", 30, protos), args())
   protos.drill.vector_to_place_result = { -0.35, -1.3 }
@@ -220,7 +277,7 @@ TestEarly["test TC#293 원형 값 표를 생성기 입력으로 옮기고, 원�
   local a = early.inputs("coal", 30, { resource = protos.resource, drill = protos.drill, chest = protos.chest })
   lu.assertEquals({ a.furnace, a.smelt, a.chest }, { nil, nil, { name = "wooden-chest" } })
   a = early.inputs("iron-ore", 30, {})
-  lu.assertEquals({ a.mining_time, a.drill, a.furnace, a.smelt, a.chest }, {})
+  lu.assertEquals({ a.mining_time, a.drill, a.furnace, a.smelt, a.chest, a.fuel }, {})
   lu.assertEquals(early.SMELT, { ["iron-ore"] = "iron-plate", ["copper-ore"] = "copper-plate" })
 end
 
