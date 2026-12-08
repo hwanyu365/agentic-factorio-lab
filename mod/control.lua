@@ -50,6 +50,7 @@ local function init()
   storage.cursor_pending = storage.cursor_pending or {}
   storage.material_jobs = storage.material_jobs or {}
   storage.rail_boxes = storage.rail_boxes or {}
+  storage.stage_best = storage.stage_best or {}
   storage.recounts = storage.recounts or blocks.new_queue()
   storage.plan_epoch = storage.plan_epoch or {}
   storage.consult = storage.consult or {}
@@ -777,6 +778,15 @@ local function update_huds(players)
   end
 end
 
+local function check_stage(force)
+  if #force.connected_players == 0 then return end
+  local _, _, flow = nauvis_stats(force)
+  local result = progress.evaluate(progress.researched(force.technologies), progress.production(flow))
+  local message, best = progress.advance(storage.stage_best[force.name], result)
+  storage.stage_best[force.name] = best
+  if message then force.print(message) end
+end
+
 local function export_consult(player)
   local force = player.force
   local nauvis, stats, flow = nauvis_stats(force)
@@ -995,6 +1005,7 @@ script.on_event(defines.events.on_research_finished, function(e)
   local force = research.force
   bump_epoch(force)
   update_huds(force.players)
+  check_stage(force)
   local unlocked = input.unlocked_entities(research)
   local count = 0
   if next(unlocked) then
@@ -1037,7 +1048,10 @@ CLICKS["afl-window-close"] = CLICKS["afl-open"]
 script.on_event({ defines.events.on_player_created, defines.events.on_player_joined_game }, function(e)
   update_hud(game.get_player(e.player_index))
 end)
-script.on_nth_tick(600, function() update_huds(game.players) end)
+script.on_nth_tick(600, function()
+  update_huds(game.players)
+  for _, force in pairs(game.forces) do check_stage(force) end
+end)
 
 script.on_event(WINDOW, toggle)
 script.on_event(defines.events.on_lua_shortcut, function(e)

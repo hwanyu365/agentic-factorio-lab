@@ -117,6 +117,15 @@ function M.view(result, shown)
   }
 end
 
+function M.advance(best, result)
+  local level = result.complete and result.count + 1 or result.index
+  if best == nil then return nil, level end
+  if level <= best then return nil, best end
+  if result.complete then return { "afl-progress.advanced-all" }, level end
+  local name = { "afl-progress.stage-" .. M.STAGES[result.index].id }
+  return { "afl-progress.advanced", result.index, result.count, name }, level
+end
+
 function M.hud(result)
   local v = M.view(result)
   return { title = v.title, next = v.next and { "", { "afl-progress.next" }, " ", v.goals[v.next] } }
