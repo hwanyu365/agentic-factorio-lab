@@ -5247,3 +5247,17 @@ TestBlock["test TC#394 짝수 차량 수 정거장은 정거장 선로 밖 펌�
     lu.assertAlmostEquals(plan.limits.output, pumps * input.pump.speed * 60, 1e-6, "cars " .. cars)
   end
 end
+
+TestBlock["test TC#394 유체 결과 블록·정유 블록의 펌프 양도 놓인 펌프 수로 센다"] = function()
+  local function per_station(cars) return 3 * (cars - 1) - (cars % 2 == 0 and 1 or 0) end
+  local base = assert(block.generate(F.oil({ cars = 5 })))
+  for cars = 2, 5 do
+    local lub = F.fluid({ recipe = F.lubricant(), cars = cars })
+    local plan = assert(block.generate(lub))
+    local want = per_station(cars) * lub.pump.speed * 60
+    lu.assertAlmostEquals(plan.limits.output, want, 1e-6, "lubricant cars " .. cars)
+    local oil = assert(block.generate(F.oil({ cars = cars })))
+    local ratio = per_station(cars) / per_station(5)
+    lu.assertAlmostEquals(oil.limits.input / base.limits.input, ratio, 1e-9, "oil cars " .. cars)
+  end
+end
