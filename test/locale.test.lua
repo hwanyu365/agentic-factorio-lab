@@ -100,3 +100,53 @@ TestLocale["test TC#80 안내는 코드별 로캘 키와 정한 순서의 값으
     lu.assertTrue(notice.KEYS["does_not_fit-" .. reason], reason)
   end
 end
+
+local game_names = dofile("test/fixtures/game_names_ko.lua")
+local REF = "__[A-Z]+__[%w_%-]+__"
+local COMMON = {
+  ["과학"] = true, ["철도"] = true, ["증기"] = true, ["절벽"] = true, ["매립"] = true, ["타일"] = true,
+  ["용암"] = true, ["나무"] = true, ["다리"] = true, ["선택 도구"] = true, ["청사진"] = true,
+}
+
+local function ko_values()
+  local out = {}
+  for line in io.lines("mod/locale/ko/locale.cfg") do
+    local k, v = line:match("^([^=%[]+)=(.*)$")
+    if k then out[#out + 1] = { key = k, value = v } end
+  end
+  return out
+end
+
+local function chars(s)
+  return select(2, s:gsub("[^\128-\191]", ""))
+end
+
+TestLocale["test TC#425 ko 문구는 참조·작은따옴표 밖에 게임 설비·품목·유체 이름을 글자로 쓰지 않는다"] = function()
+  local names = {}
+  for _, n in ipairs(game_names.names) do
+    if chars(n) > 1 and not COMMON[n] then names[#names + 1] = n end
+  end
+  lu.assertTrue(#names > 400)
+  local found = {}
+  for _, e in ipairs(ko_values()) do
+    local text = e.value:gsub(REF, ""):gsub("'[^']*'", "")
+    for _, n in ipairs(names) do
+      if text:find(n, 1, true) then found[#found + 1] = e.key .. ": " .. n end
+    end
+  end
+  lu.assertEquals(found, {})
+end
+
+TestLocale["test TC#426 ko 문구의 작은따옴표 안은 게임 기술 이름이거나 참조 하나다"] = function()
+  local techs = {}
+  for _, n in ipairs(game_names.technologies) do techs[n] = true end
+  local bad, seen = {}, 0
+  for _, e in ipairs(ko_values()) do
+    for q in e.value:gmatch("'([^']*)'") do
+      seen = seen + 1
+      if not (techs[q] or q:match("^" .. REF .. "$")) then bad[#bad + 1] = e.key .. ": " .. q end
+    end
+  end
+  lu.assertTrue(seen > 0)
+  lu.assertEquals(bad, {})
+end

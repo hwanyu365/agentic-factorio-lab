@@ -8,7 +8,7 @@
 | 작성자 | hwanyu365 + Claude Code |
 | 작성일 / 최종 수정일 | 2026-12-07 / 2026-12-08 |
 | 버전 | 0.1 |
-| 기준 커밋 ID | 42ee4fd |
+| 기준 커밋 ID | 5fd8a19 |
 
 - **기능명:** 나우비스 진행 단계와 다음 목표 안내
 - **목적 (Why):**
@@ -121,9 +121,9 @@
 | 번호 | id | 이름 | 기술 목표 | 생산 목표(분당) | 도구 (FR#39) | 안내 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `start` | 기반 마련 | `steam-power`, `electronics` | `iron-plate` 30, `copper-plate` 15 | 초반 배치 | 버너 설비는 연료가 있어야 돈다 → 시작 목재로 석탄 광맥 드릴부터 돌려 석탄을 모으고, 그 석탄을 철·구리 광석 드릴과 돌 용광로에 넣는다 (기술 해금 조건은 다음 할 일 안내가 보인다) |
-| 2 | `power` | 전력과 연구 | `automation-science-pack`, `automation` | `automation-science-pack` 5 | 증기 전력 | 해안 펌프·보일러·증기 기관으로 전력을 만들고 연구실을 만들어 놓는다. 조립 기계로 자동화 과학 팩을 만든다 |
-| 3 | `logistics` | 물류 과학과 메인버스 | `logistic-science-pack`, `steel-processing`, `electric-mining-drill` | `automation-science-pack` 30, `logistic-science-pack` 30 | 메인버스 | 철 판·구리 판·톱니·전자 회로를 메인버스로 깔고 옆으로 생산 라인을 뽑는다. 전기 채광 드릴로 채굴을 늘린다 |
-| 4 | `oil` | 석유와 화학 과학 | `oil-processing`, `plastics`, `advanced-circuit`, `sulfur-processing`, `chemical-science-pack` | `chemical-science-pack` 30 | 석유 | 원유 채굴(`oil-gathering`)을 연구해 원유를 시추기로 뽑아 정유 공장·화학 공장으로 플라스틱·황을 만들고 화학 과학 팩을 자동화한다 |
+| 2 | `power` | 전력과 연구 | `automation-science-pack`, `automation` | `automation-science-pack` 5 | 증기 전력 | 해안 펌프·보일러·증기 기관으로 전력을 만들고 연구소를 만들어 놓는다. 조립 기계 1로 자동화 과학 팩을 만든다 |
+| 3 | `logistics` | 물류 과학과 메인버스 | `logistic-science-pack`, `steel-processing`, `electric-mining-drill` | `automation-science-pack` 30, `logistic-science-pack` 30 | 메인버스 | 철 판·구리 판·철 톱니바퀴·전자 회로를 메인버스로 깔고 옆으로 생산 라인을 뽑는다. 전기 채광 드릴로 채굴을 늘린다 |
+| 4 | `oil` | 석유와 화학 과학 | `oil-processing`, `plastics`, `advanced-circuit`, `sulfur-processing`, `chemical-science-pack` | `chemical-science-pack` 30 | 석유 | 원유 채취(`oil-gathering`)를 연구해 원유를 시추기로 뽑아 정유 공장·화학 공장으로 플라스틱 막대·황을 만들고 화학 과학 팩을 자동화한다 |
 | 5 | `rail` | 기차와 시티블록 | `railway`, `automated-rail-transportation` | 없음 | 없음 | 이 모드의 격자 탭으로 시티블록 격자를 정하고 철도와 채굴·생산 블록을 배치한다 |
 | 6 | `robots` | 건설 로봇과 태양광 | `construction-robotics`, `solar-energy`, `electric-energy-accumulators` | 없음 | 물류 로봇 | 건설 로봇으로 블록 유령을 짓고, 태양광 전력 블록과 블록 업그레이드를 쓴다 |
 | 7 | `science` | 생산·유틸 과학 | `production-science-pack`, `utility-science-pack` | 과학 팩 5종 각 60 | 메가시티 | 과학 팩 5종(자동화·물류·화학·생산·유틸)을 블록으로 분당 60개씩 만든다 |
@@ -131,7 +131,7 @@
 
 - 과학 팩 5종: `automation-science-pack`, `logistic-science-pack`, `chemical-science-pack`, `production-science-pack`, `utility-science-pack`
 - 기술 이름은 2.1.25 설치본 `data/base/prototypes/technology.lua` 에 있는 이름이다.
-  - `steam-power`·`electronics`·`automation-science-pack`·`oil-processing` 은 연구 대신 조건(철판 50개 제작, 구리판 10개 제작, 연구실 제작, 원유 채굴)으로 완료되는 트리거 기술이다 → 연구 완료 목록에 똑같이 들어간다.
+  - `steam-power`·`electronics`·`automation-science-pack`·`oil-processing` 은 연구 대신 조건(철판 50개 제작, 구리판 10개 제작, 연구소 제작, 원유 채굴)으로 완료되는 트리거 기술이다 → 연구 완료 목록에 똑같이 들어간다.
 - 도구는 진행 탭 도구 줄이다: 초반 배치 `early`(`spec_early.md`), 증기 전력 `steam`(`spec_steam.md`), 메인버스 `bus`·석유 `oil`·메가시티 `city`(`spec_bus.md`), 물류 로봇 `robots`(`spec_robots.md`). 철도 단계는 격자 탭이 도구라 진행 탭 도구 줄이 없다.
 - 화면 이름은 단계 id 의 로캘 키 `afl-progress.stage-{id}`, 안내는 `afl-progress.hint-{id}` 이고, 기술·품목 이름은 게임 로캘(`technology-name.*`, `item-name.*`)이다.
 
@@ -235,3 +235,4 @@
 - GH-187: 진행 탭 단계별 할 일·다음 할 일 방법 안내·단계 도구만 보이기·단계 목록 (FR#39, D#122·D#123, TC#337~TC#340)
 - GH-198: 화면 가장자리 진행 패널 (FR#40, D#125, TC#341~TC#342)
 - GH-215: 7·8단계 도구 메가시티 (§4.1, FR#39, TC#337, `spec_bus.md` FR#43·FR#44)
+- GH-261: 안내·결과 줄 인용을 게임 이름(연구소·소형 전신주 등)으로 갱신
