@@ -276,7 +276,9 @@ function M.fill_materials(player, rows)
     r.materials.add({ type = "label", caption = { "afl-gui." .. h }, style = "bold_label" })
   end
   for _, row in ipairs(rows) do
-    r.materials.add({ type = "label", caption = "[item=" .. row.name .. "]" })
+    r.materials.add({
+      type = "label", caption = "[item=" .. row.name .. "]", elem_tooltip = form.elem_tip("item", row.name, prototypes),
+    })
     r.materials.add({ type = "label", caption = tostring(row.required) })
     r.materials.add({ type = "label", caption = tostring(row.have) })
     r.materials.add({ type = "label", caption = tostring(row.short) })
@@ -618,10 +620,16 @@ function M.city_input(player)
 end
 
 local function city_line(t, line)
-  t.add({ type = "label", caption = "[" .. line.kind .. "=" .. line.item .. "]" })
+  t.add({
+    type = "label", caption = "[" .. line.kind .. "=" .. line.item .. "]",
+    elem_tooltip = form.elem_tip(line.kind, line.item, prototypes),
+  })
   t.add({ type = "label", caption = { "afl-bus.city-rate", line.rate } })
-  t.add({ type = "label", caption = line.machine and { "afl-bus.city-machine", "[item=" .. line.machine .. "]",
-    line.machines } or "" })
+  t.add({
+    type = "label",
+    caption = line.machine and { "afl-bus.city-machine", "[item=" .. line.machine .. "]", line.machines } or "",
+    elem_tooltip = line.machine and form.elem_tip("entity", line.machine, prototypes),
+  })
   t.add({
     type = "label", caption = line.trains and { "afl-bus.city-trains", line.trains } or { "afl-bus.city-no-trains" },
   })
