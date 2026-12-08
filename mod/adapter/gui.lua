@@ -156,9 +156,7 @@ local function progress_tab(pane, r)
   })
   r.city_fuel.elem_value = prototypes.item["solid-fuel"] and "solid-fuel" or nil
   r.city_msg = message(flow)
-  local scroll = flow.add({ type = "scroll-pane", vertical_scroll_policy = "auto", horizontal_scroll_policy = "never" })
-  scroll.style.maximal_height = 300
-  r.city_table = scroll.add({ type = "table", column_count = 5 })
+  r.city_table = flow.add({ type = "table", column_count = 5 })
   r.city_table.style.horizontal_spacing = 12
   flow = tool("robots")
   heading(flow, { "afl-gui.robots-title" })
