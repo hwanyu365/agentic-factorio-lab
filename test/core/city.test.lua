@@ -433,3 +433,21 @@ TestCity["test TC#454 메인버스·메가시티 계획기는 레시피 재료·
   p.belt = { name = "transport-belt", speed = 1 / 32 }
   assert(bus.plan(bus.inputs(30, p)))
 end
+
+TestCity["test TC#487 표 줄 구성은 머리 줄, 레시피 줄, 원료 줄이 있을 때만 구분 줄, 원료 줄 순서이고 보기가 없으면 비며 문구 키가 있다"] = function()
+  lu.assertEquals(city.lines(nil), {})
+  local a, b, c = { item = "a" }, { item = "b" }, { item = "c" }
+  lu.assertEquals(city.lines({ rows = { a, b }, raw = { c } }), {
+    { head = true }, { line = a }, { line = b }, { section = "raw" }, { line = c },
+  })
+  lu.assertEquals(city.lines({ rows = { a }, raw = {} }), { { head = true }, { line = a } })
+  local view = { rows = { a }, raw = { c } }
+  lu.assertTrue(city.lines(view)[2].line == a)
+  lu.assertTrue(city.lines(view)[4].line == c)
+  lu.assertEquals(city.HEAD, { "city-head-item", "city-head-rate", "city-head-machine", "city-head-trains" })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    for _, k in ipairs(city.HEAD) do lu.assertTrue(keys["afl-bus." .. k], lang .. " " .. k) end
+    lu.assertTrue(keys["afl-bus.city-head-raw"], lang .. " city-head-raw")
+  end
+end

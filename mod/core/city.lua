@@ -102,6 +102,18 @@ function M.refinery(fluid, candidates, cracking)
   return nil
 end
 
+M.HEAD = { "city-head-item", "city-head-rate", "city-head-machine", "city-head-trains" }
+
+-- 보기는 다음 틱 대기에 그대로 저장된다 (D#171) → 머리·구분 줄은 보기에 넣지 않고 그릴 때 붙인다.
+function M.lines(view)
+  if not view then return {} end
+  local out = { { head = true } }
+  for _, line in ipairs(view.rows) do out[#out + 1] = { line = line } end
+  if #view.raw > 0 then out[#out + 1] = { section = "raw" } end
+  for _, line in ipairs(view.raw) do out[#out + 1] = { line = line } end
+  return out
+end
+
 -- 표 그리기는 계획·보기와 같은 틱에 두면 NFR#17 을 넘는다 → 다음 틱으로 넘기고, 실패한 [계산] 은 앞 대기를 지운다 (D#171).
 function M.defer_show(pending, index, tick, view)
   if view then

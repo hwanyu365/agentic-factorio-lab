@@ -15,7 +15,7 @@ end
 function element(spec)
   local e = { children = {}, valid = true, tabs = {} }
   for k, v in pairs(spec) do e[k] = v end
-  e.style = {}
+  e.style = { name = spec.style }
   e.add = function(s) return child(e, s) end
   e.add_tab = function(tab, content) e.tabs[#e.tabs + 1] = { tab = tab, content = content } end
   e.clear = function() e.children = {} end
@@ -206,4 +206,53 @@ TestGui["test TC#486 안내는 버튼·탭 로캘 키를 매개변수로 넣고 
     lu.assertNotNil(text, lang)
     for i = 1, 4 do lu.assertStrContains(text, "__" .. i .. "__", false, lang .. " __" .. i .. "__") end
   end
+end
+
+local function city_cells(t)
+  local out = {}
+  for _, c in ipairs(rawget(t, "children")) do
+    out[#out + 1] = { type = c.type, caption = c.caption, style = c.style.name, tags = c.tags }
+  end
+  return out
+end
+
+local function city_line(item, action)
+  return { kind = "item", item = item, rate = 10, machine = "assembling-machine-2", machines = 1, trains = 1,
+    action = action }
+end
+
+TestGui["test TC#488 메가시티 표는 굵은 머리 줄과 원료 구분 줄을 두고 버튼 태그는 그 줄의 값이며 보기가 없으면 비운다"] = function()
+  local _, r, gui, player = open_window()
+  local gear = city_line("iron-gear-wheel", { kind = "production", name = "iron-gear-wheel", target = 10 })
+  local ore = city_line("iron-ore", { kind = "mining", name = "iron-ore", target = 20 })
+  ore.machine = nil
+  gui.city_show(player, { rows = { gear, city_line("copper-cable") }, raw = { ore } })
+  local cells = city_cells(r.city_table)
+  lu.assertEquals(#cells, 5 * (1 + 2 + 1 + 1))
+  local head = { "afl-bus.city-head-item", "afl-bus.city-head-rate", "afl-bus.city-head-machine",
+    "afl-bus.city-head-trains" }
+  for i, key in ipairs(head) do
+    lu.assertEquals(cells[i].type, "label")
+    lu.assertEquals(cells[i].caption, { key })
+    lu.assertEquals(cells[i].style, "bold_label")
+  end
+  lu.assertEquals(cells[5].type, "empty-widget")
+  lu.assertEquals(cells[6].caption, "[item=iron-gear-wheel]")
+  lu.assertEquals(cells[11].caption, "[item=copper-cable]")
+  lu.assertEquals(cells[16].caption, { "afl-bus.city-head-raw" })
+  lu.assertEquals(cells[16].style, "bold_label")
+  for i = 17, 20 do lu.assertEquals(cells[i].type, "empty-widget") end
+  lu.assertEquals(cells[21].caption, "[item=iron-ore]")
+  local buttons = {}
+  for _, c in ipairs(cells) do if c.type == "button" then buttons[#buttons + 1] = c.tags end end
+  lu.assertEquals(buttons, {
+    { afl_city = "production", name = "iron-gear-wheel", target = 10, icon = "[item=iron-gear-wheel]" },
+    { afl_city = "mining", name = "iron-ore", target = 20, icon = "[item=iron-ore]" },
+  })
+  gui.city_show(player, { rows = { gear }, raw = {} })
+  cells = city_cells(r.city_table)
+  lu.assertEquals(#cells, 5 * 2)
+  for _, c in ipairs(cells) do lu.assertNotEquals(c.caption, { "afl-bus.city-head-raw" }) end
+  gui.city_show(player, nil)
+  lu.assertEquals(#rawget(r.city_table, "children"), 0)
 end

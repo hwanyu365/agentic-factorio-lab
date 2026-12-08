@@ -25,6 +25,7 @@ local EARLY_RESOURCES = require("core.early").RESOURCES
 local STAGES = require("core.progress").STAGES
 local window = require("core.window")
 local form = require("core.form")
+local city_plan = require("core.city")
 
 local function refs(player_index)
   storage.players[player_index] = storage.players[player_index] or {}
@@ -638,10 +639,21 @@ end
 function M.city_show(player, view)
   local r = refs(player.index)
   if not alive(r.city_table) then return end
-  r.city_table.clear()
-  if not view then return end
-  for _, line in ipairs(view.rows) do city_line(r.city_table, line) end
-  for _, line in ipairs(view.raw) do city_line(r.city_table, line) end
+  local t = r.city_table
+  t.clear()
+  for _, e in ipairs(city_plan.lines(view)) do
+    if e.head then
+      for _, k in ipairs(city_plan.HEAD) do
+        t.add({ type = "label", caption = { "afl-bus." .. k }, style = "bold_label" })
+      end
+      t.add({ type = "empty-widget" })
+    elseif e.section then
+      t.add({ type = "label", caption = { "afl-bus.city-head-raw" }, style = "bold_label" })
+      for _ = 1, 4 do t.add({ type = "empty-widget" }) end
+    else
+      city_line(t, e.line)
+    end
+  end
 end
 
 -- 버튼 태그는 계산 당시 원형 이름이다 → 모드가 바뀐 뒤 옛 표의 버튼일 수 있다.
