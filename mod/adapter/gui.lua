@@ -300,11 +300,24 @@ local function upgrade_tab(pane, r)
   r.upgrade_tab = #pane.tabs
 end
 
+local function sync_hint(r)
+  if not alive(r.directive_hint) then return end
+  local results = (alive(r.directive_msg) and r.directive_msg.visible)
+    or (alive(r.preview) and #r.preview.children > 0)
+    or (alive(r.results) and #r.results.children > 0)
+  r.directive_hint.visible = form.directive_hint(alive(r.directive_text) and r.directive_text.text, results)
+end
+
 local function directive_tab(pane, r)
   local scroll = content(pane, { "afl-gui.tab-directive" })
   local row = line_row(scroll)
   row.add({ type = "button", name = "afl-export", caption = { "afl-gui.export" } })
   r.exported = message(row)
+  r.directive_hint = message(scroll)
+  r.directive_hint.caption = {
+    "afl-gui.directive-hint", { "afl-gui.inspect" }, { "afl-gui.run" }, { "afl-gui.tab-progress" },
+    { "afl-gui.consult-export" },
+  }
   r.directive_text = scroll.add({ type = "text-box", name = "afl-directive-text" })
   r.directive_text.style.minimal_width = WIDTH - 24
   r.directive_text.style.horizontally_stretchable = true
@@ -322,6 +335,11 @@ local function directive_tab(pane, r)
   heading(row, { "afl-gui.todos" })
   row.add({ type = "button", name = "afl-todo-clear", caption = { "afl-gui.todo-clear" } })
   r.todos = scroll.add({ type = "table", column_count = 1 })
+  sync_hint(r)
+end
+
+function M.directive_text_changed(player)
+  sync_hint(refs(player.index))
 end
 
 local function action_caption(index, item)
@@ -347,6 +365,7 @@ function M.fill_preview(player, preview, seq)
       r.preview.add({ type = "empty-widget" })
     end
   end
+  sync_hint(r)
 end
 
 function M.approved(player)
@@ -367,13 +386,14 @@ function M.fill_results(player, record, actions, reason_text)
     local e = record.rejected
     local reason = { "afl-reason." .. e.reason }
     say(r.directive_msg, { "", { "afl-gui.result-rejected" }, " ", e.path or "", " ", reason })
-    return
+    return sync_hint(r)
   end
   for _, res in ipairs(record.results) do
     local head = res.index .. ". " .. tostring(actions[res.index])
     wrap(r.results.add({ type = "label", caption = { "", head, " ", { "afl-gui.status-" .. res.status } } }), 200)
     wrap(r.results.add({ type = "label", caption = reason_text(res) }), WIDTH - 240)
   end
+  sync_hint(r)
 end
 
 function M.fill_todos(player, todos)
@@ -685,6 +705,7 @@ function M.message(player, where, text)
   local r = refs(player.index)
   local label = r[where]
   if alive(label) then say(label, text) end
+  sync_hint(r)
 end
 
 function M.progress(player, text)

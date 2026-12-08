@@ -149,3 +149,61 @@ TestGui["test TC#482 레시피·자원 라벨 키는 en·ko 로캘에 있다"] =
     lu.assertTrue(keys.resource, lang .. " resource")
   end
 end
+
+local function hint_shown(r)
+  return shown(r.directive_hint)
+end
+
+TestGui["test TC#485 붙여넣기 안내는 글상자 입력과 메시지·미리보기·결과 줄에 따라 보이고 숨는다"] = function()
+  local _, r, gui, player = open_window()
+  lu.assertNotNil(r.directive_hint)
+  lu.assertTrue(hint_shown(r))
+  r.directive_text.text = "{ \"schema\""
+  gui.directive_text_changed(player)
+  lu.assertFalse(hint_shown(r))
+  r.directive_text.text = "  "
+  gui.directive_text_changed(player)
+  lu.assertTrue(hint_shown(r))
+  gui.message(player, "directive_msg", "bad-json")
+  lu.assertFalse(hint_shown(r))
+  gui.message(player, "directive_msg", nil)
+  lu.assertTrue(hint_shown(r))
+  gui.fill_preview(player, { { index = 1, type = "todo" } }, 1)
+  lu.assertFalse(hint_shown(r))
+  gui.fill_preview(player, nil)
+  lu.assertTrue(hint_shown(r))
+  gui.fill_preview(player, { { index = 1, type = "todo" } }, 2)
+  gui.fill_preview(player, nil)
+  gui.fill_results(player, { results = { { index = 1, status = "ok" } } }, { "todo" }, function() return "" end)
+  lu.assertFalse(hint_shown(r))
+end
+
+TestGui["test TC#485 마지막 결과가 있는 채로 창을 다시 열면 안내가 숨어 있다"] = function()
+  local _, r, gui, player = open_window()
+  gui.fill_results(player, { rejected = { path = "", reason = "bad-json" } }, {}, function() return "" end)
+  lu.assertFalse(hint_shown(r))
+  gui.toggle(player)
+  gui.toggle(player)
+  gui.fill_preview(player, nil)
+  gui.fill_results(player, { results = { { index = 1, status = "ok" } } }, { "todo" }, function() return "" end)
+  lu.assertFalse(hint_shown(r))
+end
+
+TestGui["test TC#486 안내는 버튼·탭 로캘 키를 매개변수로 넣고 en·ko 문구가 매개변수 4개를 쓴다"] = function()
+  local _, r = open_window()
+  lu.assertEquals(r.directive_hint.caption, {
+    "afl-gui.directive-hint", { "afl-gui.inspect" }, { "afl-gui.run" }, { "afl-gui.tab-progress" },
+    { "afl-gui.consult-export" },
+  })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local text, current
+    for line in io.lines("mod/locale/" .. lang .. "/locale.cfg") do
+      local section = line:match("^%[(.+)%]$")
+      if section then current = section elseif current == "afl-gui" then
+        text = text or line:match("^directive%-hint=(.+)$")
+      end
+    end
+    lu.assertNotNil(text, lang)
+    for i = 1, 4 do lu.assertStrContains(text, "__" .. i .. "__", false, lang .. " __" .. i .. "__") end
+  end
+end

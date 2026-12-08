@@ -11,4 +11,8 @@ function M.inputs(kind)
   return out
 end
 
+function M.directive_hint(text, results)
+  return not results and not (text or ""):find("%S")
+end
+
 return M

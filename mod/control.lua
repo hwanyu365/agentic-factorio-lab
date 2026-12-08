@@ -1026,6 +1026,11 @@ script.on_event(defines.events.on_gui_click, function(e)
   if handler then handler(player, e.element) end
 end)
 
+script.on_event(defines.events.on_gui_text_changed, function(e)
+  if not (e.element.valid and e.element.name == "afl-directive-text") then return end
+  gui.directive_text_changed(game.get_player(e.player_index))
+end)
+
 script.on_event(defines.events.on_gui_selected_tab_changed, function(e)
   if not (e.element.valid and e.element.get_mod() == script.mod_name) then return end
   local player = game.get_player(e.player_index)
