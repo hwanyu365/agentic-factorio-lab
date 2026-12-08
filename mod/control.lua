@@ -294,6 +294,7 @@ local function save_grid(player)
   local busy = place.surface_busy(surface.index)
   local ok, err = grid.set(storage.grids, surface.index, cfg, storage.blocks[surface.index], busy)
   if not ok then return notify(player, "grid_msg", err) end
+  if grid.changed(current, cfg) then storage.rail_boxes[surface.index] = nil end
   p.origin_pending = nil
   render.grid(surface.index, storage.grids[surface.index])
   notify(player, "grid_msg", { code = "grid_saved" })
