@@ -229,3 +229,27 @@ TestCity["test TC#379 정유 조회가 레시피를 내는 유체 원료 줄에�
   lu.assertEquals(asked, { "petroleum-gas", "heavy-oil" })
   lu.assertNil(city.view(r, function() return true end).raw[1].action)
 end
+
+TestCity["test TC#379 정유 판정은 정유 모양 레시피를 이름순으로 보고 마지막 분해 결과가 그 유체인 첫 레시피를 낸다"] = function()
+  local function fl(name, box) return { type = "fluid", name = name, amount = 10, box = box } end
+  local function rec(name, ins, outs) return { name = name, energy = 1, ingredients = ins, results = outs } end
+  local aop = rec("b-oil", { fl("water", 1), fl("crude-oil", 2) },
+    { fl("heavy-oil", 1), fl("light-oil", 2), fl("petroleum-gas", 3) })
+  local alt = rec("a-oil", { fl("water", 1), fl("crude-oil", 2) },
+    { fl("heavy-oil", 1), fl("light-oil", 2), fl("petroleum-gas", 3) })
+  local basic = rec("basic", { fl("crude-oil", 1) }, { fl("petroleum-gas", 1) })
+  local cracks = {
+    { recipe = rec("hc", { fl("water", 1), fl("heavy-oil", 2) }, { fl("light-oil", 1) }) },
+    { recipe = rec("lc", { fl("water", 1), fl("light-oil", 2) }, { fl("petroleum-gas", 1) }) },
+  }
+  local asked = {}
+  local function cracking(t)
+    asked[#asked + 1] = t.name
+    return t.name == "b-oil" and cracks or {}
+  end
+  lu.assertEquals(city.refinery("petroleum-gas", { aop, basic, alt }, cracking), "b-oil")
+  lu.assertEquals(asked, { "a-oil", "b-oil" })
+  lu.assertNil(city.refinery("heavy-oil", { aop }, cracking))
+  lu.assertEquals(asked, { "a-oil", "b-oil", "b-oil" })
+  lu.assertNil(city.refinery("petroleum-gas", { basic }, cracking))
+end

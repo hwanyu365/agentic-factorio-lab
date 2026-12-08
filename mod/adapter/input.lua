@@ -6,6 +6,7 @@ local blocks = require("core.blocks")
 local block = require("core.block")
 local power = require("core.power")
 local trains = require("core.trains")
+local city = require("core.city")
 
 local M = {}
 
@@ -848,14 +849,6 @@ function M.trains(force, distance, fuel_name)
   })
 end
 
-local function fluids_only(list, n)
-  if #list ~= n then return false end
-  for _, e in pairs(list) do
-    if e.type ~= "fluid" then return false end
-  end
-  return true
-end
-
 local function unlocked_cracking(force, recipe)
   local out = {}
   for _, r in ipairs(recipe.results) do
@@ -871,28 +864,22 @@ local function unlocked_cracking(force, recipe)
 end
 
 function M.refinery(force)
-  local last = {}
-  local function last_crack(name)
-    if last[name] == nil then
-      local t = recipe_table(prototypes.recipe[name])
-      local chain = block.refinery_chain(t, unlocked_cracking(force, t))
-      last[name] = chain and chain.z or false
-    end
-    return last[name]
+  local tables, cracks = {}, {}
+  local function table_of(name)
+    tables[name] = tables[name] or recipe_table(prototypes.recipe[name])
+    return tables[name]
+  end
+  local function cracking_of(t)
+    cracks[t.name] = cracks[t.name] or unlocked_cracking(force, t)
+    return cracks[t.name]
   end
   return function(fluid)
     local filters = { { filter = "has-product-fluid", elem_filters = { { filter = "name", name = fluid } } } }
-    local names = {}
+    local list = {}
     for name, p in pairs(prototypes.get_recipe_filtered(filters)) do
-      if not p.hidden and not p.parameter and fluids_only(p.ingredients, 2) and fluids_only(p.products, 3) then
-        names[#names + 1] = name
-      end
+      if not p.hidden and not p.parameter then list[#list + 1] = table_of(name) end
     end
-    table.sort(names)
-    for _, name in ipairs(names) do
-      if last_crack(name) == fluid then return name end
-    end
-    return nil
+    return city.refinery(fluid, list, cracking_of)
   end
 end
 

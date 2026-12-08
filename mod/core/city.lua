@@ -1,4 +1,5 @@
 local bus = require("core.bus")
+local block = require("core.block")
 
 local M = {}
 
@@ -56,6 +57,27 @@ function M.view(r, resource, trains, refinery)
     raw[#raw + 1] = line
   end
   return { rows = rows, raw = raw }
+end
+
+local function fluids_only(list, n)
+  if #list ~= n then return false end
+  for _, e in ipairs(list) do
+    if e.type ~= "fluid" then return false end
+  end
+  return true
+end
+
+function M.refinery(fluid, candidates, cracking)
+  local shaped = {}
+  for _, t in ipairs(candidates) do
+    if fluids_only(t.ingredients, 2) and fluids_only(t.results, 3) then shaped[#shaped + 1] = t end
+  end
+  table.sort(shaped, function(a, b) return a.name < b.name end)
+  for _, t in ipairs(shaped) do
+    local chain = block.refinery_chain(t, cracking(t))
+    if chain and chain.z == fluid then return t.name end
+  end
+  return nil
 end
 
 return M
