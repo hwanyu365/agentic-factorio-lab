@@ -9,8 +9,9 @@ data:extend({
     icon_size = 64,
     flags = { "only-in-cursor", "spawnable", "not-stackable" },
     stack_size = 1,
-    select = { border_color = { 0, 1, 0 }, cursor_box_type = "copy", mode = { "any-tile" } },
-    alt_select = { border_color = { 1, 0.5, 0 }, cursor_box_type = "copy", mode = { "any-tile" } },
+    select = { border_color = { 0, 1, 0 }, cursor_box_type = "copy", mode = { "nothing" } },
+    alt_select = { border_color = { 1, 0.5, 0 }, cursor_box_type = "copy", mode = { "nothing" } },
+    send_pre_selection_events = true,
   },
   {
     type = "shortcut",

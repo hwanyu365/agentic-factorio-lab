@@ -101,9 +101,14 @@ function M.chunks(area)
   return out
 end
 
-function M.blocks_in_area(cfg, area)
+function M.block_range(cfg, area)
   local x1, y1 = M.block_of(cfg, area.left_top.x, area.left_top.y)
   local x2, y2 = M.block_of(cfg, area.right_bottom.x - EPSILON, area.right_bottom.y - EPSILON)
+  return x1, y1, x2, y2
+end
+
+function M.blocks_in_area(cfg, area)
+  local x1, y1, x2, y2 = M.block_range(cfg, area)
   local out = {}
   for by = y1, y2 do
     for bx = x1, x2 do out[#out + 1] = { bx = bx, by = by } end
