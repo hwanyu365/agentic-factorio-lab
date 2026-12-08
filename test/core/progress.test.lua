@@ -304,3 +304,26 @@ TestProgress["test TC#435 기술 이름 조회가 있으면 목표 줄은 조회
   names.lookup = nil
   assert(ok, err)
 end
+
+local function locale_value(lang, section, key)
+  local current
+  for line in io.lines("mod/locale/" .. lang .. "/locale.cfg") do
+    local name = line:match("^%[(.+)%]$")
+    if name then
+      current = name
+    elseif current == section then
+      local k, v = line:match("^([^=]+)=(.*)$")
+      if k == key then return v end
+    end
+  end
+end
+
+TestProgress["test TC#477 1단계 안내는 결과 칸이 차기 전에 꺼내라는 구절을 담고 시간 숫자는 담지 않는다"] = function()
+  local phrase = { en = "before its output fills up", ko = "결과 칸이 차서 멈추기 전에 손으로 꺼내세요" }
+  for lang, want in pairs(phrase) do
+    local v = locale_value(lang, "afl-progress", "hint-start")
+    lu.assertNotNil(v, lang)
+    lu.assertStrContains(v, want, false)
+    lu.assertNil(v:match("%d"), lang)
+  end
+end
