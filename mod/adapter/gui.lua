@@ -334,7 +334,7 @@ local function directive_tab(pane, r)
   r.udp_status = message(row)
   r.directive_msg = message(scroll)
   r.preview = scroll.add({ type = "table", column_count = 2 })
-  r.results = scroll.add({ type = "table", column_count = 2 })
+  r.results = scroll.add({ type = "table", column_count = 1 })
   scroll.add({ type = "line" })
   row = line_row(scroll)
   heading(row, { "afl-gui.todos" })
@@ -387,9 +387,14 @@ function M.fill_results(player, record, actions, reason_text)
     return sync_hint(r)
   end
   for _, res in ipairs(record.results) do
-    local head = res.index .. ". " .. tostring(actions[res.index])
-    wrap(r.results.add({ type = "label", caption = { "", head, " ", { "afl-gui.status-" .. res.status } } }), 200)
-    wrap(r.results.add({ type = "label", caption = reason_text(res) }), WIDTH - 240)
+    local head = res.index .. ". " .. tostring(actions[res.index]) .. " "
+    local caption = { "", head, { "afl-gui.status-" .. res.status } }
+    local reason = reason_text(res)
+    if reason ~= "" then
+      caption[#caption + 1] = ": "
+      caption[#caption + 1] = reason
+    end
+    wrap(r.results.add({ type = "label", caption = caption }), WIDTH - 24)
   end
   sync_hint(r)
 end
