@@ -397,3 +397,20 @@ TestCity["test TC#451 같은 조회 함수로 계획·보기를 되풀이해도 
   lu.assertEquals(machine, { name = "assembling-machine-3", speed = 1.25, base_productivity = 0.5 })
   lu.assertEquals(oil, oil_before)
 end
+
+TestCity["test TC#453 결과 표 그리기는 [계산] 다음 틱에 플레이어마다 마지막 보기 하나만 나오고 보기가 없으면 대기를 지운다"] = function()
+  local cursor = require("core.cursor")
+  local pending = {}
+  city.defer_show(pending, 1, 10, { rows = { "a" } })
+  city.defer_show(pending, 1, 10, { rows = { "b" } })
+  city.defer_show(pending, 2, 10, { rows = { "c" } })
+  lu.assertEquals(cursor.due(pending, 10), {})
+  lu.assertEquals(cursor.due(pending, 11), {
+    { player_index = 1, result = { rows = { "b" } } }, { player_index = 2, result = { rows = { "c" } } },
+  })
+  lu.assertEquals(cursor.due(pending, 12), {})
+  city.defer_show(pending, 1, 20, { rows = { "d" } })
+  city.defer_show(pending, 1, 20, nil)
+  lu.assertEquals(cursor.due(pending, 21), {})
+  lu.assertNil(next(pending))
+end
