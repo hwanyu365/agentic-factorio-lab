@@ -208,3 +208,24 @@ TestCity["test TC#371 보기는 레시피 줄마다 블록 버튼, 자원 원광
     lu.assertNil(text:find("%f[%w_]" .. name .. "%f[^%w_]"), name)
   end
 end
+
+TestCity["test TC#379 정유 조회가 레시피를 내는 유체 원료 줄에만 정유 블록 버튼을 담는다"] = function()
+  local r = {
+    rows = {},
+    raw = {
+      { item = "petroleum-gas", kind = "fluid", rate = 1200.4 },
+      { item = "heavy-oil", kind = "fluid", rate = 300 },
+      { item = "iron-ore", kind = "item", rate = 50 },
+    },
+  }
+  local asked = {}
+  local v = city.view(r, function() return true end, nil, function(item)
+    asked[#asked + 1] = item
+    return item == "petroleum-gas" and "advanced-oil-processing" or nil
+  end)
+  lu.assertEquals(v.raw[1].action, { kind = "production", name = "advanced-oil-processing", target = 1201 })
+  lu.assertNil(v.raw[2].action)
+  lu.assertEquals(v.raw[3].action, { kind = "mining", name = "iron-ore", target = 50 })
+  lu.assertEquals(asked, { "petroleum-gas", "heavy-oil" })
+  lu.assertNil(city.view(r, function() return true end).raw[1].action)
+end

@@ -554,7 +554,7 @@ function M.city_input(player)
   return tonumber(r.city_target.text), tonumber(r.city_distance.text), r.city_fuel.elem_value
 end
 
-local function city_line(t, line, caption)
+local function city_line(t, line)
   t.add({ type = "label", caption = "[" .. line.kind .. "=" .. line.item .. "]" })
   t.add({ type = "label", caption = { "afl-bus.city-rate", line.rate } })
   t.add({ type = "label", caption = line.machine and { "afl-bus.city-machine", "[item=" .. line.machine .. "]",
@@ -565,7 +565,10 @@ local function city_line(t, line, caption)
   if line.action then
     local a = line.action
     local b = t.add({
-      type = "button", caption = caption, tags = { afl_city = a.kind, name = a.name, target = a.target },
+      type = "button", caption = a.kind == "mining" and { "afl-gui.city-mine" } or { "afl-gui.city-block" },
+      tags = {
+        afl_city = a.kind, name = a.name, target = a.target, icon = "[" .. line.kind .. "=" .. line.item .. "]",
+      },
     })
     b.style.height = 24
     b.style.minimal_width = 0
@@ -579,8 +582,8 @@ function M.city_show(player, view)
   if not alive(r.city_table) then return end
   r.city_table.clear()
   if not view then return end
-  for _, line in ipairs(view.rows) do city_line(r.city_table, line, { "afl-gui.city-block" }) end
-  for _, line in ipairs(view.raw) do city_line(r.city_table, line, { "afl-gui.city-mine" }) end
+  for _, line in ipairs(view.rows) do city_line(r.city_table, line) end
+  for _, line in ipairs(view.raw) do city_line(r.city_table, line) end
 end
 
 -- 버튼 태그는 계산 당시 원형 이름이다 → 모드가 바뀐 뒤 옛 표의 버튼일 수 있다.
@@ -596,8 +599,8 @@ function M.city_fill(player, tags)
   r.resource.elem_value = mining and tags.name or nil
   r.target.text = tostring(tags.target)
   r.pane.selected_tab_index = r.plan_tab
-  local product = mining and "item" or (prototypes.item[tags.name] and "item" or "fluid")
-  say(r.plan_msg, { "afl-bus.city-filled", "[" .. product .. "=" .. tags.name .. "]", tags.target })
+  local icon = tags.icon or "[" .. (prototypes.item[tags.name] and "item" or "fluid") .. "=" .. tags.name .. "]"
+  say(r.plan_msg, { "afl-bus.city-filled", icon, tags.target })
   return true
 end
 

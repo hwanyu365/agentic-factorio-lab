@@ -869,7 +869,7 @@ local function city_calc(player)
   if not r then return notify(player, "city_msg", err) end
   local trains, terr = input.trains(player.force, distance, fuel)
   if trains then gui.message(player, "city_msg", nil) else notify(player, "city_msg", terr) end
-  gui.city_show(player, city.view(r, input.resource, trains))
+  gui.city_show(player, city.view(r, input.resource, trains, input.refinery(player.force)))
 end
 
 local function city_fill(player, element)

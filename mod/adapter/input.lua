@@ -848,4 +848,52 @@ function M.trains(force, distance, fuel_name)
   })
 end
 
+local function fluids_only(list, n)
+  if #list ~= n then return false end
+  for _, e in pairs(list) do
+    if e.type ~= "fluid" then return false end
+  end
+  return true
+end
+
+local function unlocked_cracking(force, recipe)
+  local out = {}
+  for _, r in ipairs(recipe.results) do
+    local filters = { { filter = "has-ingredient-fluid", elem_filters = { { filter = "name", name = r.name } } } }
+    for name, p in pairs(prototypes.get_recipe_filtered(filters)) do
+      if not p.hidden and not p.parameter and force.recipes[name].enabled then
+        out[#out + 1] = { name = name, recipe = recipe_table(p) }
+      end
+    end
+  end
+  table.sort(out, function(a, b) return a.name < b.name end)
+  return out
+end
+
+function M.refinery(force)
+  local last = {}
+  local function last_crack(name)
+    if last[name] == nil then
+      local t = recipe_table(prototypes.recipe[name])
+      local chain = block.refinery_chain(t, unlocked_cracking(force, t))
+      last[name] = chain and chain.z or false
+    end
+    return last[name]
+  end
+  return function(fluid)
+    local filters = { { filter = "has-product-fluid", elem_filters = { { filter = "name", name = fluid } } } }
+    local names = {}
+    for name, p in pairs(prototypes.get_recipe_filtered(filters)) do
+      if not p.hidden and not p.parameter and fluids_only(p.ingredients, 2) and fluids_only(p.products, 3) then
+        names[#names + 1] = name
+      end
+    end
+    table.sort(names)
+    for _, name in ipairs(names) do
+      if last_crack(name) == fluid then return name end
+    end
+    return nil
+  end
+end
+
 return M

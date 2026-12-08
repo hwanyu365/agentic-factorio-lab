@@ -34,7 +34,7 @@ function M.plan(a)
   return { rows = bus.sorted(rows), raw = raw }
 end
 
-function M.view(r, resource, trains)
+function M.view(r, resource, trains, refinery)
   local rows, raw = {}, {}
   for _, e in ipairs(r.rows) do
     rows[#rows + 1] = {
@@ -49,6 +49,9 @@ function M.view(r, resource, trains)
     }
     if e.kind == "item" and resource(e.item) then
       line.action = { kind = "mining", name = e.item, target = up(e.rate) }
+    elseif e.kind == "fluid" and refinery then
+      local recipe = refinery(e.item)
+      if recipe then line.action = { kind = "production", name = recipe, target = up(e.rate) } end
     end
     raw[#raw + 1] = line
   end
