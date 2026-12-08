@@ -87,7 +87,8 @@ local PARAMS = {
 M.KEYS = {}
 for key in pairs(PARAMS) do M.KEYS[key] = true end
 
-local function value(v)
+local function value(v, field)
+  if field == "tech" and v then return { "technology-name." .. v } end
   if type(v) == "table" then return #v end
   if v == nil then return "-" end
   return v
@@ -98,7 +99,7 @@ function M.localise(n)
   local key = n.code
   if key == "does_not_fit" then key = key .. "-" .. tostring(n.reason) end
   local out = { "afl-notice." .. key }
-  for _, field in ipairs(PARAMS[key] or {}) do out[#out + 1] = value(n[field]) end
+  for _, field in ipairs(PARAMS[key] or {}) do out[#out + 1] = value(n[field], field) end
   return out
 end
 
