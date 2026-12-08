@@ -192,3 +192,74 @@ TestLocale["test TC#498 강제 놓기 안내는 en·ko 모두 강제 놓기 조�
   end
   lu.assertEquals(notice.localise("cursor_force_place"), { "afl-notice.cursor_force_place" })
 end
+
+local LINE_COLUMNS = 60
+-- cfg 값의 줄바꿈은 역슬래시와 n 두 글자이고 게임이 읽을 때 줄바꿈으로 바꾼다.
+local CFG_NEWLINE = "\\n"
+local WORST = {
+  machines = "99999", per_machine = "99999.9", capacity = "99999.9", blocks = "1000",
+  panels = "99999", accumulators = "99999", reactors = "9", exchangers = "999", turbines = "999",
+  water = "99999.9", fuel = "99.99", waits = "99", fuels = "9",
+}
+-- 설치본 2.1.25 data/base/locale/ko/base.cfg 의 이름이다.
+local KO_NAMES = {
+  ["solar-panel"] = "태양 전지판", accumulator = "축전지", ["nuclear-reactor"] = "원자로",
+  ["heat-exchanger"] = "열 교환기", ["steam-turbine"] = "증기 터빈", water = "물",
+  ["uranium-fuel-cell"] = "우라늄 연료 전지",
+}
+
+local function columns(text)
+  text = text:gsub("%[%a+=[^%]]+%]", "\1\1\1")
+  local n = 0
+  for i = 1, #text do
+    local b = text:byte(i)
+    if b < 0x80 then n = n + 1 elseif b >= 0xC0 then n = n + 2 end
+  end
+  return n
+end
+
+local function worst_text(entries, key)
+  local n = { code = key }
+  for field, v in pairs(WORST) do n[field] = v end
+  local rate = entries.ingredient_rate:gsub("__1__", "[item=x]"):gsub("__2__", "99999.9")
+  n.list = rate .. "  " .. rate
+  local values = notice.localise(n)
+  return (entries[key]:gsub("__(%a+)__([%w%-]+)__", function(_, name)
+    return assert(KO_NAMES[name], name)
+  end):gsub("__(%d)__", function(i)
+    return values[tonumber(i) + 1]
+  end))
+end
+
+TestLocale["test TC#501 계산 결과 값 목록 줄은 en·ko 모두 최악값에서도 줄마다 결과 라벨 폭 안이다"] = function()
+  local keys = {
+    "calculated", "power_calculated", "nuclear_calculated", "depot_calculated", "mining_calculated", "ingredients",
+  }
+  for _, lang in ipairs({ "en", "ko" }) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-notice")
+    for _, key in ipairs(keys) do
+      local text = worst_text(entries, key)
+      for line in (text .. CFG_NEWLINE):gmatch("(.-)" .. CFG_NEWLINE) do
+        lu.assertTrue(columns(line) <= LINE_COLUMNS, lang .. " " .. key .. " " .. columns(line) .. ": " .. line)
+      end
+    end
+  end
+end
+
+TestLocale["test TC#501 생산 계산 결과는 기계 수·기계당 양 줄과 블록 용량·블록 수 줄로 나뉜다"] = function()
+  for _, lang in ipairs({ "en", "ko" }) do
+    local text = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-notice").calculated
+    local first, second = text:match("^(.-)" .. CFG_NEWLINE .. "(.*)$")
+    lu.assertNotNil(first, lang)
+    lu.assertStrContains(first, "__1__")
+    lu.assertStrContains(first, "__2__")
+    lu.assertStrContains(second, "__3__")
+    lu.assertStrContains(second, "__4__")
+    lu.assertNil(second:find(CFG_NEWLINE, 1, true), lang)
+  end
+end
+
+TestLocale["test TC#501 폭 판정은 한글을 2칸, 영문·숫자를 1칸, 아이콘을 3칸으로 센다"] = function()
+  lu.assertEquals(columns("기계 12"), 7)
+  lu.assertEquals(columns("[item=iron-plate] 5"), 5)
+end

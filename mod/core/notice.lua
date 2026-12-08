@@ -123,7 +123,7 @@ function M.ingredients(list)
   if #list == 0 then return nil end
   local parts = { "" }
   for i, l in ipairs(list) do
-    if i > 1 then parts[#parts + 1] = "  " end
+    if i > 1 then parts[#parts + 1] = i % 2 == 1 and "\n" or "  " end
     parts[#parts + 1] = M.localise({ code = "ingredient_rate", item = l.icon, rate = M.fmt(l.rate) })
   end
   return { "afl-notice.ingredients", parts }

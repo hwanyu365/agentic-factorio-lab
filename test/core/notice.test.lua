@@ -19,3 +19,14 @@ end
 TestNotice["test TC#490 재료가 없으면 재료 줄이 없다"] = function()
   lu.assertNil(notice.ingredients({}))
 end
+
+TestNotice["test TC#502 재료 줄은 재료 2개마다 줄을 바꾸고 같은 줄의 재료 사이는 두 칸이다"] = function()
+  local function rate(i) return { "afl-notice.ingredient_rate", "[item=i" .. i .. "]", "1.0" } end
+  local list = {}
+  for i = 1, 4 do list[i] = { icon = "[item=i" .. i .. "]", rate = 1 } end
+  lu.assertEquals(notice.ingredients(list),
+    { "afl-notice.ingredients", { "", rate(1), "  ", rate(2), "\n", rate(3), "  ", rate(4) } })
+  list[4] = nil
+  lu.assertEquals(notice.ingredients(list),
+    { "afl-notice.ingredients", { "", rate(1), "  ", rate(2), "\n", rate(3) } })
+end
