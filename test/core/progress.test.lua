@@ -149,6 +149,34 @@ TestProgress["test TC#442 생산 목표가 있는 단계만 10분 평균 안내�
   end
 end
 
+TestProgress["test TC#444 단계 알림은 기록보다 높은 단계에서만 한 번 나온다"] = function()
+  local stage3 = { index = 3, count = 8, complete = false }
+  local msg, best = progress.advance(nil, stage3)
+  lu.assertNil(msg)
+  lu.assertEquals(best, 3)
+  msg, best = progress.advance(2, stage3)
+  lu.assertEquals(msg, { "afl-progress.advanced", 3, 8, { "afl-progress.stage-logistics" } })
+  lu.assertEquals(best, 3)
+  msg, best = progress.advance(3, { index = 2, count = 8, complete = false })
+  lu.assertNil(msg)
+  lu.assertEquals(best, 3)
+  msg, best = progress.advance(3, stage3)
+  lu.assertNil(msg)
+  lu.assertEquals(best, 3)
+  local done = progress.evaluate(all_done())
+  msg, best = progress.advance(8, done)
+  lu.assertEquals(msg, { "afl-progress.advanced-all" })
+  lu.assertEquals(best, 9)
+  msg, best = progress.advance(9, done)
+  lu.assertNil(msg)
+  lu.assertEquals(best, 9)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    lu.assertTrue(keys["afl-progress.advanced"], lang .. " advanced")
+    lu.assertTrue(keys["afl-progress.advanced-all"], lang .. " advanced-all")
+  end
+end
+
 TestProgress["test TC#276 어댑터 변환은 연구 완료 기술만, 생산 목표 품목마다 통계 값을 담고 통계가 없으면 0 이다"] = function()
   local techs = {
     automation = { researched = true }, railway = { researched = false }, ["steam-power"] = { researched = true },
