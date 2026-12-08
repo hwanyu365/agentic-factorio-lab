@@ -512,6 +512,16 @@ local function offshore(input, res, request, items)
   return input
 end
 
+local function mined(res)
+  local r = { name = res.name, mining_time = res.mineable_properties.mining_time, tiles = {} }
+  local product = (res.mineable_properties.products or {})[1]
+  if product and product.type == "fluid" then
+    r.fluid, r.per_cycle, r.infinite = true, product.amount or 1, res.infinite_resource
+    r.normal, r.minimum = res.normal_resource_amount, res.minimum_resource_amount
+  end
+  return r
+end
+
 function M.mining(force, surface, cfg, request)
   local res = prototypes.entity[request.resource]
   if not res then return nil, { code = "no_resource_selected" } end
@@ -532,15 +542,9 @@ function M.mining(force, surface, cfg, request)
     name = drill.name, w = drill.tile_width, speed = drill.mining_speed, radius = drill.mining_drill_radius,
   }
   add_buildings(input, { drill.name }, items)
-  input.resource = { name = res.name, mining_time = res.mineable_properties.mining_time, tiles = {} }
+  input.resource = mined(res)
   input.mining_prod = force.mining_drill_productivity_bonus
-  local product = (res.mineable_properties.products or {})[1]
-  if product and product.type == "fluid" then
-    if not fluid_buildings(input, items) then return nil, { code = "no_machine" } end
-    local r = input.resource
-    r.fluid, r.per_cycle, r.infinite = true, product.amount or 1, res.infinite_resource
-    r.normal, r.minimum = res.normal_resource_amount, res.minimum_resource_amount
-  end
+  if input.resource.fluid and not fluid_buildings(input, items) then return nil, { code = "no_machine" } end
   return input
 end
 
@@ -714,7 +718,9 @@ local function machine_rate(force, entry, name)
   if entry.kind == "mining" then
     local res = prototypes.entity[entry.request.resource]
     if not (res and res.type == "resource") then return nil end
-    return p.mining_speed * (1 + force.mining_drill_productivity_bonus) / res.mineable_properties.mining_time * 60
+    return block.drill_rate({
+      resource = mined(res), drill = { speed = p.mining_speed }, mining_prod = force.mining_drill_productivity_bonus,
+    })
   end
   local er = p.effect_receiver
   local prod = er and er.base_effect and er.base_effect.productivity or 0
