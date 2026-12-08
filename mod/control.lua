@@ -1063,6 +1063,7 @@ script.on_event(defines.events.on_forces_merged, function(e) bump_epoch(e.destin
 
 script.on_event(defines.events.on_gui_selection_state_changed, function(e)
   if e.element.name == "afl-delivery" then gui.update_place(game.get_player(e.player_index)) end
+  if e.element.name == "afl-kind" then gui.kind_changed(game.get_player(e.player_index)) end
   if e.element.name == "afl-progress-stage" then show_progress(game.get_player(e.player_index), true) end
 end)
 

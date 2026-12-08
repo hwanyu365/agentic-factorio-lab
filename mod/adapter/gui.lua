@@ -24,6 +24,7 @@ local function alive(e) return e and e.valid end
 local EARLY_RESOURCES = require("core.early").RESOURCES
 local STAGES = require("core.progress").STAGES
 local window = require("core.window")
+local form = require("core.form")
 
 local function refs(player_index)
   storage.players[player_index] = storage.players[player_index] or {}
@@ -195,6 +196,21 @@ end
 local KINDS = { "production", "mining", "power", "nuclear", "depot" }
 local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4, depot = 5 }
 
+local function pick(row, r, key, spec)
+  local box = line_row(row)
+  box.add({ type = "label", caption = { "afl-gui." .. key } })
+  r.picks[key] = box
+  return box.add(spec)
+end
+
+local function show_picks(r)
+  if not (alive(r.kind) and r.picks) then return end
+  local inputs = form.inputs(KINDS[r.kind.selected_index])
+  for key, box in pairs(r.picks) do
+    if alive(box) then box.visible = inputs[key] == true end
+  end
+end
+
 local function plan_tab(pane, r)
   local flow = content(pane, { "afl-gui.tab-plan" })
   r.plan_tab = #pane.tabs
@@ -206,15 +222,15 @@ local function plan_tab(pane, r)
       { "afl-gui.kind-depot" },
     },
   })
-  r.recipe = row.add({
+  r.picks = {}
+  r.recipe = pick(row, r, "recipe", {
     type = "choose-elem-button", name = "afl-recipe", elem_type = "recipe", elem_filters = recipe_filters(),
   })
-  r.resource = row.add({
+  r.resource = pick(row, r, "resource", {
     type = "choose-elem-button", name = "afl-resource", elem_type = "entity",
     elem_filters = { { filter = "type", type = "resource" }, { filter = "type", type = "offshore-pump" } },
   })
-  row.add({ type = "label", caption = { "afl-gui.product" } })
-  r.product = row.add({ type = "choose-elem-button", name = "afl-product", elem_type = "fluid" })
+  r.product = pick(row, r, "product", { type = "choose-elem-button", name = "afl-product", elem_type = "fluid" })
   row = line_row(flow)
   row.add({ type = "label", caption = { "afl-gui.target" } })
   r.target = row.add({ type = "textfield", name = "afl-target", text = "60", numeric = true, allow_decimal = true })
@@ -471,6 +487,7 @@ function M.toggle(player)
   r.pane = pane
   pane.selected_tab_index = p.window_tab or 1
   restore(r, p.last_input)
+  show_picks(r)
   r.progress = message(frame)
   M.refresh(player)
   M.fit(player)
@@ -617,6 +634,7 @@ function M.city_fill(player, tags)
   if not mining and not prototypes.recipe[tags.name] then return false end
   if tags.product and not prototypes.fluid[tags.product] then return false end
   r.kind.selected_index = KIND_INDEX[tags.afl_city]
+  show_picks(r)
   r.recipe.elem_value = not mining and tags.name or nil
   r.resource.elem_value = mining and tags.name or nil
   if alive(r.product) then r.product.elem_value = tags.product end
@@ -677,6 +695,10 @@ end
 function M.pitch(player)
   local r = refs(player.index)
   return alive(r.pitch) and tonumber(r.pitch.text) or nil
+end
+
+function M.kind_changed(player)
+  show_picks(refs(player.index))
 end
 
 function M.request(player)
