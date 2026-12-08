@@ -1,3 +1,5 @@
+local names = require("core.names")
+
 local M = {}
 
 local SCIENCE = {
@@ -91,7 +93,7 @@ function M.view(result, shown)
   local goals = {}
   for i, g in ipairs(shown.goals) do
     if g.kind == "tech" then
-      goals[i] = { "afl-progress.goal-tech", mark(g.done), { "technology-name." .. g.name } }
+      goals[i] = { "afl-progress.goal-tech", mark(g.done), names.tech(g.name) }
     else
       goals[i] = { "afl-progress.goal-item", mark(g.done), { "item-name." .. g.name }, math.floor(g.current), g.target }
     end

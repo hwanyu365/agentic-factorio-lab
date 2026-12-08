@@ -8,7 +8,7 @@
 | 작성자 | hwanyu365 + Claude Code |
 | 작성일 / 최종 수정일 | 2026-12-05 / 2026-12-08 |
 | 버전 | 0.2 |
-| 기준 커밋 ID | 46f2354 |
+| 기준 커밋 ID | 713679f |
 
 - **기능명:** 기차 시티블록 기반 메가시티 건설 지원 (UC1~UC5)
 - **목적 (Why):**
@@ -618,6 +618,7 @@
 | 레시피·건물 데이터 | `prototypes.recipe`, `prototypes.entity`, `LuaEntityPrototype.get_crafting_speed(quality)`, `effect_receiver`, `collision_box`, `tile_width`, `tile_height`, `mining_speed`, `mining_drill_radius` |
 | 채굴 블록 자원 | `LuaSurface.find_entities_filtered{area, type="resource"}`, `LuaEntityPrototype.mineable_properties.mining_time` |
 | 해양 펌프 블록 유체 타일 | `LuaSurface.find_tiles_filtered{area, collision_mask="water_tile"}`, `LuaTilePrototype.fluid`, `LuaEntityPrototype.get_pumping_speed()` |
+| 기술 이름 | `prototypes.technology[name].localised_name` |
 | 해금 상태 | `LuaForce.recipes[name].enabled`, `productivity_bonus`, `LuaForce.technologies`, `mining_drill_productivity_bonus` |
 | 연구 완료 | `defines.events.on_research_finished` |
 | 해금 번호 계기 | `defines.events.on_research_reversed`, `on_technology_effects_reset`, `on_force_reset`, `on_forces_merged` |
@@ -689,7 +690,9 @@
   - 무엇을 고르는지는 창 버튼이 정한 용도로 정한다 (FR#21).
 - 오류·경고는 창 안 메시지와 `LuaPlayer.print` 로 낸다. 문구는 로캘 파일에 둔다.
   - 안내 코드마다 en·ko 문구가 있다. 값은 코드별로 정한 순서로 문구에 넣는다.
-    - `locked` 의 해금 기술은 게임 기술 이름(`technology-name.{기술}`)으로 넣는다 → 원형 id 는 플레이어가 연구 화면에서 찾을 수 없다. 해금 기술을 모르면 `-` 다.
+    - `locked` 의 해금 기술은 기술 원형의 로캘 이름(`LuaTechnologyPrototype.localised_name`)으로 넣는다 → 원형 id 는 플레이어가 연구 화면에서 찾을 수 없다. 해금 기술을 모르면 `-` 다.
+      - 로캘 이름은 `technology-name.{기술}` 로 만들지 않는다 → 설치본 2.1.25 기술 277개 중 109개가 그 키 하나가 아니다(`automation-2` 는 이름과 " 2" 의 조합, `electric-energy-accumulators` 는 `technology-name.electric-energy-accumulators-1`).
+      - 원형을 찾지 못하면 `technology-name.{기술}` 이다.
   - 입력 오류: 목표량이 0 이하(`bad_target`), 레시피를 고르지 않음(`no_recipe`), 자원을 고르지 않음(`no_resource_selected`), 기계·채굴기 또는 벨트(같은 속도 분배기 포함)·인서터·전주의 원형이 없음, 유체가 든 레시피인데 벨트와 같은 속도의 지하 벨트·펌프·배관·지하 배관 원형이 없음(`no_machine`) → 원형이 없으면 해금할 기술이 없어 `locked` 로 안내할 수 없다. 고체 재료가 없는 유체 레시피도 지하 벨트 원형을 요구한다 → 같은 속도 분배기처럼 벨트 등급마다 갖춰진 블록 공통 입력으로 본다
   - 격자 탭: 원점을 찍지 않고 저장(`no_origin`), 원점이 2칸 단위가 아님(`invalid_origin`)
   - 고체 재료 4종 레시피인데 피치가 재료 4종 최소 피치보다 작음(`does_not_fit`·`inputs_pitch`, 값: 그 최소 피치) → "고체 재료 4종 레시피는 피치 {최소 피치} 이상인 격자에서만 블록을 만듭니다" (D#118)
@@ -1842,6 +1845,7 @@
 | `TC#79` | 한 틱 묶음은 1칸 격자 건물과 2칸 격자 건물(선로·열차 정거장)로 나뉘어 묶음 순서를 지키고, 각 청사진 기준점은 건물 영역 중심을 축마다 내린 점(2칸 격자는 2칸 단위)이다 | [FR#8] | |
 | `TC#80` | 안내 코드마다 en·ko 로캘 문구가 있고, 모드 코드(지시서 밖)가 내는 안내 코드는 모두 그 목록 안에 있으며, 안내는 코드별 로캘 키와 정한 순서의 값으로 만들어진다 | [FR#21, FR#8, FR#1] | |
 | `TC#433` | `locked` 안내의 값은 해금 기술의 게임 기술 이름 참조이고, 해금 기술이 없으면 `-` 다 | [FR#21] | |
+| `TC#434` | 기술 이름 조회를 넣으면 `locked` 안내의 값은 조회한 로캘 이름이고, 조회가 없거나 그 기술을 찾지 못하면 `technology-name.{기술}` 이다 | [FR#21] | |
 | `TC#81` | 역할별 등급 목록은 현재 건물과 `type`·고속 교체 그룹·칸 크기가 같은 건물만 성능 값 오름차순으로 담고, 성능 값이 현재와 같은 다른 건물은 빼며, 같은 값끼리는 이름이 앞선 것을 높은 등급으로 둔다. 그룹이 없는 현재 건물은 자기 하나만 담는다 | [FR#11] | |
 | `TC#82` | 연구가 해금한 건물이 후보 상위 건물인 블록만 세고, 해금 건물이 어느 후보의 상위 건물도 아니면 0 이다 | [FR#11] | |
 | `TC#83` | 업그레이드 목록은 플레이어 세력의 후보 있는 블록만 블록 좌표(y, 그다음 x) 순으로 담는다 | [FR#11] | |
@@ -2018,3 +2022,4 @@
 - GH-249: 메가시티 중유 줄 [블록] 은 싣는 유체를 중유로 채운다 (D#144, `spec_bus.md` D#154)
 - GH-261: 한국어 문구의 게임 이름 참조와 기술 이름 대조 (`specification.md` NFR#18, TC#425~TC#427), 철도 단계 기술 이름 인용 갱신
 - GH-267: `locked` 안내의 해금 기술을 게임 기술 이름으로 (FR#21, TC#433)
+- GH-271: 기술 이름을 기술 원형의 로캘 이름으로 (§5, §4.3, TC#434)

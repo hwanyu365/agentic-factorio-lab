@@ -249,3 +249,19 @@ TestProgress["test TC#341 패널 보기는 현재 단계 제목과 다음 할 �
     lu.assertTrue(keys["afl-gui.close-window"], lang .. " close-window")
   end
 end
+
+TestProgress["test TC#435 기술 이름 조회가 있으면 목표 줄은 조회한 로캘 이름이고 없으면 technology-name 키다"] = function()
+  local names = require("core.names")
+  local shown = progress.goals_at(6, {}, {})
+  shown.index = 6
+  names.lookup = function(name)
+    if name == "electric-energy-accumulators" then return { "technology-name.electric-energy-accumulators-1" } end
+  end
+  local ok, err = pcall(function()
+    local v = progress.view(progress.evaluate({}, {}), shown)
+    lu.assertEquals(v.goals[3][3], { "technology-name.electric-energy-accumulators-1" })
+    lu.assertEquals(v.goals[1][3], { "technology-name.construction-robotics" })
+  end)
+  names.lookup = nil
+  assert(ok, err)
+end
