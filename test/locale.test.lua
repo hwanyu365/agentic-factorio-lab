@@ -46,6 +46,16 @@ TestLocale["test TC#53 지시서 코드가 내는 사유는 모두 사유 키 �
   lu.assertTrue(found > 0)
 end
 
+TestLocale["test TC#515 미리보기 대상 로캘 키가 en·ko 에 있고 매개변수를 쓴다"] = function()
+  for _, lang in ipairs({ "en", "ko" }) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-gui")
+    for _, key in ipairs({ "directive-rate", "directive-blocks" }) do
+      lu.assertNotNil(entries[key], lang .. " has no text for " .. key)
+      lu.assertStrContains(entries[key], "__1__", false, lang .. " " .. key)
+    end
+  end
+end
+
 local notice = require("core.notice")
 
 TestLocale["test TC#80 안내 키마다 en·ko 로캘 문구가 있다"] = function()
