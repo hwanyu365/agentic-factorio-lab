@@ -208,7 +208,7 @@ local function plan_tab(pane, r)
   })
   r.resource = row.add({
     type = "choose-elem-button", name = "afl-resource", elem_type = "entity",
-    elem_filters = { { filter = "type", type = "resource" } },
+    elem_filters = { { filter = "type", type = "resource" }, { filter = "type", type = "offshore-pump" } },
   })
   row.add({ type = "label", caption = { "afl-gui.product" } })
   r.product = row.add({ type = "choose-elem-button", name = "afl-product", elem_type = "fluid" })
@@ -592,7 +592,7 @@ function M.city_fill(player, tags)
   if not (alive(r.kind) and alive(r.pane)) then return false end
   local mining = tags.afl_city == "mining"
   local entity = mining and prototypes.entity[tags.name]
-  if mining and not (entity and entity.type == "resource") then return false end
+  if mining and not (entity and (entity.type == "resource" or entity.type == "offshore-pump")) then return false end
   if not mining and not prototypes.recipe[tags.name] then return false end
   r.kind.selected_index = KIND_INDEX[tags.afl_city]
   r.recipe.elem_value = not mining and tags.name or nil
@@ -600,8 +600,9 @@ function M.city_fill(player, tags)
   if alive(r.product) then r.product.elem_value = nil end
   r.target.text = tostring(tags.target)
   r.pane.selected_tab_index = r.plan_tab
-  local product = mining and "item" or (prototypes.item[tags.name] and "item" or "fluid")
-  say(r.plan_msg, { "afl-bus.city-filled", "[" .. product .. "=" .. tags.name .. "]", tags.target })
+  local icon = "[" .. (prototypes.item[tags.name] and "item" or "fluid") .. "=" .. tags.name .. "]"
+  if entity and entity.type == "offshore-pump" then icon = "[entity=" .. tags.name .. "]" end
+  say(r.plan_msg, { "afl-bus.city-filled", icon, tags.target })
   return true
 end
 

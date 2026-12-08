@@ -1762,7 +1762,8 @@ function M.drill_rate(input, amount)
   local r = input.resource
   local yield = 1
   if r.infinite then yield = math.max(amount or r.normal, r.minimum or 0) / r.normal end
-  return input.drill.speed * (1 + (input.mining_prod or 0)) / r.mining_time * (r.per_cycle or 1) * yield * 60
+  local prod = r.offshore and 0 or (input.mining_prod or 0)
+  return input.drill.speed * (1 + prod) / r.mining_time * (r.per_cycle or 1) * yield * 60
 end
 
 local function mining(input, f)
@@ -1875,7 +1876,8 @@ local function pipe_field(lay, f, net, jack)
   local L, C = f.L, f.C
   local function open(x, y)
     if x < C or x > L - C - 1 or y < C or y > L - 5 then return false end
-    if x >= jack.x0 and x <= jack.x0 + 2 and y >= jack.y0 and y <= jack.y0 + 2 then return false end
+    local w = jack.w or 3
+    if x >= jack.x0 and x <= jack.x0 + w - 1 and y >= jack.y0 and y <= jack.y0 + w - 1 then return false end
     return lay:free(x, y, 1, 1)
   end
   local dist, back, queue, head = {}, {}, {}, 1
@@ -2015,6 +2017,106 @@ local function build_fluid_mining(input, f, wells, limit)
     end
   end
   return lay, placed
+end
+
+-- 앞 칸은 덤프 물 필요 영역이 반만 걸치는 칸까지 넣은 3 × 2 다 → 놓은 자리는 모두 설치할 수 있다.
+local OFFSHORE = {
+  { dir = "north", front = { -1, 1, -2, -1 }, out = { 0, 1 } },
+  { dir = "east", front = { 1, 2, -1, 1 }, out = { -1, 0 } },
+  { dir = "south", front = { -1, 1, 1, 2 }, out = { 0, -1 } },
+  { dir = "west", front = { -2, -1, -1, 1 }, out = { 1, 0 } },
+}
+
+local function offshore_sites(input, f)
+  local L, C = f.L, f.C
+  local fluid = {}
+  for _, t in ipairs(input.resource.tiles) do fluid[cell(t.x, t.y)] = t.fluid end
+  local function front_fluid(x, y, o)
+    local name
+    for dx = o.front[1], o.front[2] do
+      for dy = o.front[3], o.front[4] do
+        local v = fluid[cell(x + dx, y + dy)]
+        if not v or (name and v ~= name) then return nil end
+        name = v
+      end
+    end
+    return name
+  end
+  local sites, kind = {}, nil
+  for y = L - 7, C, -1 do
+    for x = C, L - C - 1 do
+      if not fluid[cell(x, y)] then
+        for _, o in ipairs(OFFSHORE) do
+          local name = front_fluid(x, y, o)
+          if name and (not kind or name == kind) then
+            kind = kind or name
+            sites[#sites + 1] = { x0 = x, y0 = y, w = 1, o = o, fluid = name }
+            break
+          end
+        end
+      end
+    end
+  end
+  return sites, fluid
+end
+
+local function build_offshore(input, f, sites, fluid, limit)
+  local L, C = f.L, f.C
+  local lay = new_layout(input, f)
+  lay.poles = {}
+  local name = sites[1] and sites[1].fluid or "water"
+  local south_pole_y, pump_x = lay:station("load", name, { pumps = true, kind = "fluid" })
+  local net = {}
+  for x = pump_x, L - C - 2 do
+    lay:add(input.pipe, x, south_pole_y + 1, 1, 1)
+    net[#net + 1] = { x, south_pole_y + 1 }
+  end
+  lay:pole_row(south_pole_y, C, L - C - 2)
+  for k in pairs(fluid) do lay.used[k] = true end
+  local placed, near = {}, {}
+  for _, s in ipairs(sites) do
+    if limit and #placed >= limit then break end
+    local ox, oy = s.x0 + s.o.out[1], s.y0 + s.o.out[2]
+    if not near[cell(s.x0, s.y0)] and lay:free(s.x0, s.y0, 1, 1) then
+      local dist, back = pipe_field(lay, f, net, s)
+      if dist[cell(ox, oy)] then
+        lay:add(input.drill.name, s.x0, s.y0, 1, 1, s.o.dir)
+        -- 해양 펌프 충돌 상자는 폭 1.2 칸이라 옆 칸 펌프와 겹친다.
+        for dx = -1, 1 do
+          for dy = -1, 1 do near[cell(s.x0 + dx, s.y0 + dy)] = true end
+        end
+        local x, y = ox, oy
+        while x do
+          lay:add(input.pipe, x, y, 1, 1)
+          net[#net + 1] = { x, y }
+          local b = back[cell(x, y)]
+          if b then x, y = b[1], b[2] else x = nil end
+        end
+        placed[#placed + 1] = s
+      end
+    end
+  end
+  return lay, placed
+end
+
+local function offshore_mining(input, f)
+  local sites, fluid = offshore_sites(input, f)
+  local q = M.drill_rate(input)
+  local pump = station_pumps(f) * input.pump.speed * 60
+  -- 정거장 펌프 양을 넘는 자리는 용량을 바꾸지 않는다 → 자리마다 탐색하는 비용을 그만큼에서 멈춘다 (NFR#4).
+  local _, all = build_offshore(input, f, sites, fluid, math.ceil(pump / q - 1e-9))
+  if #all == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
+  local limits = { machine = #all * q, output = pump }
+  local capacity = math.min(limits.machine, pump)
+  local n = math.ceil(math.min(input.target, capacity) / q - 1e-9)
+  local lay = build_offshore(input, f, all, fluid, n)
+  return {
+    capacity = capacity,
+    limits = limits,
+    per_machine = q,
+    blocks_needed = math.ceil(input.target / capacity),
+    blocks = { { entities = lay.entities, tracks = lay.tracks } },
+  }
 end
 
 local function fluid_mining(input, f)
@@ -2246,7 +2348,9 @@ function M.generate(input)
     local locked = M.unlock_error(input)
     if locked then return nil, locked end
     local f = frame(input)
-    if input.kind == "mining" and input.resource.fluid then
+    if input.kind == "mining" and input.resource.offshore then
+      plan, err = offshore_mining(input, f)
+    elseif input.kind == "mining" and input.resource.fluid then
       plan, err = fluid_mining(input, f)
     elseif input.kind == "mining" then
       plan, err = mining(input, f)
