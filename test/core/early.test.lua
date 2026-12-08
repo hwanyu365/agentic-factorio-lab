@@ -180,6 +180,23 @@ TestEarly["test TC#290 결과 줄은 드릴 수·받는 건물 이름·수·쌍�
   lu.assertEquals(notice.localise({ code = "early_too_many", max = 50 }), { "afl-notice.early_too_many", 50 })
 end
 
+TestEarly["test TC#415 가진 수를 넘기면 결과 줄 아래 가진/필요 줄이 붙고 모자라면 손 제작 안내 키다"] = function()
+  local r = early.generate(args({ target = 30 }))
+  local drill, furnace = { "entity-name.burner-mining-drill" }, { "entity-name.stone-furnace" }
+  local result = { "afl-early.result", 2, drill, furnace, 2, 15 }
+  lu.assertEquals(early.view(r, { drills = 1, receivers = 1 }),
+    { "", result, "\n", { "afl-early.short", drill, 1, 2, furnace, 1, 2 } })
+  lu.assertEquals(early.view(r, { drills = 2, receivers = 1 }),
+    { "", result, "\n", { "afl-early.short", drill, 2, 2, furnace, 1, 2 } })
+  lu.assertEquals(early.view(r, { drills = 3, receivers = 2 }),
+    { "", result, "\n", { "afl-early.have", drill, 3, 2, furnace, 2, 2 } })
+  lu.assertEquals(early.view(r), result)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    for _, k in ipairs({ "afl-early.have", "afl-early.short" }) do lu.assertTrue(keys[k], lang .. " " .. k) end
+  end
+end
+
 TestEarly["test TC#291 초반 배치 모듈은 게임 전역을 쓰지 않는다"] = function()
   local text = io.open("mod/core/early.lua"):read("*a")
   for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do

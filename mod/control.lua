@@ -812,7 +812,10 @@ local function early_give(player)
   local resource, target = gui.early_input(player)
   local r, err = early.generate(early.inputs(resource, target, early_protos(resource or "")))
   if not r then return notify(player, "early_msg", err) end
-  gui.message(player, "early_msg", early.view(r))
+  local have = player.character and {
+    drills = player.get_item_count(r.drills.name), receivers = player.get_item_count(r.receivers.name),
+  }
+  gui.message(player, "early_msg", early.view(r, have))
   cursor.defer(storage.cursor_pending, player.index, game.tick, early.cursor_result(r))
 end
 
