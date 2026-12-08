@@ -183,3 +183,12 @@ TestGrid["test TC#437 블록 영역 상자 목록을 모두 덮는 상자 하나
   lu.assertEquals(grid.cover({ b }), b)
   lu.assertNil(grid.cover({}))
 end
+
+TestGrid["test TC#439 격자 바뀜은 저장된 격자가 없거나 원점·피치가 다를 때만 참이다"] = function()
+  local old = { origin = { x = 0, y = 0 }, pitch = 100, cars = 5, car_gap = 7 }
+  lu.assertTrue(grid.changed(nil, old))
+  lu.assertFalse(grid.changed(old, { origin = { x = 0, y = 0 }, pitch = 100, cars = 4, car_gap = 7 }))
+  lu.assertTrue(grid.changed(old, { origin = { x = 2, y = 0 }, pitch = 100 }))
+  lu.assertTrue(grid.changed(old, { origin = { x = 0, y = 2 }, pitch = 100 }))
+  lu.assertTrue(grid.changed(old, { origin = { x = 0, y = 0 }, pitch = 110 }))
+end

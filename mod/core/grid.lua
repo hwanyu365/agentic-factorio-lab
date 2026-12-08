@@ -46,6 +46,10 @@ function M.set(store, surface_index, cfg, blocks, busy)
   return true
 end
 
+function M.changed(old, new)
+  return not old or old.origin.x ~= new.origin.x or old.origin.y ~= new.origin.y or old.pitch ~= new.pitch
+end
+
 function M.block_of(cfg, x, y)
   return math.floor((x - cfg.origin.x) / cfg.pitch), math.floor((y - cfg.origin.y) / cfg.pitch)
 end
