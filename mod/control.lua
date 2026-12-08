@@ -792,7 +792,7 @@ local function early_protos(resource)
   if d then
     out.drill = {
       name = d.name, tile_width = d.tile_width, tile_height = d.tile_height, mining_speed = d.mining_speed,
-      vector_to_place_result = d.vector_to_place_result,
+      vector_to_place_result = d.vector_to_place_result, max_energy_usage = d.get_max_energy_usage(),
     }
   end
   local f = entity["stone-furnace"]
@@ -804,6 +804,8 @@ local function early_protos(resource)
   local recipe = early.SMELT[resource] and prototypes.recipe[early.SMELT[resource]]
   if recipe then out.recipe = { energy = recipe.energy, products = recipe.products } end
   if entity["wooden-chest"] then out.chest = { name = "wooden-chest" } end
+  local coal = prototypes.item["coal"]
+  if coal then out.fuel = { fuel_value = coal.fuel_value } end
   return out
 end
 
@@ -813,7 +815,7 @@ local function early_give(player)
   local r, err = early.generate(early.inputs(resource, target, early_protos(resource or "")))
   if not r then return notify(player, "early_msg", err) end
   local have = player.character and {
-    drills = player.get_item_count(r.drills.name), receivers = player.get_item_count(r.receivers.name),
+    drills = player.get_item_count(r.drills.name), receivers = r.receivers and player.get_item_count(r.receivers.name),
   }
   gui.message(player, "early_msg", early.view(r, have))
   cursor.defer(storage.cursor_pending, player.index, game.tick, early.cursor_result(r))
