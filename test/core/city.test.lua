@@ -414,3 +414,22 @@ TestCity["test TC#453 결과 표 그리기는 [계산] 다음 틱에 플레이�
   lu.assertEquals(cursor.due(pending, 21), {})
   lu.assertNil(next(pending))
 end
+
+TestCity["test TC#454 메인버스·메가시티 계획기는 레시피 재료·결과의 상함 여부를 읽지 않는다"] = function()
+  local guard = {
+    __index = function(_, k)
+      if k == "spoils" then error("spoils read") end
+    end,
+  }
+  local t = recipes()
+  for _, r in pairs(t) do
+    for _, list in ipairs({ r.ingredients, r.results }) do
+      for _, e in ipairs(list) do setmetatable(e, guard) end
+    end
+  end
+  local p = protos(t)
+  local r = assert(city.plan(city.inputs(60, p)))
+  city.view(r, function() return nil end, nil, nil)
+  p.belt = { name = "transport-belt", speed = 1 / 32 }
+  assert(bus.plan(bus.inputs(30, p)))
+end
