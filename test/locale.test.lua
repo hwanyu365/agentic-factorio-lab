@@ -171,3 +171,14 @@ TestLocale["test TC#434 기술 이름 조회가 있으면 해금 안내는 조�
   names.lookup = nil
   assert(ok, err)
 end
+
+TestLocale["test TC#491 재료 줄 문구는 라벨 뒤에 목록을 두고 재료마다 아이콘·양 뒤에 분당 단위를 붙인다"] = function()
+  local want = {
+    en = { ingredients = "Ingredients: __1__", ingredient_rate = "__1__ __2__/min" },
+    ko = { ingredients = "재료: __1__", ingredient_rate = "__1__ __2__/분" },
+  }
+  for lang, texts in pairs(want) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-notice")
+    for key, text in pairs(texts) do lu.assertEquals(entries[key], text, lang .. " " .. key) end
+  end
+end

@@ -145,7 +145,7 @@ local function give_tool(player, where, name)
   end
 end
 
-local function fmt(v) return string.format("%.1f", v) end
+local fmt = notice.fmt
 
 local function read_input(force, surface, cfg, request)
   if request.kind == "mining" then
@@ -229,15 +229,12 @@ local function calculate(player)
       code = "depot_calculated", waits = plan.per_block, fuels = 1, blocks = plan.blocks_needed,
     }))
   end
-  local lines = {}
   local list = plan.ingredients or calc.ingredient_lines(base.recipe, base.machine, base.research_prod, base.target)
-  for _, l in ipairs(list) do
-    lines[#lines + 1] = l.icon .. " " .. fmt(l.rate)
-  end
+  local ingredients = notice.ingredients(list)
   gui.message(player, "plan_msg", { "", notice.localise({
     code = "calculated", machines = plan.machines, per_machine = fmt(plan.per_machine),
     capacity = fmt(plan.capacity), blocks = plan.blocks_needed,
-  }), "\n", table.concat(lines, "  "), stage_line(plan) })
+  }), ingredients and { "", "\n", ingredients } or "", stage_line(plan) })
 end
 
 local function place_button(player)
