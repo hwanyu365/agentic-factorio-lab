@@ -1,3 +1,5 @@
+local names = require("core.names")
+
 local M = {}
 
 local PARAMS = {
@@ -88,7 +90,7 @@ M.KEYS = {}
 for key in pairs(PARAMS) do M.KEYS[key] = true end
 
 local function value(v, field)
-  if field == "tech" and v then return { "technology-name." .. v } end
+  if field == "tech" and v then return names.tech(v) end
   if type(v) == "table" then return #v end
   if v == nil then return "-" end
   return v

@@ -156,3 +156,18 @@ TestLocale["test TC#426 ko 문구의 작은따옴표 안은 게임 기술 이름
   lu.assertTrue(seen > 0)
   lu.assertEquals(bad, {})
 end
+
+TestLocale["test TC#434 기술 이름 조회가 있으면 해금 안내는 조회한 로캘 이름이고 못 찾으면 technology-name 키다"] = function()
+  local names = require("core.names")
+  names.lookup = function(name)
+    if name == "automation-2" then return { "", { "technology-name.automation" }, " 2" } end
+  end
+  local ok, err = pcall(function()
+    lu.assertEquals(notice.localise({ code = "locked", tech = "automation-2" }),
+      { "afl-notice.locked", { "", { "technology-name.automation" }, " 2" } })
+    lu.assertEquals(notice.localise({ code = "locked", tech = "engine" }),
+      { "afl-notice.locked", { "technology-name.engine" } })
+  end)
+  names.lookup = nil
+  assert(ok, err)
+end

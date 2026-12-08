@@ -10,6 +10,7 @@ local unlock = require("core.unlock")
 local materials = require("core.materials")
 local handplace = require("core.handplace")
 local notice = require("core.notice")
+local tech_names = require("core.names")
 local placement = require("core.placement")
 local memo = require("core.memo")
 local input = require("adapter.input")
@@ -29,6 +30,11 @@ local robots = require("core.robots")
 local bus = require("core.bus")
 local oil = require("core.oil")
 local city = require("core.city")
+
+tech_names.lookup = function(name)
+  local t = prototypes.technology[name]
+  return t and t.localised_name
+end
 
 local TOOL = "afl-block-selector"
 local STATE_FILE = "agentic-factorio-lab/state.json"
