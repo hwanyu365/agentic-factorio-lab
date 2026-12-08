@@ -5201,3 +5201,49 @@ TestBlock["test TC#391 유체 채굴 해금 검사는 채굴기·전주·선로�
   end
   lu.assertNotNil(block.generate(F.crude_mining(with_locked({ "transport-belt", "splitter", "inserter" }))))
 end
+
+local function pump_station_inputs(cars)
+  local list = {
+    { "plastic", F.fluid() },
+    { "lubricant", F.fluid({ recipe = F.lubricant() }) },
+    { "sulfur", F.fluid({ recipe = F.sulfur() }) },
+    { "sulfuric-acid", F.fluid({ recipe = F.sulfuric_acid() }) },
+    { "oil", F.oil() },
+    { "heavy-oil", F.oil({ product = "heavy-oil" }) },
+    { "crude", F.crude_mining() },
+    { "nuclear", F.nuclear() },
+  }
+  for _, c in ipairs(list) do c[2].cars = cars end
+  return list
+end
+
+TestBlock["test TC#393 펌프 정거장 블록은 차량 수가 짝수여도 건물이 겹치지 않는다"] = function()
+  for cars = 2, 5 do
+    for _, c in ipairs(pump_station_inputs(cars)) do
+      local name, input = c[1], c[2]
+      local plan, err = block.generate(input)
+      lu.assertNotNil(plan, name .. " cars " .. cars .. " " .. tostring(err and (err.reason or err.code)))
+      local used = {}
+      for _, e in ipairs(plan.blocks[1].entities) do
+        for x = e.x, e.x + e.w - 1 do
+          for y = e.y, e.y + e.h - 1 do
+            local k = cell_key(x, y)
+            local where = name .. " cars " .. cars .. " " .. e.name
+            lu.assertNil(used[k], where .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+            used[k] = e.name
+          end
+        end
+      end
+    end
+  end
+end
+
+TestBlock["test TC#394 짝수 차량 수 정거장은 정거장 선로 밖 펌프 자리를 빼고 펌프 양은 놓인 펌프 수로 센다"] = function()
+  for cars = 2, 5 do
+    local input = F.crude_mining({ target = 1e9, cars = cars })
+    local plan = assert(block.generate(input))
+    local pumps = count(plan.blocks[1].entities, "pump")
+    lu.assertEquals(pumps, 3 * (cars - 1) - (cars % 2 == 0 and 1 or 0), "cars " .. cars)
+    lu.assertAlmostEquals(plan.limits.output, pumps * input.pump.speed * 60, 1e-6, "cars " .. cars)
+  end
+end
