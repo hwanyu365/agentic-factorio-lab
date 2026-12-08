@@ -819,6 +819,15 @@ function M.upgrade_view(force)
   end
 end
 
+function M.recipe_flags(force)
+  local out = {}
+  for name, r in pairs(force.recipes) do
+    local p = r.prototype
+    out[name] = { enabled = r.enabled, hidden = p.hidden, parameter = p.parameter, categories = p.categories }
+  end
+  return out
+end
+
 function M.unlocked_entities(research)
   local out = {}
   for _, e in pairs(research.prototype.effects or {}) do

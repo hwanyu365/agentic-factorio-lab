@@ -133,7 +133,7 @@
 | `tick` | number | 내보낸 틱 |
 | `surfaces[]` | array | 격자가 있거나 행성인 표면마다 `index`, `name`, `planet`, `grid`(격자가 없으면 키 없음. `origin`·`pitch`·차량 수 `cars`·차량 간격 `car_gap`), `blocks[]`(`bx`, `by`, `kind`, `inputs`(`recipe` 또는 `resource`, 싣는 유체가 있으면 `product`, `per_minute`. 전력·원자력 블록은 `mw`, `spec_power.md` FR#24·FR#42. 대기·연료 블록(`depot`)은 `trains`, `spec_build.md` FR#46), `status`(`empty`·`planned`·`building`·`done`)) |
 | `surfaces[].production` | object | 품목 이름 → `produced`·`consumed`(최근 10분 평균 분당 값, 0 이면 키 없음). 비어 있으면 `{}` 로 나온다(`helpers.table_to_json`, 설치본 2.1.25 확인). 유체는 범위 밖 |
-| `unlocked` | object | 해금된 레시피 이름 목록, 연구 완료 기술 이름 목록 |
+| `unlocked` | object | 해금된 레시피 이름 목록, 연구 완료 기술 이름 목록. 레시피는 블록 계획과 같은 판정(`unlock.crafts`: 켜짐, 숨김·매개변수·재활용 아님)으로 고른다 → `parameter-0` 같은 내부 레시피는 지시서 레시피로 쓸 수 없다 (TC#443) |
 | `last_directive` | object | 마지막으로 실행한 지시서의 `id`, 실행 직전 거부면 `rejected`(`path`·`reason`), 동작별 결과(`index`, `status`, `reason`, 안내로 실패했으면 `notice`) (TC#108) |
 
 ### 4.2 지시서 `directive` [FR#17~FR#20]
@@ -313,6 +313,7 @@
 | `TC#101` | 핸들러가 안내 표와 함께 실패하면 결과의 사유가 안내 `code` 이고 안내 표가 함께 남으며, 결과 줄 문구는 사유 키·안내·문자열을 구분해 고른다 | [FR#20] | |
 | `TC#109` | 철거 대상은 그 세력이고 중심이 블록 안쪽인 개체만이며, 유령(건물·타일)은 지울 대상, `is_building` 인 것은 철거 표시 대상이고 차량 같은 비건물은 빠진다 | [FR#19] | |
 | `TC#102` | 할 일은 최근 50개만 남고 비우기로 모두 지워진다 | [FR#19] | |
+| `TC#443` | 해금 목록의 레시피는 켜졌어도 숨김·매개변수·재활용 레시피면 빠진다 | [FR#16] | |
 | `TC#103` | 생산량은 생산·소비 품목마다 10분 분당 값이고 0 은 빠진다. 해금 목록은 이름순이다 | [FR#16] | |
 | `TC#104` | 설치본에서 내보내기가 `state.json` 을 쓰고(생산량은 분당 값), 붙여넣은 지시서가 미리보기 뒤 실행돼 `place_block`·`map_pin`·`todo`·`alert` 가 실행되고, 승인 안 한 `mark_deconstruct` 는 건너뛰며 승인한 것은 블록 안쪽의 그 세력 건물만 철거 표시하고 유령은 지우며, 데몰리셔 영역 블록의 `place_block` 은 `demolisher_territory` 로 실패하고 그 블록이 지도에 표시되며, 결과가 다음 내보내기의 `last_directive` 에 실린다 | [FR#16, FR#17, FR#20] | (통합 — 게임 안) |
 
@@ -332,3 +333,4 @@
 - GH-154: 상태 내보내기 전력 블록 `inputs.mw` (`spec_power.md` FR#24, TC#267)
 - GH-159: 격자 없는 행성 표면 내보내기 (FR#16, D#90, TC#268, TC#106 문구)
 - GH-226: `place_block` 선택 키 `product`·내보내기 `inputs.product` (`spec_build.md` D#144, TC#387, TC#106 문구)
+- GH-287: 내보내기 해금 레시피에서 숨김·매개변수·재활용 레시피 제외 (§4.1, TC#443)

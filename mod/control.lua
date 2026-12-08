@@ -441,7 +441,7 @@ local function export_state(player)
   end
   local p = player_data(player)
   local data = state.serialize({
-    tick = game.tick, surfaces = list, unlocked = bind.unlocked(force.recipes, force.technologies),
+    tick = game.tick, surfaces = list, unlocked = bind.unlocked(input.recipe_flags(force), force.technologies),
     last_directive = p.directive_result,
   })
   helpers.write_file(STATE_FILE, helpers.table_to_json(data), false, player.index)
