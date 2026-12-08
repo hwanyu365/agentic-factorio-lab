@@ -423,6 +423,21 @@ function M.rail_tiles(surface, area)
   return out
 end
 
+local RAIL_TYPES = {
+  "straight-rail", "half-diagonal-rail", "curved-rail-a", "curved-rail-b", "elevated-straight-rail",
+  "elevated-half-diagonal-rail", "elevated-curved-rail-a", "elevated-curved-rail-b", "legacy-straight-rail",
+  "legacy-curved-rail", "rail-ramp", "rail-support", "rail-signal", "rail-chain-signal",
+}
+
+function M.rail_names()
+  local out = {}
+  for name, p in pairs(prototypes.get_entity_filtered({ { filter = "type", type = RAIL_TYPES } })) do
+    if p.items_to_place_this and #p.items_to_place_this > 0 then out[#out + 1] = name end
+  end
+  table.sort(out)
+  return out
+end
+
 function M.interior_area(cfg, bx, by)
   local o = grid.interior_origin(cfg, bx, by)
   local L = cfg.pitch - grid.CONST.B

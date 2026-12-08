@@ -70,6 +70,23 @@ function M.block_area(cfg, bx, by)
   return { left_top = { x = o.x - B, y = o.y - B }, right_bottom = { x = o.x + L + B, y = o.y + L + B } }, o
 end
 
+function M.cover(boxes)
+  local out
+  for _, b in ipairs(boxes) do
+    if not out then
+      out = {
+        left_top = { x = b.left_top.x, y = b.left_top.y },
+        right_bottom = { x = b.right_bottom.x, y = b.right_bottom.y },
+      }
+    else
+      out.left_top.x, out.left_top.y = math.min(out.left_top.x, b.left_top.x), math.min(out.left_top.y, b.left_top.y)
+      out.right_bottom.x = math.max(out.right_bottom.x, b.right_bottom.x)
+      out.right_bottom.y = math.max(out.right_bottom.y, b.right_bottom.y)
+    end
+  end
+  return out
+end
+
 function M.blocks_in_area(cfg, area)
   local x1, y1 = M.block_of(cfg, area.left_top.x, area.left_top.y)
   local x2, y2 = M.block_of(cfg, area.right_bottom.x - EPSILON, area.right_bottom.y - EPSILON)
