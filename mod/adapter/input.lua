@@ -501,11 +501,26 @@ function M.production(force, surface, cfg, request)
   return input
 end
 
+local function offshore(input, res, request, items)
+  if not fluid_buildings(input, items) then return nil, { code = "no_machine" } end
+  input.kind = "mining"
+  input.target = request.target
+  input.drill = { name = res.name, w = 1, speed = res.get_pumping_speed() * 60 }
+  add_buildings(input, { res.name }, items)
+  input.resource = { name = res.name, offshore = true, fluid = true, mining_time = 1, per_cycle = 1, tiles = {} }
+  input.mining_prod = 0
+  return input
+end
+
 function M.mining(force, surface, cfg, request)
   local res = prototypes.entity[request.resource]
   if not res then return nil, { code = "no_resource_selected" } end
   local items = placeable_items(force)
   local input = common(surface, cfg, items)
+  if res.type == "offshore-pump" then
+    if not input then return nil, { code = "no_machine" } end
+    return offshore(input, res, request, items)
+  end
   local category = res.resource_category
   local drill = best_or_any({ { filter = "type", type = "mining-drill" } }, items,
     function(e) return square(e) and electric(e) and e.resource_categories[category] end,
@@ -620,7 +635,18 @@ function M.for_block(base, surface, cfg, bx, by)
   local input = {}
   for k, v in pairs(base) do input[k] = v end
   input.blocked_tiles = M.water_tiles(surface, M.block_area(cfg, bx, by), o)
-  if base.kind == "mining" then
+  if base.kind == "mining" and base.resource.offshore then
+    local tiles = {}
+    for _, t in pairs(surface.find_tiles_filtered({ area = area, collision_mask = "water_tile" })) do
+      local fluid = t.prototype.fluid
+      if fluid then
+        tiles[#tiles + 1] = { x = t.position.x - o.x, y = t.position.y - o.y, fluid = fluid.name }
+      end
+    end
+    input.resource = {}
+    for k, v in pairs(base.resource) do input.resource[k] = v end
+    input.resource.tiles = tiles
+  elseif base.kind == "mining" then
     local tiles = {}
     for _, e in pairs(surface.find_entities_filtered({ area = area, type = "resource", name = base.resource.name })) do
       tiles[#tiles + 1] = {
@@ -657,7 +683,7 @@ local function machine_list(entry)
   if entry.kind == "power" or entry.kind == "nuclear" then return {} end
   if entry.kind == "mining" then
     local res = prototypes.entity[entry.request.resource]
-    if not res then return {} end
+    if not (res and res.type == "resource") then return {} end
     local category = res.resource_category
     return listed({ { filter = "type", type = "mining-drill" } },
       function(e) return square(e) and electric(e) and e.resource_categories[category] end,
@@ -687,7 +713,7 @@ local function machine_rate(force, entry, name)
   local p = prototypes.entity[name]
   if entry.kind == "mining" then
     local res = prototypes.entity[entry.request.resource]
-    if not res then return nil end
+    if not (res and res.type == "resource") then return nil end
     return p.mining_speed * (1 + force.mining_drill_productivity_bonus) / res.mineable_properties.mining_time * 60
   end
   local er = p.effect_receiver
@@ -767,13 +793,31 @@ function M.unlocked_entities(research)
   return out
 end
 
+local function offshore_for(fluid)
+  local found = false
+  for _, t in pairs(prototypes.tile) do
+    if t.fluid and t.fluid.name == fluid then found = true break end
+  end
+  if not found then return nil end
+  local names = {}
+  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "offshore-pump" } })) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  return names[1]
+end
+
 function M.resource(item)
   local p = prototypes.entity[item]
-  if not (p and p.type == "resource" and p.mineable_properties) then return false end
-  for _, product in ipairs(p.mineable_properties.products or {}) do
-    if product.name == item and product.type == "item" then return true end
+  if p and p.type == "resource" and p.mineable_properties then
+    for _, product in ipairs(p.mineable_properties.products or {}) do
+      if product.name == item and product.type == "item" then return item end
+    end
+    return nil
   end
-  return false
+  -- 해양 펌프 블록은 퍼 올릴 유체를 고르지 않고 블록 안 타일을 따른다 → 다른 유체 줄에 두면 그 줄과 다른 유체 블록이 나온다.
+  if item == "water" then return offshore_for(item) end
+  return nil
 end
 
 function M.crafting(force)

@@ -5212,6 +5212,7 @@ local function pump_station_inputs(cars)
     { "heavy-oil", F.oil({ product = "heavy-oil" }) },
     { "crude", F.crude_mining() },
     { "nuclear", F.nuclear() },
+    { "offshore", F.offshore() },
   }
   for _, c in ipairs(list) do c[2].cars = cars end
   return list
@@ -5248,7 +5249,7 @@ TestBlock["test TC#394 짝수 차량 수 정거장은 정거장 선로 밖 펌�
   end
 end
 
-TestBlock["test TC#394 유체 결과 블록·정유 블록의 펌프 양도 놓인 펌프 수로 센다"] = function()
+TestBlock["test TC#394 유체 결과 블록·정유 블록·해양 펌프 블록의 펌프 양도 놓인 펌프 수로 센다"] = function()
   local function per_station(cars) return 3 * (cars - 1) - (cars % 2 == 0 and 1 or 0) end
   local base = assert(block.generate(F.oil({ cars = 5 })))
   for cars = 2, 5 do
@@ -5259,5 +5260,128 @@ TestBlock["test TC#394 유체 결과 블록·정유 블록의 펌프 양도 놓�
     local oil = assert(block.generate(F.oil({ cars = cars })))
     local ratio = per_station(cars) / per_station(5)
     lu.assertAlmostEquals(oil.limits.input / base.limits.input, ratio, 1e-9, "oil cars " .. cars)
+    local sea = F.offshore({ cars = cars, target = 1e7 })
+    lu.assertAlmostEquals(assert(block.generate(sea)).limits.output, per_station(cars) * sea.pump.speed * 60, 1e-6,
+      "offshore cars " .. cars)
   end
+end
+
+local OFFSHORE_FRONT = {
+  north = function(x, y) return x - 1, x + 1, y - 2, y - 1, x, y + 1 end,
+  east = function(x, y) return x + 1, x + 2, y - 1, y + 1, x - 1, y end,
+  south = function(x, y) return x - 1, x + 1, y + 1, y + 2, x, y - 1 end,
+  west = function(x, y) return x - 2, x - 1, y - 1, y + 1, x + 1, y end,
+}
+
+local function offshore_parts(input, entities)
+  local fluid = {}
+  for _, t in ipairs(input.resource.tiles) do fluid[cell_key(t.x, t.y)] = t.fluid end
+  local pumps, loads, pipes, poles = {}, {}, {}, {}
+  for _, e in ipairs(entities) do
+    if e.name == "offshore-pump" then pumps[#pumps + 1] = e
+    elseif e.name == "pump" then loads[#loads + 1] = e
+    elseif e.name == "pipe" then pipes[cell_key(e.x, e.y)] = true
+    elseif e.name == input.pole.name then poles[#poles + 1] = e end
+  end
+  return pumps, loads, pipes, fluid, poles
+end
+
+TestBlock["test TC#395 해양 펌프는 땅 칸에 앞 3×2 가 유체 타일이고 서로 둘레 칸에 없으며 출력 칸이 남쪽 펌프 입력과 한 배관 망이다"] = function()
+  local input = F.offshore()
+  local plan = assert(block.generate(input))
+  local entities = plan.blocks[1].entities
+  local pumps, loads, pipes, fluid = offshore_parts(input, entities)
+  lu.assertTrue(#pumps >= 2)
+  for i = 1, #pumps do
+    for j = i + 1, #pumps do
+      local a, c = pumps[i], pumps[j]
+      lu.assertTrue(math.max(math.abs(a.x - c.x), math.abs(a.y - c.y)) >= 2, "adjacent " .. a.x .. "," .. a.y)
+    end
+  end
+  local starts = {}
+  for _, p in ipairs(pumps) do
+    lu.assertNil(fluid[cell_key(p.x, p.y)], "pump on fluid " .. p.x .. "," .. p.y)
+    local x1, x2, y1, y2, ox, oy = OFFSHORE_FRONT[p.direction](p.x, p.y)
+    for x = x1, x2 do
+      for y = y1, y2 do lu.assertEquals(fluid[cell_key(x, y)], "water", "front " .. x .. "," .. y) end
+    end
+    lu.assertTrue(pipes[cell_key(ox, oy)], "output " .. ox .. "," .. oy)
+    starts[#starts + 1] = cell_key(ox, oy)
+  end
+  for _, p in ipairs(loads) do starts[#starts + 1] = cell_key(p.x, p.y - 1) end
+  local seen, stack = { [starts[1]] = true }, { starts[1] }
+  while #stack > 0 do
+    local k = table.remove(stack)
+    local x, y = k:match("(-?%d+),(-?%d+)")
+    for _, d in pairs(FSTEP) do
+      local n = cell_key(tonumber(x) + d[1], tonumber(y) + d[2])
+      if pipes[n] and not seen[n] then seen[n] = true stack[#stack + 1] = n end
+    end
+  end
+  for _, k in ipairs(starts) do lu.assertTrue(seen[k], "not connected " .. k) end
+  for _, e in ipairs(entities) do
+    for x = e.x, e.x + e.w - 1 do
+      for y = e.y, e.y + e.h - 1 do lu.assertNil(fluid[cell_key(x, y)], e.name .. " on fluid " .. x .. "," .. y) end
+    end
+  end
+  local names = {}
+  for name in pairs(stops_of(entities)) do names[#names + 1] = name end
+  lu.assertEquals(names, { "유체 적재" })
+  lu.assertEquals(count(entities, input.belt.name), 0)
+  lu.assertEquals(count(entities, input.inserter), 0)
+end
+
+TestBlock["test TC#395 해양 펌프 블록은 경로 전주를 두지 않고 다른 유체가 섞인 앞 칸 후보를 건너뛴다"] = function()
+  local base = assert(block.generate(F.offshore()))
+  local _, _, _, _, base_poles = offshore_parts(F.offshore(), base.blocks[1].entities)
+  local tiles = F.lake(40, 30, 60, 50)
+  for _, t in ipairs(tiles) do
+    if t.y == 50 and t.x == 45 then t.fluid = "lava" end
+  end
+  local input = F.offshore({}, tiles)
+  local plan = assert(block.generate(input))
+  local pumps, _, _, fluid, poles = offshore_parts(input, plan.blocks[1].entities)
+  for _, p in ipairs(pumps) do
+    local x1, x2, y1, y2 = OFFSHORE_FRONT[p.direction](p.x, p.y)
+    for x = x1, x2 do
+      for y = y1, y2 do lu.assertEquals(fluid[cell_key(x, y)], "water") end
+    end
+  end
+  for _, p in ipairs(poles) do lu.assertTrue(p.y >= 70, "path pole " .. p.x .. "," .. p.y) end
+  lu.assertEquals(#poles, #base_poles)
+end
+
+TestBlock["test TC#396 해양 펌프 블록 펌프당 양·용량·놓는 수·블록 수, 생산성 무시, 후보 없으면 no_resource"] = function()
+  local input = F.offshore({ mining_prod = 0.5 })
+  lu.assertAlmostEquals(block.drill_rate(input), 72000, 1e-9)
+  local plan = assert(block.generate(F.offshore({ target = 100000 })))
+  local pumps = count(plan.blocks[1].entities, "offshore-pump")
+  lu.assertEquals(pumps, 2)
+  lu.assertAlmostEquals(plan.per_machine, 72000, 1e-9)
+  local loads = count(plan.blocks[1].entities, "pump")
+  lu.assertAlmostEquals(plan.limits.output, loads * 1200 * 60, 1e-6)
+  lu.assertTrue(plan.limits.machine >= plan.limits.output)
+  lu.assertAlmostEquals(plan.capacity, plan.limits.output, 1e-6)
+  lu.assertEquals(plan.blocks_needed, math.ceil(100000 / plan.capacity))
+  local small = assert(block.generate(F.offshore({ target = 1000 })))
+  lu.assertEquals(count(small.blocks[1].entities, "offshore-pump"), 1)
+  local dry, err = block.generate(F.offshore({}, {}))
+  lu.assertNil(dry)
+  lu.assertEquals(err.reason, "no_resource")
+end
+
+TestBlock["test TC#397 해양 펌프 블록 해금 검사는 해양 펌프·전주·선로·정거장·신호·펌프·배관 순이고 벨트·인서터는 보지 않는다"] = function()
+  local cases = {
+    { { "offshore-pump", "small-electric-pole" }, "tech-offshore-pump" },
+    { { "small-electric-pole", "straight-rail" }, "tech-small-electric-pole" },
+    { { "rail-signal", "pump" }, "tech-rail-signal" },
+    { { "pump", "pipe" }, "tech-pump" },
+    { { "pipe" }, "tech-pipe" },
+  }
+  for i, c in ipairs(cases) do
+    local plan, err = block.generate(F.offshore(with_locked(c[1])))
+    lu.assertFalse(plan ~= nil, "case " .. i)
+    lu.assertEquals(err, { code = "locked", tech = c[2] }, "case " .. i)
+  end
+  lu.assertNotNil(block.generate(F.offshore(with_locked({ "transport-belt", "splitter", "inserter" }))))
 end

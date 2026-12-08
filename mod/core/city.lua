@@ -47,9 +47,8 @@ function M.view(r, resource, trains)
     local line = {
       kind = e.kind, item = e.item, rate = bus.round(e.rate), trains = trains and trains(e.item, e.kind, e.rate),
     }
-    if e.kind == "item" and resource(e.item) then
-      line.action = { kind = "mining", name = e.item, target = up(e.rate) }
-    end
+    local name = resource(e.item)
+    if name then line.action = { kind = "mining", name = name, target = up(e.rate) } end
     raw[#raw + 1] = line
   end
   return { rows = rows, raw = raw }
