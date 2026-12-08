@@ -61,6 +61,7 @@ local PARAMS = {
   steam_too_many = { "max" },
   steam_no_prototype = {},
   bad_distance = {},
+  bad_train_distance = {},
   robot_no_prototype = {},
   bus_no_machine = {},
   bus_cycle = {},

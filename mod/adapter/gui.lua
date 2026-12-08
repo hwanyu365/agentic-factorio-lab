@@ -142,10 +142,19 @@ local function progress_tab(pane, r)
   city.add({ type = "label", caption = { "afl-gui.city-target" } })
   r.city_target = number(city, "afl-city-target", "60")
   primary(city, "afl-city-calc", { "afl-gui.city-calc" })
+  local rail = line_row(flow)
+  rail.add({ type = "label", caption = { "afl-gui.city-distance" } })
+  r.city_distance = number(rail, "afl-city-distance", "400")
+  rail.add({ type = "label", caption = { "afl-gui.city-fuel" } })
+  r.city_fuel = rail.add({
+    type = "choose-elem-button", name = "afl-city-fuel", elem_type = "item",
+    elem_filters = { { filter = "fuel-category", ["fuel-category"] = "chemical" } },
+  })
+  r.city_fuel.elem_value = prototypes.item["solid-fuel"] and "solid-fuel" or nil
   r.city_msg = message(flow)
   local scroll = flow.add({ type = "scroll-pane", vertical_scroll_policy = "auto", horizontal_scroll_policy = "never" })
   scroll.style.maximal_height = 300
-  r.city_table = scroll.add({ type = "table", column_count = 4 })
+  r.city_table = scroll.add({ type = "table", column_count = 5 })
   r.city_table.style.horizontal_spacing = 12
   flow = tool("robots")
   heading(flow, { "afl-gui.robots-title" })
@@ -541,8 +550,8 @@ end
 
 function M.city_input(player)
   local r = refs(player.index)
-  if not alive(r.city_target) then return nil end
-  return tonumber(r.city_target.text)
+  if not (alive(r.city_target) and alive(r.city_distance) and alive(r.city_fuel)) then return nil end
+  return tonumber(r.city_target.text), tonumber(r.city_distance.text), r.city_fuel.elem_value
 end
 
 local function city_line(t, line, caption)
@@ -550,6 +559,9 @@ local function city_line(t, line, caption)
   t.add({ type = "label", caption = { "afl-bus.city-rate", line.rate } })
   t.add({ type = "label", caption = line.machine and { "afl-bus.city-machine", "[item=" .. line.machine .. "]",
     line.machines } or "" })
+  t.add({
+    type = "label", caption = line.trains and { "afl-bus.city-trains", line.trains } or { "afl-bus.city-no-trains" },
+  })
   if line.action then
     local a = line.action
     local b = t.add({

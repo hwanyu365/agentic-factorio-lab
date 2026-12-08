@@ -863,11 +863,13 @@ local function oil_calc(player)
 end
 
 local function city_calc(player)
-  local r, err = city.plan(city.inputs(gui.city_input(player), input.crafting(player.force)))
+  local target, distance, fuel = gui.city_input(player)
+  local r, err = city.plan(city.inputs(target, input.crafting(player.force)))
   gui.city_show(player, nil)
   if not r then return notify(player, "city_msg", err) end
-  gui.message(player, "city_msg", nil)
-  gui.city_show(player, city.view(r, input.resource))
+  local trains, terr = input.trains(player.force, distance, fuel)
+  if trains then gui.message(player, "city_msg", nil) else notify(player, "city_msg", terr) end
+  gui.city_show(player, city.view(r, input.resource, trains))
 end
 
 local function city_fill(player, element)
