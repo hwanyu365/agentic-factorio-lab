@@ -43,25 +43,78 @@ local function band(input, key)
   return { x = n.x, y = n.y, w = B, h = p, dir = dir }
 end
 
-local function tile_key(x, y) return x .. "," .. y end
+local function blocked_at(index, x, y)
+  local col = index.at[x]
+  return col and col[y]
+end
 
 -- 칸 하나는 가로 띠 하나와 세로 띠 하나에만 속할 수 있다 → 한 번 순회로 변별로 나눈다.
+-- 같은 순회에서 칸 키를 풀어 좌표 색인을 만든다 → 계획의 다른 단계가 칸 키를 다시 만들거나 풀지 않는다 (D#174).
 local function blocked_by_edge(input)
-  local out = {}
+  local out, names = {}, { h = {}, v = {} }
+  local index = { at = {}, x = {}, y = {} }
   local p, B, o = input.pitch, grid.CONST.B, input.origin
-  local function put(edge, key)
-    out[edge] = out[edge] or {}
-    out[edge][#out[edge] + 1] = key
+  local function put(dir, i, j, key)
+    local row = names[dir][i] or {}
+    names[dir][i] = row
+    local edge = row[j]
+    if not edge then
+      edge = dir .. ":" .. i .. "," .. j
+      row[j] = edge
+      out[edge] = {}
+    end
+    local list = out[edge]
+    list[#list + 1] = key
   end
   for key in pairs(input.blocked) do
     local x, y = key:match("^(-?%d+),(-?%d+)$")
-    local dx, dy = tonumber(x) - o.x, tonumber(y) - o.y
+    x, y = tonumber(x), tonumber(y)
+    index.x[key], index.y[key] = x, y
+    local col = index.at[x] or {}
+    index.at[x] = col
+    col[y] = key
+    local dx, dy = x - o.x, y - o.y
     local i, j = math.floor(dx / p), math.floor(dy / p)
-    if dy - j * p < B then put("h:" .. i .. "," .. j, key) end
-    if dx - i * p < B then put("v:" .. i .. "," .. j, key) end
+    if dy - j * p < B then put("h", i, j, key) end
+    if dx - i * p < B then put("v", i, j, key) end
   end
   for _, list in pairs(out) do table.sort(list) end
+  return out, index
+end
+
+-- 영역 안 칸 이름 하나로 종류를 정한다 → 종류마다 영역을 다시 찾지 않는다 (D#174).
+-- tiles 는 이름 → 충돌 층 집합이다. 물 층도 용암 층도 없는 타일은 배치 불가 칸이 아니라 결과에 없다.
+function M.tile_kinds(tiles, fill_names)
+  local fill = {}
+  for _, name in ipairs(fill_names) do fill[name] = true end
+  local out = {}
+  for name, layers in pairs(tiles) do
+    if layers.lava_tile then
+      out[name] = "lava"
+    elseif name == "oil-ocean-deep" then
+      out[name] = "deep"
+    elseif layers.water_tile then
+      out[name] = fill[name] and "fill" or "water"
+    end
+  end
   return out
+end
+
+-- 같은 좌표 값의 문자열을 다시 만들지 않는다 → 숫자 서식이 칸 키 비용의 대부분이다 (D#174).
+function M.key_maker()
+  local text = {}
+  return function(x, y)
+    local sx, sy = text[x], text[y]
+    if not sx then
+      sx = tostring(x)
+      text[x] = sx
+    end
+    if not sy then
+      sy = tostring(y)
+      text[y] = sy
+    end
+    return sx .. "," .. sy
+  end
 end
 
 function M.bands(input)
@@ -86,7 +139,8 @@ end
 local function support_ok(input, area, off, t, deep_ok)
   for dt = -2, 1 do
     for dc = -2, 1 do
-      local kind = input.blocked[tile_key(at(area, t + dt, off + dc))]
+      local key = blocked_at(input.index, at(area, t + dt, off + dc))
+      local kind = key and input.blocked[key]
       if not (kind == nil or kind == "water" or (kind == "deep" and deep_ok)) then return false end
     end
   end
@@ -132,8 +186,7 @@ local function crossing(input, area, tiles)
   if not input.elevated_unlocked then return nil, "elevated_locked" end
   local w1, w2
   for _, k in ipairs(tiles) do
-    local x, y = k:match("^(-?%d+),(-?%d+)$")
-    local t = area.dir == "h" and tonumber(x) - area.x or tonumber(y) - area.y
+    local t = area.dir == "h" and input.index.x[k] - area.x or input.index.y[k] - area.y
     w1, w2 = math.min(w1 or t, t), math.max(w2 or t, t)
   end
   local e1, e2 = w1 - w1 % 2, w2 + 1 + (w2 + 1) % 2
@@ -249,8 +302,8 @@ local function turn_blocked(input, t)
   for _, p in ipairs(t.pieces) do
     for x = p.x - REACH, p.x + REACH - 1 do
       for y = p.y - REACH, p.y + REACH - 1 do
-        local k = tile_key(x, y)
-        if input.blocked[k] then out[#out + 1] = k end
+        local k = blocked_at(input.index, x, y)
+        if k then out[#out + 1] = k end
       end
     end
   end
@@ -280,12 +333,12 @@ function M.generate(input)
     for _, k in ipairs(keys) do
       if not filled[k] then
         filled[k] = true
-        local x, y = k:match("^(-?%d+),(-?%d+)$")
-        plan.landfill[#plan.landfill + 1] = { x = tonumber(x), y = tonumber(y) }
+        plan.landfill[#plan.landfill + 1] = { x = input.index.x[k], y = input.index.y[k] }
       end
     end
   end
-  local by_edge = blocked_by_edge(input)
+  local by_edge, index = blocked_by_edge(input)
+  input = setmetatable({ index = index }, { __index = input })
   for _, key in ipairs(edges_for(input.blocks)) do
     local area = band(input, key)
     local tiles = by_edge[key] or {}

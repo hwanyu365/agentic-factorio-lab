@@ -572,3 +572,50 @@ TestRails["test TC#346 회전 선로 칸의 막힌 칸이 모두 매립 가능 �
   plan = rails.generate(input({ landfill_unlocked = true, blocked = { ["96,10"] = "fill", ["97,10"] = "cliff" } }))
   lu.assertEquals(plan.skipped, { { node = "1,0", reason = "turn_blocked" } })
 end
+
+TestRails["test TC#462 매립 칸은 변 순서대로, 변 안에서는 칸 키 문자열 순으로, 회전 칸은 그 뒤에 한 번씩 나온다"] = function()
+  local blocked = {
+    ["9,105"] = "fill", ["10,105"] = "fill", ["150,-1"] = "fill", ["150,9"] = "fill",
+    ["96,10"] = "fill", ["104,150"] = "fill", ["104,99"] = "fill",
+  }
+  local plan = rails.generate(input({ landfill_unlocked = true, blocked = blocked }))
+  lu.assertEquals(plan.skipped, {})
+  lu.assertEquals(plan.landfill, {
+    { x = 10, y = 105 }, { x = 9, y = 105 }, { x = 150, y = 9 }, { x = 104, y = 99 }, { x = 104, y = 150 },
+    { x = 96, y = 10 },
+  })
+  blocked["104,151"] = "cliff"
+  plan = rails.generate(input({ landfill_unlocked = false, blocked = blocked }))
+  lu.assertEquals(plan.skipped, {
+    { edge = "h:0,1", reason = "landfill_locked" },
+    { edge = "h:1,0", reason = "landfill_locked" },
+    { edge = "v:0,1", reason = "landfill_locked" },
+    { edge = "v:1,0", reason = "landfill_locked" },
+    { edge = "v:1,1", reason = "blocked", tiles = { "104,150", "104,151" } },
+  })
+end
+
+TestRails["test TC#461 칸 종류는 물 층 타일마다 용암 층이면 lava, 깊은 원유 바다면 deep, 매립 조건 타일이면 fill, 아니면 water 다"] = function()
+  local tiles = {
+    water = { water_tile = true },
+    ["deepwater"] = { water_tile = true, resource = true },
+    lava = { water_tile = true, lava_tile = true },
+    ["lava-fill"] = { water_tile = true, lava_tile = true },
+    ["oil-ocean-deep"] = { water_tile = true, rail_support = true },
+    ["oil-deep-lava"] = { lava_tile = true },
+    ["oil-ocean-shallow"] = { water_tile = true },
+    grass = { ground_tile = true },
+  }
+  local kinds = rails.tile_kinds(tiles, { "water", "deepwater", "lava-fill", "oil-ocean-deep", "grass" })
+  lu.assertEquals(kinds, {
+    water = "fill", deepwater = "fill", lava = "lava", ["lava-fill"] = "lava", ["oil-ocean-deep"] = "deep",
+    ["oil-deep-lava"] = "lava", ["oil-ocean-shallow"] = "water",
+  })
+end
+
+TestRails["test TC#463 칸 키 함수는 좌표를 x .. \",\" .. y 와 같은 문자열로 만든다"] = function()
+  local key = rails.key_maker()
+  for _, p in ipairs({ { 0, 0 }, { -1, 5 }, { 123456, -7 }, { 5, -1 }, { -1, 5 }, { 7, 7 } }) do
+    lu.assertEquals(key(p[1], p[2]), p[1] .. "," .. p[2])
+  end
+end

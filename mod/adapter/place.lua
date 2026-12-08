@@ -216,22 +216,33 @@ local function generated(surface, areas)
   return ok
 end
 
-local function band_blocked(surface, bands)
+local function band_blocked(surface, areas)
   local blocked = {}
-  local areas = {}
-  for i, b in ipairs(bands) do
-    areas[i] = { left_top = { x = b.x, y = b.y }, right_bottom = { x = b.x + b.w, y = b.y + b.h } }
-    for k, v in pairs(input.rail_tiles(surface, areas[i])) do blocked[k] = v end
-  end
+  local read, key = input.rail_tile_reader()
+  for _, area in ipairs(areas) do read(surface, area, blocked) end
   for _, area in ipairs(areas) do
     for _, c in pairs(surface.find_entities_filtered({ area = area, type = "cliff" })) do
       local bb = c.bounding_box
       for x = math.floor(bb.left_top.x), math.ceil(bb.right_bottom.x) - 1 do
-        for y = math.floor(bb.left_top.y), math.ceil(bb.right_bottom.y) - 1 do blocked[x .. "," .. y] = "cliff" end
+        for y = math.floor(bb.left_top.y), math.ceil(bb.right_bottom.y) - 1 do blocked[key(x, y)] = "cliff" end
       end
     end
   end
   return blocked
+end
+
+-- 매립 칸은 모두 띠·회전 영역 안에 있다 → 칸마다 세지 않고 영역마다 한 번 찾는다 (D#174).
+local function tile_ghosts(surface, areas)
+  local at = {}
+  for _, area in ipairs(areas) do
+    for _, g in pairs(surface.find_entities_filtered({ area = area, type = "tile-ghost" })) do
+      local p = g.position
+      local x = math.floor(p.x)
+      at[x] = at[x] or {}
+      at[x][math.floor(p.y)] = true
+    end
+  end
+  return at
 end
 
 function M.rails(player, surface, cfg, list)
@@ -248,7 +259,7 @@ function M.rails(player, surface, cfg, list)
     spans[i] = { left_top = { x = b.x, y = b.y }, right_bottom = { x = b.x + b.w, y = b.y + b.h } }
   end
   if not generated(surface, spans) then return nil, { code = "rails_ungenerated" } end
-  ri.blocked = band_blocked(surface, areas)
+  ri.blocked = band_blocked(surface, spans)
   local plan, err = rails.generate(ri)
   if not plan then return nil, err end
   local items = rails.items(plan, {
@@ -257,9 +268,9 @@ function M.rails(player, surface, cfg, list)
   })
   for _, sg in ipairs(plan.signals) do items[#items + 1] = signal_entity(sg) end
   local fill = {}
+  local ghosts = #plan.landfill > 0 and tile_ghosts(surface, spans) or {}
   for _, t in ipairs(plan.landfill) do
-    local at = { position = { t.x + 0.5, t.y + 0.5 }, type = "tile-ghost", limit = 1 }
-    if surface.count_entities_filtered(at) == 0 then fill[#fill + 1] = { x = t.x, y = t.y } end
+    if not (ghosts[t.x] and ghosts[t.x][t.y]) then fill[#fill + 1] = { x = t.x, y = t.y } end
   end
   if #fill > 0 then M.queue("landfill", player, surface, fill) end
   local todo = pieces.missing(items, pieces_present(surface, player.force, areas), game_direction)
