@@ -10,7 +10,10 @@ M.LIGHT_CRACK = "light-oil-cracking"
 local HEAVY, LIGHT, GAS, WATER, CRUDE = "heavy-oil", "light-oil", "petroleum-gas", "water", "crude-oil"
 
 function M.inputs(target, protos)
-  return { target = target, recipe = protos.recipe, machine = protos.machine, belt = protos.belt }
+  return {
+    target = target, recipe = protos.recipe, machine = protos.machine, belt = protos.belt, miner = protos.miner,
+    fuel = protos.fuel,
+  }
 end
 
 local function amount(list, name)
@@ -57,7 +60,7 @@ end
 
 function M.plan(a)
   local r, err = bus.plan({ target = a.target, targets = { M.TARGET }, recipe = a.recipe, machine = a.machine,
-    belt = a.belt })
+    belt = a.belt, miner = a.miner, fuel = a.fuel })
   if not r then return nil, err end
   local demand, raw = { [HEAVY] = 0, [LIGHT] = 0, [GAS] = 0, [WATER] = 0 }, {}
   for _, e in ipairs(r.raw) do

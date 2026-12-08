@@ -214,6 +214,63 @@ TestBus["test TC#318 결과 줄은 버스·생산·원광 세 줄이고 문구 �
   lu.assertEquals(notice.localise({ code = "bus_cycle" }), { "afl-notice.bus_cycle" })
 end
 
+local ELECTRIC = { name = "electric-mining-drill", speed = 0.5, mining_time = 1 }
+local BURNER = { name = "burner-mining-drill", speed = 0.25, mining_time = 1, burner = 150000 }
+
+local function with_miner(over, drills)
+  local p = protos(over)
+  p.miner = function(name) return drills[name] end
+  p.fuel = 4000000
+  return p
+end
+
+TestBus["test TC#428 드릴 조회가 준 원광마다 채광 드릴 이름과 수를 낸다"] = function()
+  local r = assert(bus.plan(bus.inputs(30, with_miner(nil, { ["iron-ore"] = ELECTRIC, ["copper-ore"] = BURNER }))))
+  local raw = by_item(r.raw)
+  lu.assertEquals({ raw["iron-ore"].drill, raw["iron-ore"].drills }, { "electric-mining-drill", 8 })
+  lu.assertEquals({ raw["copper-ore"].drill, raw["copper-ore"].drills }, { "burner-mining-drill", 5 })
+  r = assert(bus.plan(bus.inputs(30, with_miner(nil, { ["iron-ore"] = BURNER }))))
+  raw = by_item(r.raw)
+  lu.assertEquals(raw["iron-ore"].drills, 15)
+  lu.assertNil(raw["copper-ore"].drills)
+  r = assert(bus.plan(bus.inputs(0.01, with_miner(nil, { ["iron-ore"] = ELECTRIC }))))
+  lu.assertEquals(by_item(r.raw)["iron-ore"].drills, 1)
+  local t = recipes()
+  t["iron-plate"].ingredients = { { type = "fluid", name = "iron-ore", amount = 1 } }
+  r = assert(bus.plan(bus.inputs(30, with_miner({ recipes = t }, { ["iron-ore"] = ELECTRIC }))))
+  lu.assertNil(by_item(r.raw)["iron-ore"].drills)
+  r = assert(bus.plan(bus.inputs(30, protos())))
+  lu.assertNil(by_item(r.raw)["iron-ore"].drills)
+end
+
+TestBus["test TC#429 분당 석탄 소비는 연료 기계·드릴의 소비 전력 합이다"] = function()
+  local furnace = { name = "stone-furnace", speed = 1, base_productivity = 0, burner = 90000 }
+  local r = assert(bus.plan(bus.inputs(30, with_miner({ furnace = furnace }, { ["iron-ore"] = ELECTRIC }))))
+  lu.assertAlmostEquals(r.fuel_per_min, 21.6, 1e-9)
+  r = assert(bus.plan(bus.inputs(30, with_miner({ furnace = furnace },
+    { ["iron-ore"] = BURNER, ["copper-ore"] = BURNER }))))
+  lu.assertAlmostEquals(r.fuel_per_min, 21.6 + 20 * 2.25, 1e-9)
+  lu.assertNil(assert(bus.plan(bus.inputs(30, with_miner(nil, { ["iron-ore"] = ELECTRIC })))).fuel_per_min)
+  local p = with_miner({ furnace = furnace }, {})
+  p.fuel = nil
+  lu.assertNil(assert(bus.plan(bus.inputs(30, p))).fuel_per_min)
+end
+
+TestBus["test TC#430 드릴 있는 원광은 드릴 키, 연료가 있으면 원광 줄 다음 연료 줄이다"] = function()
+  local furnace = { name = "stone-furnace", speed = 1, base_productivity = 0, burner = 90000 }
+  local v = bus.view(assert(bus.plan(bus.inputs(30, with_miner({ furnace = furnace }, { ["iron-ore"] = ELECTRIC })))))
+  lu.assertEquals(v[6], { "afl-bus.raw", { "",
+    { "afl-bus.raw-drill", "[item=iron-ore]", 225, "[item=electric-mining-drill]", 8 }, ", ",
+    { "afl-bus.raw-item", "[item=copper-ore]", 75 } } })
+  lu.assertEquals({ v[7], v[8] }, { "\n", { "afl-bus.fuel", 21.6 } })
+  lu.assertEquals(#v, 8)
+  lu.assertEquals(#bus.view(assert(bus.plan(bus.inputs(30, protos())))), 6)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local keys = locale_keys(lang)
+    for _, k in ipairs({ "afl-bus.raw-drill", "afl-bus.fuel" }) do lu.assertTrue(keys[k], lang .. " " .. k) end
+  end
+end
+
 TestBus["test TC#319 메인버스 계획 모듈은 게임 전역을 쓰지 않는다"] = function()
   local text = io.open("mod/core/bus.lua"):read("*a")
   for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do

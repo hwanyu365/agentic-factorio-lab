@@ -119,6 +119,7 @@ function M.rail_input(force)
 end
 
 local function electric(p) return p.electric_energy_source_prototype ~= nil end
+local function burner_watts(p) return p.burner_prototype and p.get_max_energy_usage() * 60 or nil end
 local function square(p) return p.tile_width == p.tile_height end
 
 local function best(filters, items, ok, score)
@@ -859,7 +860,7 @@ function M.crafting(force)
           local er = e.effect_receiver
           local m = {
             name = name, speed = e.get_crafting_speed(),
-            base_productivity = er and er.base_effect and er.base_effect.productivity or 0,
+            base_productivity = er and er.base_effect and er.base_effect.productivity or 0, burner = burner_watts(e),
           }
           if bus.better(m, chosen) then chosen = m end
         end
@@ -901,6 +902,24 @@ function M.bus(force)
   local belt = best({ { filter = "type", type = "transport-belt" } }, out.items, function() return true end,
     function(p) return p.belt_speed end)
   out.belt = belt and { name = belt.name, speed = belt.belt_speed }
+  out.miner = function(item)
+    local res = prototypes.entity[item]
+    if not (res and res.type == "resource") then return nil end
+    local made = false
+    for _, p in pairs(res.mineable_properties.products or {}) do
+      if p.type == "item" and p.name == item then made = true end
+    end
+    if not made then return nil end
+    local category = res.resource_category
+    local drill = best({ { filter = "type", type = "mining-drill" } }, out.items,
+      function(e) return e.resource_categories[category] end, function(e) return e.mining_speed end)
+    return drill and {
+      name = drill.name, speed = drill.mining_speed, mining_time = res.mineable_properties.mining_time,
+      burner = burner_watts(drill),
+    }
+  end
+  local coal = prototypes.item["coal"]
+  out.fuel = coal and coal.fuel_value
   return out
 end
 

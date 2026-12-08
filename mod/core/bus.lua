@@ -4,7 +4,10 @@ M.TARGETS = { "automation-science-pack", "logistic-science-pack" }
 M.MAX_DEPTH = 20
 
 function M.inputs(target, protos)
-  return { target = target, recipe = protos.recipe, machine = protos.machine, belt = protos.belt }
+  return {
+    target = target, recipe = protos.recipe, machine = protos.machine, belt = protos.belt, miner = protos.miner,
+    fuel = protos.fuel,
+  }
 end
 
 local function positive(v)
@@ -93,8 +96,10 @@ function M.plan(a)
   if not made then return nil, raw end
   local belt = a.belt.speed * 480 * 60
   local out = { bus = {}, lines = {}, raw = raw }
+  local watts = 0
   for item, e in pairs(made) do
     local row = { item = item, rate = e.rate, machines = M.machines(e), machine = e.machine.name }
+    watts = watts + row.machines * (e.machine.burner or 0)
     if smelting(e.recipe) then
       row.belts = up(e.rate / belt)
       out.bus[#out.bus + 1] = row
@@ -102,6 +107,15 @@ function M.plan(a)
       out.lines[#out.lines + 1] = row
     end
   end
+  for _, e in ipairs(raw) do
+    local m = e.kind == "item" and a.miner and a.miner(e.item)
+    if m then
+      e.drill = m.name
+      e.drills = math.max(1, up(e.rate / (60 * m.speed / m.mining_time)))
+      watts = watts + e.drills * (m.burner or 0)
+    end
+  end
+  if watts > 0 and a.fuel then out.fuel_per_min = watts * 60 / a.fuel end
   sorted(out.bus)
   sorted(out.lines)
   return out
@@ -139,11 +153,20 @@ function M.view(r)
     }
   end
   for _, e in ipairs(r.raw) do
-    raw[#raw + 1] = { "afl-bus.raw-item", icon(e.kind, e.item), M.round(e.rate) }
+    if e.drill then
+      raw[#raw + 1] = { "afl-bus.raw-drill", icon(e.kind, e.item), M.round(e.rate), icon("item", e.drill), e.drills }
+    else
+      raw[#raw + 1] = { "afl-bus.raw-item", icon(e.kind, e.item), M.round(e.rate) }
+    end
   end
-  return {
+  local v = {
     "", { "afl-bus.bus", M.join(bus) }, "\n", { "afl-bus.lines", M.join(lines) }, "\n", { "afl-bus.raw", M.join(raw) },
   }
+  if r.fuel_per_min then
+    v[#v + 1] = "\n"
+    v[#v + 1] = { "afl-bus.fuel", M.round(r.fuel_per_min) }
+  end
+  return v
 end
 
 return M

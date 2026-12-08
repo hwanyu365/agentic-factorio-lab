@@ -242,6 +242,29 @@ TestOil["test TC#324 결과 줄은 버스·생산·원광·정유 네 줄이고 
     { "afl-notice.locked", "oil-processing" })
 end
 
+TestOil["test TC#431 석유 계획도 원광 드릴과 연료 줄을 낸다"] = function()
+  local machines = {}
+  for k, v in pairs(MACHINES) do machines[k] = v end
+  machines.smelting = { name = "stone-furnace", speed = 1, base_productivity = 0, burner = 90000 }
+  local p = protos(nil, machines)
+  p.miner = function(name)
+    if name == "iron-ore" then return { name = "electric-mining-drill", speed = 0.5, mining_time = 1 } end
+  end
+  p.fuel = 4000000
+  local r = assert(oil.plan(oil.inputs(30, p)))
+  local drill
+  for _, e in ipairs(r.raw) do
+    if e.item == "iron-ore" then drill = e end
+  end
+  lu.assertEquals(drill.drill, "electric-mining-drill")
+  lu.assertEquals(drill.drills, math.ceil(drill.rate / 30 - 1e-9))
+  lu.assertTrue(r.fuel_per_min > 0)
+  local v = oil.view(r)
+  lu.assertEquals(v[7], "\n")
+  lu.assertEquals(v[8][1], "afl-bus.fuel")
+  lu.assertEquals(v[10][1], "afl-oil.oil")
+end
+
 TestOil["test TC#325 석유 계획 모듈은 게임 전역을 쓰지 않는다"] = function()
   local text = io.open("mod/core/oil.lua"):read("*a")
   for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do
