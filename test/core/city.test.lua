@@ -3,6 +3,7 @@ local city = require("core.city")
 local block = require("core.block")
 local bus = require("core.bus")
 local notice = require("core.notice")
+local memo = require("core.memo")
 
 local function I(name, amount) return { type = "item", name = name, amount = amount } end
 local function F(name, amount) return { type = "fluid", name = name, amount = amount } end
@@ -366,4 +367,69 @@ TestCity["test TC#409 정유 블록이 쓰는 원유는 새 원료 줄로, 물�
   local plain = city.view(dry, res, nil, function() return { recipe = "advanced-oil-processing" } end)
   lu.assertEquals(#plain.raw, 1)
   lu.assertEquals(#city.view(dry, res).raw, 1)
+end
+
+local function copy(v)
+  if type(v) ~= "table" then return v end
+  local out = {}
+  for k, x in pairs(v) do out[k] = copy(x) end
+  return out
+end
+
+TestCity["test TC#451 같은 조회 함수로 계획·보기를 되풀이해도 결과가 같고 조회 결과 표는 바뀌지 않는다"] = function()
+  local t = recipes()
+  local before = copy(t)
+  local machine = { name = "assembling-machine-3", speed = 1.25, base_productivity = 0.5 }
+  local p = protos(t, machine)
+  local oil = { recipe = "advanced-oil-processing", feed = { ["crude-oil"] = 0.5, water = 0.25 } }
+  local oil_before = copy(oil)
+  local refinery = memo.each(function(item) return item == "petroleum-gas" and oil or nil end)
+  local function ore(item) return (item == "iron-ore" or item == "crude-oil") and item or nil end
+  local function once()
+    local r = assert(city.plan(city.inputs(60, p)))
+    return r, city.view(r, ore, nil, refinery)
+  end
+  local r1, v1 = once()
+  local r2, v2 = once()
+  lu.assertEquals(r2, r1)
+  lu.assertEquals(v2, v1)
+  lu.assertEquals(t, before)
+  lu.assertEquals(machine, { name = "assembling-machine-3", speed = 1.25, base_productivity = 0.5 })
+  lu.assertEquals(oil, oil_before)
+end
+
+TestCity["test TC#453 결과 표 그리기는 [계산] 다음 틱에 플레이어마다 마지막 보기 하나만 나오고 보기가 없으면 대기를 지운다"] = function()
+  local cursor = require("core.cursor")
+  local pending = {}
+  city.defer_show(pending, 1, 10, { rows = { "a" } })
+  city.defer_show(pending, 1, 10, { rows = { "b" } })
+  city.defer_show(pending, 2, 10, { rows = { "c" } })
+  lu.assertEquals(cursor.due(pending, 10), {})
+  lu.assertEquals(cursor.due(pending, 11), {
+    { player_index = 1, result = { rows = { "b" } } }, { player_index = 2, result = { rows = { "c" } } },
+  })
+  lu.assertEquals(cursor.due(pending, 12), {})
+  city.defer_show(pending, 1, 20, { rows = { "d" } })
+  city.defer_show(pending, 1, 20, nil)
+  lu.assertEquals(cursor.due(pending, 21), {})
+  lu.assertNil(next(pending))
+end
+
+TestCity["test TC#454 메인버스·메가시티 계획기는 레시피 재료·결과의 상함 여부를 읽지 않는다"] = function()
+  local guard = {
+    __index = function(_, k)
+      if k == "spoils" then error("spoils read") end
+    end,
+  }
+  local t = recipes()
+  for _, r in pairs(t) do
+    for _, list in ipairs({ r.ingredients, r.results }) do
+      for _, e in ipairs(list) do setmetatable(e, guard) end
+    end
+  end
+  local p = protos(t)
+  local r = assert(city.plan(city.inputs(60, p)))
+  city.view(r, function() return nil end, nil, nil)
+  p.belt = { name = "transport-belt", speed = 1 / 32 }
+  assert(bus.plan(bus.inputs(30, p)))
 end

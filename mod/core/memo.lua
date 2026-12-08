@@ -40,4 +40,15 @@ function M.get(cache, key, make)
   return value
 end
 
+function M.each(fn)
+  local done, out = {}, {}
+  return function(arg)
+    if not done[arg] then
+      done[arg] = true
+      out[arg] = fn(arg)
+    end
+    return out[arg]
+  end
+end
+
 return M

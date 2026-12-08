@@ -1,5 +1,6 @@
 local bus = require("core.bus")
 local block = require("core.block")
+local cursor = require("core.cursor")
 
 local M = {}
 
@@ -99,6 +100,15 @@ function M.refinery(fluid, candidates, cracking)
     end
   end
   return nil
+end
+
+-- 표 그리기는 계획·보기와 같은 틱에 두면 NFR#17 을 넘는다 → 다음 틱으로 넘기고, 실패한 [계산] 은 앞 대기를 지운다 (D#171).
+function M.defer_show(pending, index, tick, view)
+  if view then
+    cursor.defer(pending, index, tick, view)
+  else
+    pending[index] = nil
+  end
 end
 
 return M

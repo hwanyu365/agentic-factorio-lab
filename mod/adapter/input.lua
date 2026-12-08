@@ -148,16 +148,19 @@ local function spoils(p)
   return p.type == "item" and prototypes.item[p.name].get_spoil_ticks() > 0
 end
 
-local function recipe_table(proto)
+-- 상함 여부는 블록 생성기만 읽고 아이템마다 원형 조회가 든다 → 계획기·모양 판정용 표는 읽지 않는다 (D#170).
+local function recipe_table(proto, no_spoils)
   local ingredients, results = {}, {}
   for _, i in pairs(proto.ingredients) do
     ingredients[#ingredients + 1] = {
-      type = i.type, name = i.name, amount = i.amount, spoils = spoils(i), box = i.fluidbox_index,
+      type = i.type, name = i.name, amount = i.amount, spoils = not no_spoils and spoils(i) or nil,
+      box = i.fluidbox_index,
     }
   end
   for _, p in pairs(proto.products) do
     results[#results + 1] = {
-      type = p.type, name = p.name, amount = calc.product_amount(p), spoils = spoils(p), box = p.fluidbox_index,
+      type = p.type, name = p.name, amount = calc.product_amount(p), spoils = not no_spoils and spoils(p) or nil,
+      box = p.fluidbox_index,
     }
   end
   return { name = proto.name, energy = proto.energy, ingredients = ingredients, results = results }
@@ -186,13 +189,20 @@ local function machine_view(p)
   }
 end
 
-local function machine_cands(proto, pool)
+local function machine_cands(proto, pool, views)
   local cands = {}
   for _, cat in pairs(proto.categories) do
     local filters = { { filter = "crafting-category", crafting_category = cat } }
     for name in pairs(prototypes.get_entity_filtered(filters)) do
       local e = prototypes.entity[name]
-      if not cands[name] and unlocked(e, pool) and square(e) and electric(e) then cands[name] = machine_view(e) end
+      if not cands[name] and unlocked(e, pool) and square(e) and electric(e) then
+        if views then
+          views[name] = views[name] or machine_view(e)
+          cands[name] = views[name]
+        else
+          cands[name] = machine_view(e)
+        end
+      end
     end
   end
   local list = {}
@@ -205,10 +215,10 @@ local function machine_cands(proto, pool)
 end
 
 -- 해금된 기계가 없으면 받아들이는 원형 중 가장 느린 것 → 해금 검사가 다음에 연구할 기술을 알린다 (D#76).
-local function machine(proto, items, recipe)
-  local chosen = block.choose_machine(machine_cands(proto, items), recipe)
+local function machine(proto, items, recipe, views)
+  local chosen = block.choose_machine(machine_cands(proto, items, views), recipe)
   if not chosen then
-    for _, c in ipairs(machine_cands(proto, any)) do
+    for _, c in ipairs(machine_cands(proto, any, views)) do
       chosen = block.choose_machine({ c }, recipe)
       if chosen then break end
     end
@@ -447,7 +457,7 @@ end
 M.block_area = grid.block_area
 
 -- 정유 결과를 원료로 받는 분해 레시피 후보다. 고르는 것은 생성기가 한다 (D#81).
-local function cracking(force, recipe, items, keep)
+local function cracking(force, recipe, items, keep, views)
   local seen, names = {}, {}
   for _, r in ipairs(recipe.results) do
     if r.type == "fluid" then
@@ -464,8 +474,8 @@ local function cracking(force, recipe, items, keep)
   local out = {}
   for _, name in ipairs(names) do
     local p = prototypes.recipe[name]
-    local t = recipe_table(p)
-    local m = (not keep or keep(t)) and machine(p, items, t)
+    local t = (not keep or keep(recipe_table(p, true))) and recipe_table(p)
+    local m = t and machine(p, items, t, views)
     if m then
       local fr = force.recipes[name]
       out[#out + 1] = { recipe = t, machine = m, research_prod = fr.productivity_bonus, enabled = fr.enabled }
@@ -901,7 +911,7 @@ function M.crafting(force)
         local p = prototypes.recipe[item]
         local t = false
         if p and not p.hidden and not p.parameter then
-          t = recipe_table(p)
+          t = recipe_table(p, true)
           t.categories = p.categories
           t.enabled = force.recipes[item].enabled
           if not t.enabled then t.tech = unlocking_tech(item) end
@@ -974,15 +984,15 @@ function M.trains(force, distance, fuel_name)
   })
 end
 
-function M.refinery(force)
-  local tables, cracks, items = {}, {}, nil
+function M.refinery(force, items)
+  local tables, cracks, machines, views = {}, {}, {}, {}
   local function table_of(name)
     tables[name] = tables[name] or recipe_table(prototypes.recipe[name])
     return tables[name]
   end
   local function cracking_of(t)
     items = items or placeable_items(force)
-    cracks[t.name] = cracks[t.name] or cracking(force, t, items, block.crack_shape)
+    cracks[t.name] = cracks[t.name] or cracking(force, t, items, block.crack_shape, views)
     return cracks[t.name]
   end
   return function(fluid)
@@ -995,7 +1005,8 @@ function M.refinery(force)
     if not name then return nil end
     items = items or placeable_items(force)
     local t = table_of(name)
-    local m = machine(prototypes.recipe[name], items, t)
+    if machines[name] == nil then machines[name] = machine(prototypes.recipe[name], items, t, views) or false end
+    local m = machines[name]
     if not m then return { recipe = name, product = product } end
     chain.heavy = product ~= nil
     local input = { recipe = t, machine = m, research_prod = force.recipes[name].productivity_bonus }

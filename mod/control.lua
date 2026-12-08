@@ -48,6 +48,7 @@ local function init()
   storage.players = storage.players or {}
   storage.renders = storage.renders or {}
   storage.cursor_pending = storage.cursor_pending or {}
+  storage.city_pending = storage.city_pending or {}
   storage.material_jobs = storage.material_jobs or {}
   storage.rail_boxes = storage.rail_boxes or {}
   storage.stage_best = storage.stage_best or {}
@@ -944,14 +945,42 @@ local function oil_calc(player)
   gui.message(player, "oil_msg", oil.view(r))
 end
 
+local city_protos_cache, city_trains_cache = {}, {}
+
+local function city_protos(force)
+  local key = memo.key({ force = force.name, epoch = storage.plan_epoch[force.name] or 0 })
+  return memo.get(city_protos_cache, key, function()
+    local crafting = input.crafting(force)
+    return { crafting = crafting, refinery = memo.each(input.refinery(force, crafting.items)) }
+  end)
+end
+
+local function city_trains(force, distance, fuel)
+  local epoch = storage.plan_epoch[force.name] or 0
+  local key = memo.key({ force = force.name, epoch = epoch, distance = distance, fuel = fuel })
+  return memo.get(city_trains_cache, key, function() return input.trains(force, distance, fuel) end)
+end
+
 local function city_calc(player)
   local target, distance, fuel = gui.city_input(player)
-  local r, err = city.plan(city.inputs(target, input.crafting(player.force)))
+  local protos = city_protos(player.force)
+  local r, err = city.plan(city.inputs(target, protos.crafting))
   gui.city_show(player, nil)
-  if not r then return notify(player, "city_msg", err) end
-  local trains, terr = input.trains(player.force, distance, fuel)
+  storage.city_pending = storage.city_pending or {}
+  if not r then
+    city.defer_show(storage.city_pending, player.index, game.tick, nil)
+    return notify(player, "city_msg", err)
+  end
+  local trains, terr = city_trains(player.force, distance, fuel)
   if trains then gui.message(player, "city_msg", nil) else notify(player, "city_msg", terr) end
-  gui.city_show(player, city.view(r, input.resource, trains, input.refinery(player.force)))
+  city.defer_show(storage.city_pending, player.index, game.tick, city.view(r, input.resource, trains, protos.refinery))
+end
+
+local function show_city_pending()
+  for _, d in ipairs(cursor.due(storage.city_pending, game.tick)) do
+    local player = game.get_player(d.player_index)
+    if player and player.valid then gui.city_show(player, d.result) end
+  end
 end
 
 local function city_fill(player, element)
@@ -1164,6 +1193,7 @@ end
 
 script.on_event(defines.events.on_tick, function()
   if next(storage.cursor_pending) then give_pending() end
+  if storage.city_pending and next(storage.city_pending) then show_city_pending() end
   if next(storage.material_jobs) then step_materials() end
   if storage.recounts.items[1] then blocks.drain(storage.recounts, game.tick, recount_queued) end
   local job, done = place.step(game.tick)
