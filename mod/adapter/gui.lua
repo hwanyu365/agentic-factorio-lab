@@ -255,6 +255,7 @@ local function materials_tab(pane, r)
   buttons.add({ type = "button", name = "afl-materials-refresh", caption = { "afl-gui.materials-refresh" } })
   r.guide = buttons.add({ type = "button", name = "afl-guide-toggle", caption = { "afl-gui.guide-on" } })
   r.guide_status = message(flow)
+  r.materials_msg = message(flow)
   r.materials = flow.add({ type = "table", column_count = 4, style = "bordered_table" })
   r.materials_tab = #pane.tabs
 end
@@ -268,10 +269,9 @@ function M.fill_materials(player, rows)
   local r = refs(player.index)
   if not alive(r.materials) then return end
   r.materials.clear()
-  if #rows == 0 then
-    r.materials.add({ type = "label", caption = { "afl-gui.materials-none" } })
-    return
-  end
+  r.materials.visible = #rows > 0
+  if alive(r.materials_msg) then say(r.materials_msg, #rows == 0 and { "afl-gui.materials-none" } or nil) end
+  if #rows == 0 then return end
   for _, h in ipairs({ "materials-item", "materials-required", "materials-have", "materials-short" }) do
     r.materials.add({ type = "label", caption = { "afl-gui." .. h }, style = "bold_label" })
   end
@@ -289,7 +289,8 @@ function M.materials_counting(player)
   local r = refs(player.index)
   if not alive(r.materials) then return end
   r.materials.clear()
-  r.materials.add({ type = "label", caption = { "afl-gui.materials-counting" } })
+  r.materials.visible = false
+  if alive(r.materials_msg) then say(r.materials_msg, { "afl-gui.materials-counting" }) end
 end
 
 function M.guide_state(player, on, status)
