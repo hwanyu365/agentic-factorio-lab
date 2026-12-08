@@ -69,7 +69,7 @@
   - 근거: 콘솔 명령과 치트는 그 세이브의 업적을 영구히 막는다. 되돌릴 수 없다.
   - 검사는 허용 목록이다.
     - 모드 코드(`mod/`)가 읽는 전역은 아래 두 목록뿐이다. 목록 밖 전역은 luacheck 가 막는다 → `.luacheckrc` 의 `mod/` 설정이 이 목록과 같아야 한다.
-      - Lua 표준: `assert`, `error`, `getmetatable`, `ipairs`, `math`, `next`, `pairs`, `pcall`, `require`, `select`, `setmetatable`, `string`, `table`, `tonumber`, `tostring`, `type`, `xpcall`
+      - Lua 표준: `assert`, `collectgarbage`, `error`, `getmetatable`, `ipairs`, `math`, `next`, `pairs`, `pcall`, `require`, `select`, `setmetatable`, `string`, `table`, `tonumber`, `tostring`, `type`, `xpcall`
       - 게임: `data`, `defines`, `game`, `helpers`, `localised_print`, `log`, `mods`, `prototypes`, `rendering`, `script`, `serpent`, `settings`, `storage`, `table_size`
       - `commands`(콘솔 명령 등록), `rcon`, `remote` 는 목록에 없다.
       - 전역 테이블에 닿는 표준 전역(`_G`, `_ENV`, `package`, `debug`, `load`, `loadstring`, `dofile`, `loadfile`, `rawget`, `rawset`)도 목록에 없다 → `_ENV.commands`, `package.loaded._G.remote` 처럼 목록을 우회하지 못한다.
@@ -79,6 +79,7 @@
         - `create_inventory` 는 유령 배치에 쓸 청사진을 담는 스크립트 인벤토리를 만든다 (`spec_build.md` FR#8 (a)). 콘솔 명령·치트·에디터 경로가 아니고, 2.1.25 `runtime-api.json` 의 설명에 업적·치트 관련 서술이 없다.
       - `helpers`: `write_file`, `recv_udp`, `json_to_table`, `table_to_json`, `create_profiler`
     - 목록을 늘릴 때는 그 전역·멤버가 업적을 막지 않는지 API 문서로 확인하고 이 목록을 고친다.
+      - `collectgarbage` 는 배치 작업 틱의 GC 단계에 쓴다 (`spec_build.md` D#173). 2.1.25 문서(`auxiliary/libraries.html`)가 막는 표준 모듈(`loadfile`·`dofile`·`coroutine`·`io`·`os`)에 없고, Lua 메모리 관리라 콘솔 명령·치트 경로가 아니다.
   - 막지 못하는 범위: 다른 객체의 멤버(`LuaControl.cheat_mode`, `game.players[1]` 이 돌려준 객체의 멤버 등)와 이벤트 핸들러가 받은 객체는 이 검사가 보지 못한다 → 리뷰에서 본다.
   - 모드가 요구하는 게임 실행 옵션도 이 제약을 따른다 → `spec_directive.md` NFR#8.
 - `NFR#3` 대상 버전 — Factorio 2.1.25 + Space Age(`space-age`, `quality`, `elevated-rails`) 를 대상으로 한다 [요구사항]

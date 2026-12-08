@@ -3,6 +3,7 @@ local export = require("core.export")
 local M = {}
 
 M.DEFAULT_PER_TICK = 20
+M.GC_STEP = 20
 
 function M.new(items, per_tick)
   return { items = items, next = 1, per_tick = per_tick or M.DEFAULT_PER_TICK }
@@ -90,6 +91,11 @@ function M.advance(list, tick, on_item)
   if job.parts then done = step_parts(job, on_item) else done = M.step(job, on_item) end
   if done then table.remove(list, 1) end
   return job, done
+end
+
+-- GC 일을 작업 틱마다 조금씩 나눠, 쌓인 할당의 GC 단계가 한 작업 틱에 몰리지 않게 한다.
+function M.gc_step(list, collect)
+  if list[1] then collect("step", M.GC_STEP) end
 end
 
 return M

@@ -7,7 +7,7 @@ exclude_files = { "test/vendor/", ".luarocks/" }
 files["mod/"] = {
   std = "none",
   read_globals = {
-    "assert", "error", "getmetatable", "ipairs", "math", "next", "pairs", "pcall", "require", "select",
+    "assert", "collectgarbage", "error", "getmetatable", "ipairs", "math", "next", "pairs", "pcall", "require", "select",
     "setmetatable", "string", "table", "tonumber", "tostring", "type", "xpcall",
     "data", "defines", "game", "helpers", "localised_print", "log", "mods",
     "prototypes", "rendering", "script", "serpent", "settings", "table_size",

@@ -81,3 +81,12 @@ TestJobs["test TC#77 큐에 든 작업은 첫 건물을 놓기 전에도 그 블
   lu.assertTrue(jobs.on_surface(list, 1))
   lu.assertFalse(jobs.on_surface(list, 2))
 end
+
+TestJobs["test TC#460 배치 작업 대기열이 비어 있지 않은 틱에만 GC 를 20 단계 진행한다"] = function()
+  local calls = {}
+  local function collect(...) calls[#calls + 1] = { ... } end
+  jobs.gc_step({}, collect)
+  lu.assertEquals(calls, {})
+  jobs.gc_step({ jobs.new({ 1 }) }, collect)
+  lu.assertEquals(calls, { { "step", 20 } })
+end
