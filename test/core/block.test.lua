@@ -5385,3 +5385,90 @@ TestBlock["test TC#397 해양 펌프 블록 해금 검사는 해양 펌프·전�
   end
   lu.assertNotNil(block.generate(F.offshore(with_locked({ "transport-belt", "splitter", "inserter" }))))
 end
+
+local function depot_stops(entities)
+  local out = {}
+  for _, e in ipairs(entities) do
+    if e.name == "train-stop" then out[#out + 1] = e end
+  end
+  return out
+end
+
+TestBlock["test TC#400 대기·연료 블록은 북쪽 띠 연료와 남·서·동 띠 대기 측선만 두고 건물이 겹치지 않는다"] = function()
+  for cars = 2, 5 do
+    local input = F.depot({ cars = cars })
+    local plan, err = block.generate(input)
+    lu.assertNotNil(plan, "cars " .. cars .. " " .. tostring(err and (err.reason or err.code)))
+    local b = plan.blocks[1]
+    local L = input.pitch - grid.CONST.B
+    local stops = depot_stops(b.entities)
+    lu.assertEquals(#stops, 4, "cars " .. cars)
+    local sides = {}
+    for _, s in ipairs(stops) do
+      lu.assertEquals(s.tags.limit, 1)
+      local side = s.y < grid.CONST.D and "north" or s.y >= L - grid.CONST.D and "south"
+        or s.x < grid.CONST.D and "west" or "east"
+      sides[side] = s.tags.station
+    end
+    lu.assertEquals(sides, { north = station.FUEL, south = station.WAIT, west = station.WAIT, east = station.WAIT })
+    lu.assertEquals(#b.tracks, 12)
+    lu.assertEquals(count(b.entities, input.signal), 12)
+    for _, name in ipairs({ input.inserter, input.belt.name, input.pole.name, input.splitter, "pump" }) do
+      lu.assertEquals(count(b.entities, name), 0, name)
+    end
+    local used = {}
+    for _, e in ipairs(b.entities) do
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do
+          local k = cell_key(x, y)
+          lu.assertNil(used[k], "cars " .. cars .. " " .. e.name .. " overlaps " .. tostring(used[k]) .. " at " .. k)
+          used[k] = e.name
+        end
+      end
+    end
+  end
+end
+
+TestBlock["test TC#401 연료 측선은 기관차 칸 첫 두 칸에 남향 연료 인서터와 그 남쪽 상자를 둔다"] = function()
+  for cars = 2, 5 do
+    local input = F.depot({ cars = cars })
+    local plan = block.generate(input)
+    local c = grid.CONST
+    local run = math.ceil(cars * input.car_gap / 2) * 2
+    local loco = c.C + c.S + run - input.car_gap
+    local ins, chests = {}, {}
+    for _, e in ipairs(plan.blocks[1].entities) do
+      if e.name == input.fuel_inserter then ins[#ins + 1] = { e.x, e.y, e.direction } end
+      if e.name == input.chest then chests[#chests + 1] = { e.x, e.y } end
+    end
+    table.sort(ins, function(a, b) return a[1] < b[1] end)
+    table.sort(chests, function(a, b) return a[1] < b[1] end)
+    lu.assertEquals(ins, { { loco, 2, "south" }, { loco + 1, 2, "south" } }, "cars " .. cars)
+    lu.assertEquals(chests, { { loco, 3 }, { loco + 1, 3 } }, "cars " .. cars)
+  end
+end
+
+TestBlock["test TC#402 대기·연료 블록 수는 목표를 3으로 나눠 올림하고 모든 블록이 같은 목록이다"] = function()
+  local plan = block.generate(F.depot({ target = 7 }))
+  lu.assertEquals(plan.blocks_needed, 3)
+  lu.assertEquals(#plan.blocks, 3)
+  lu.assertIs(plan.blocks[1], plan.blocks[3])
+  lu.assertEquals(plan.per_block, 3)
+  local _, err = block.generate(F.depot({ target = 3 * grid.MAX_BLOCKS + 1 }))
+  lu.assertEquals(err.code, "too_many_blocks")
+  for _, planet in ipairs({ "aquilo", "fulgora" }) do
+    _, err = block.generate(F.depot({ planet = planet }))
+    lu.assertEquals(err, { code = "unsupported_planet", planet = planet })
+  end
+end
+
+TestBlock["test TC#403 대기·연료 블록 해금 검사는 선로·정거장·신호·상자·연료 인서터 순이다"] = function()
+  local order = { "straight-rail", "train-stop", "rail-signal", "iron-chest", "burner-inserter" }
+  for i = 1, #order do
+    local locked = {}
+    for k = i, #order do locked[#locked + 1] = order[k] end
+    local _, err = block.generate(F.depot(with_locked(locked)))
+    lu.assertEquals(err, { code = "locked", tech = "tech-" .. order[i] }, "case " .. i)
+  end
+  lu.assertNotNil(block.generate(F.depot(with_locked({ "transport-belt", "inserter", "small-electric-pole" }))))
+end

@@ -131,7 +131,7 @@
 | --- | --- | --- |
 | `schema` | string | `"afl.state/1"` |
 | `tick` | number | 내보낸 틱 |
-| `surfaces[]` | array | 격자가 있거나 행성인 표면마다 `index`, `name`, `planet`, `grid`(격자가 없으면 키 없음. `origin`·`pitch`·차량 수 `cars`·차량 간격 `car_gap`), `blocks[]`(`bx`, `by`, `kind`, `inputs`(`recipe` 또는 `resource`, 싣는 유체가 있으면 `product`, `per_minute`. 전력·원자력 블록은 `mw`, `spec_power.md` FR#24·FR#42), `status`(`empty`·`planned`·`building`·`done`)) |
+| `surfaces[]` | array | 격자가 있거나 행성인 표면마다 `index`, `name`, `planet`, `grid`(격자가 없으면 키 없음. `origin`·`pitch`·차량 수 `cars`·차량 간격 `car_gap`), `blocks[]`(`bx`, `by`, `kind`, `inputs`(`recipe` 또는 `resource`, 싣는 유체가 있으면 `product`, `per_minute`. 전력·원자력 블록은 `mw`, `spec_power.md` FR#24·FR#42. 대기·연료 블록(`depot`)은 `trains`, `spec_build.md` FR#46), `status`(`empty`·`planned`·`building`·`done`)) |
 | `surfaces[].production` | object | 품목 이름 → `produced`·`consumed`(최근 10분 평균 분당 값, 0 이면 키 없음). 비어 있으면 `[]` 로 나온다(`helpers.table_to_json`). 유체는 범위 밖 |
 | `unlocked` | object | 해금된 레시피 이름 목록, 연구 완료 기술 이름 목록 |
 | `last_directive` | object | 마지막으로 실행한 지시서의 `id`, 실행 직전 거부면 `rejected`(`path`·`reason`), 동작별 결과(`index`, `status`, `reason`, 안내로 실패했으면 `notice`) (TC#108) |

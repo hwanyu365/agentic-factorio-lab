@@ -659,3 +659,9 @@ TestBlocks["test TC#335 틀은 세력마다 최근 20개만 남는다"] = functi
   lu.assertEquals(#plans.player.order, 20)
   lu.assertNotNil(plans.other.by_id[1])
 end
+
+TestBlocks["test TC#404 대기·연료 블록 항목에는 해금 수준이 없다"] = function()
+  local base = { kind = "depot", belt = { name = "transport-belt" }, inserter = "inserter",
+    pole = { name = "small-electric-pole" }, splitter = "splitter" }
+  lu.assertEquals(blocks.new_entry(base, { kind = "depot", target = 6 }, "player", ORIGIN, PLANNED).level, {})
+end

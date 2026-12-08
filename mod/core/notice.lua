@@ -73,6 +73,7 @@ local PARAMS = {
   power_calculated = { "capacity", "panels", "accumulators", "blocks" },
   nuclear_calculated = { "capacity", "reactors", "exchangers", "turbines", "water", "fuel", "blocks" },
   mining_calculated = { "per_machine" },
+  depot_calculated = { "waits", "fuels", "blocks" },
   upgrade_available = { "count" },
   upgrade_ordered = { "marked", "ghosts", "failed" },
   no_upgrade = {},

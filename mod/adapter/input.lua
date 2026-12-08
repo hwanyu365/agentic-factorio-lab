@@ -597,6 +597,25 @@ function M.power(force, surface, cfg, request)
   return input
 end
 
+local function burner(p) return p.burner_prototype ~= nil end
+
+function M.depot(force, surface, cfg, request)
+  local items = placeable_items(force)
+  local input = common(surface, cfg, items)
+  local chest = candidates("container", items, function(e) return e.tile_width == 1 and e.tile_height == 1 end,
+    function(e) return e.get_inventory_size(defines.inventory.chest) end)
+  local fuel = candidates("inserter", items,
+    function(e) return burner(e) and near(e.inserter_pickup_position) and near(e.inserter_drop_position) end,
+    function(e) return e.get_inserter_rotation_speed() end)
+  if not (input and chest and fuel) then return nil, { code = "no_machine" } end
+  input.kind = "depot"
+  input.target = request.target
+  input.chest = chest.name
+  input.fuel_inserter = fuel.name
+  add_buildings(input, { chest.name, fuel.name }, items)
+  return input
+end
+
 -- 원자력 건물은 등급이 하나라 이름으로 고르고, 해금 검사가 거부할 수 있게 해금 여부와 무관하게 채운다 (D#130).
 function M.nuclear(force, surface, cfg, request)
   local items = placeable_items(force)
@@ -684,7 +703,7 @@ local function inserter_ok(e)
 end
 
 local function machine_list(entry)
-  if entry.kind == "power" or entry.kind == "nuclear" then return {} end
+  if entry.kind == "power" or entry.kind == "nuclear" or entry.kind == "depot" then return {} end
   if entry.kind == "mining" then
     local res = prototypes.entity[entry.request.resource]
     if not (res and res.type == "resource") then return {} end
