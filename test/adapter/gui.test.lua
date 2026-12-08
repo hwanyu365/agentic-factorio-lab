@@ -372,3 +372,18 @@ TestGui["test TC#518 결과 목록은 결과마다 라벨 하나에 번호·종�
     lu.assertEquals(label.style.maximal_width, 460 - 24)
   end
 end
+
+TestGui["test TC#520 결과 줄은 미리보기 항목이 없을 때만 보인다"] = function()
+  local _, r, gui, player = open_window()
+  local record = { results = { { index = 1, status = "ok" } } }
+  local function reason() return "" end
+  gui.fill_results(player, record, { "todo" }, reason)
+  lu.assertTrue(r.results.visible ~= false)
+  gui.fill_preview(player, { { index = 1, type = "alert", approval = "button", text = "x" } }, 2)
+  lu.assertFalse(r.results.visible)
+  lu.assertEquals(#r.results.children, 1)
+  gui.fill_results(player, record, { "todo" }, reason)
+  lu.assertFalse(r.results.visible)
+  gui.fill_preview(player, nil)
+  lu.assertTrue(r.results.visible)
+end

@@ -347,6 +347,11 @@ function M.directive_text_changed(player)
   sync_hint(refs(player.index))
 end
 
+-- 미리보기 아래 지난 결과 줄은 지금 미리보기의 결과처럼 읽힌다.
+local function show_results(r)
+  if alive(r.results) then r.results.visible = #r.preview.children == 0 end
+end
+
 function M.fill_preview(player, preview, seq)
   local r = refs(player.index)
   if not alive(r.preview) then return end
@@ -363,6 +368,7 @@ function M.fill_preview(player, preview, seq)
       r.preview.add({ type = "empty-widget" })
     end
   end
+  show_results(r)
   sync_hint(r)
 end
 
@@ -396,6 +402,7 @@ function M.fill_results(player, record, actions, reason_text)
     end
     wrap(r.results.add({ type = "label", caption = caption }), WIDTH - 24)
   end
+  show_results(r)
   sync_hint(r)
 end
 
