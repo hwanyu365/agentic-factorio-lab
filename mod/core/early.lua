@@ -87,11 +87,15 @@ function M.generate(a)
   }
 end
 
-function M.view(r)
-  return {
-    "afl-early.result", r.drills.count, { "entity-name." .. r.drills.name }, { "entity-name." .. r.receivers.name },
-    r.receivers.count, r.per_pair,
-  }
+function M.view(r, have)
+  local drill, receiver = { "entity-name." .. r.drills.name }, { "entity-name." .. r.receivers.name }
+  local result = { "afl-early.result", r.drills.count, drill, receiver, r.receivers.count, r.per_pair }
+  if not have then return result end
+  local short = have.drills < r.drills.count or have.receivers < r.receivers.count
+  return { "", result, "\n", {
+    short and "afl-early.short" or "afl-early.have",
+    drill, have.drills, r.drills.count, receiver, have.receivers, r.receivers.count,
+  } }
 end
 
 function M.cursor_result(r)
