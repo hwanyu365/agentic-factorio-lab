@@ -272,3 +272,61 @@ TestGui["test TC#495 메가시티 목표 입력은 보이는 단계 목표를 �
   show(1000)
   lu.assertEquals(r.city_target.text, "250")
 end
+
+local function protos(env, kind, names)
+  for _, n in ipairs(names) do env.prototypes[kind][n] = {} end
+end
+
+TestGui["test TC#505 재료 표 품목 칸은 원형이 있으면 게임 품목 툴팁을 달고 칸 구성은 그대로다"] = function()
+  local _, r, gui, player = open_window(function(env) protos(env, "item", { "rail", "transport-belt" }) end)
+  gui.fill_materials(player, {
+    { name = "rail", required = 10, have = 4, short = 6 },
+    { name = "transport-belt", required = 3, have = 3, short = 0 },
+    { name = "gone-item", required = 1, have = 0, short = 1 },
+  })
+  local cells = rawget(r.materials, "children")
+  lu.assertEquals(#cells, 4 * 4)
+  for i = 1, 4 do lu.assertNil(cells[i].elem_tooltip) end
+  lu.assertEquals(cells[5].caption, "[item=rail]")
+  lu.assertEquals(cells[5].elem_tooltip, { type = "item", name = "rail" })
+  lu.assertEquals({ cells[6].caption, cells[7].caption, cells[8].caption }, { "10", "4", "6" })
+  for i = 6, 8 do lu.assertNil(cells[i].elem_tooltip) end
+  lu.assertEquals(cells[9].caption, "[item=transport-belt]")
+  lu.assertEquals(cells[9].elem_tooltip, { type = "item", name = "transport-belt" })
+  lu.assertEquals(cells[13].caption, "[item=gone-item]")
+  lu.assertNil(cells[13].elem_tooltip)
+end
+
+TestGui["test TC#506 메가시티 표 품목·기계 칸은 원형이 있으면 게임 툴팁을 달고 칸·버튼 태그는 그대로다"] = function()
+  local _, r, gui, player = open_window(function(env)
+    protos(env, "item", { "iron-gear-wheel", "iron-ore" })
+    protos(env, "fluid", { "water" })
+    protos(env, "entity", { "assembling-machine-2" })
+  end)
+  local gear = city_line("iron-gear-wheel", { kind = "production", name = "iron-gear-wheel", target = 10 })
+  local gone = city_line("gone-item")
+  gone.machine = "gone-machine"
+  local ore = city_line("iron-ore", { kind = "mining", name = "iron-ore", target = 20 })
+  ore.machine = nil
+  local water = { kind = "fluid", item = "water", rate = 5, trains = 1 }
+  gui.city_show(player, { rows = { gear, gone }, raw = { ore, water } })
+  local cells = rawget(r.city_table, "children")
+  lu.assertEquals(#cells, 5 * (1 + 2 + 1 + 2))
+  for i = 1, 5 do lu.assertNil(cells[i].elem_tooltip) end
+  lu.assertEquals(cells[6].caption, "[item=iron-gear-wheel]")
+  lu.assertEquals(cells[6].elem_tooltip, { type = "item", name = "iron-gear-wheel" })
+  lu.assertEquals(cells[8].elem_tooltip, { type = "entity", name = "assembling-machine-2" })
+  lu.assertNil(cells[7].elem_tooltip)
+  lu.assertNil(cells[9].elem_tooltip)
+  lu.assertNil(cells[11].elem_tooltip)
+  lu.assertNil(cells[13].elem_tooltip)
+  lu.assertEquals(cells[21].caption, "[item=iron-ore]")
+  lu.assertEquals(cells[21].elem_tooltip, { type = "item", name = "iron-ore" })
+  lu.assertEquals(cells[23].caption, "")
+  lu.assertNil(cells[23].elem_tooltip)
+  lu.assertEquals(cells[26].caption, "[fluid=water]")
+  lu.assertEquals(cells[26].elem_tooltip, { type = "fluid", name = "water" })
+  lu.assertEquals(cells[10].tags,
+    { afl_city = "production", name = "iron-gear-wheel", target = 10, icon = "[item=iron-gear-wheel]" })
+  lu.assertEquals(cells[25].tags, { afl_city = "mining", name = "iron-ore", target = 20, icon = "[item=iron-ore]" })
+end

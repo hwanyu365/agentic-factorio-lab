@@ -19,3 +19,17 @@ TestForm["test TC#484 붙여넣기 안내는 글상자가 비었거나 공백뿐
   lu.assertFalse(form.directive_hint("", true))
   lu.assertFalse(form.directive_hint(" x ", true))
 end
+
+TestForm["test TC#504 표 아이콘 칸 툴팁은 그 종류에 원형이 있을 때만 ElemID 다"] = function()
+  local protos = {
+    item = { ["transport-belt"] = {} }, fluid = { water = {} }, entity = { ["assembling-machine-2"] = {} },
+  }
+  lu.assertEquals(form.elem_tip("item", "transport-belt", protos), { type = "item", name = "transport-belt" })
+  lu.assertEquals(form.elem_tip("fluid", "water", protos), { type = "fluid", name = "water" })
+  lu.assertEquals(form.elem_tip("entity", "assembling-machine-2", protos),
+    { type = "entity", name = "assembling-machine-2" })
+  lu.assertNil(form.elem_tip("item", "water", protos))
+  lu.assertNil(form.elem_tip("fluid", "transport-belt", protos))
+  lu.assertNil(form.elem_tip("tile", "water", protos))
+  lu.assertNil(form.elem_tip("item", nil, protos))
+end
