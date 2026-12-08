@@ -1054,6 +1054,12 @@ script.on_nth_tick(600, function()
 end)
 
 script.on_event(WINDOW, toggle)
+script.on_event(defines.events.on_gui_location_changed, function(e)
+  if e.element.name == gui.WINDOW then gui.fit(game.get_player(e.player_index)) end
+end)
+script.on_event({
+  defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed,
+}, function(e) gui.fit(game.get_player(e.player_index)) end)
 script.on_event(defines.events.on_lua_shortcut, function(e)
   if e.prototype_name == WINDOW then toggle(e) end
 end)
