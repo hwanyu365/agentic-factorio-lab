@@ -46,7 +46,7 @@ TestMemo["test TC#128 생성이 실패하면 저장하지 않아 다음 호출�
   lu.assertEquals(calls, 2)
 end
 
-TestMemo["test TC#367 생성 열쇠는 요청의 종류·레시피·자원·목표량과 표면·세력·해금 번호·격자로만 정해진다"] = function()
+TestMemo["test TC#367 생성 열쇠는 요청의 종류·레시피·자원·목표량·싣는 유체와 표면·세력·해금 번호·격자로만 정해진다"] = function()
   local grid = { origin = { x = 0, y = 0 }, pitch = 100, cars = 4, car_gap = 7 }
   local request = { kind = "production", recipe = "iron-gear-wheel", target = 4000 }
   local base = memo.plan_key(request, 1, "player", 3, grid)
@@ -57,6 +57,7 @@ TestMemo["test TC#367 생성 열쇠는 요청의 종류·레시피·자원·목�
     { { kind = "production", recipe = "copper-cable", target = 4000 }, 1, "player", 3, grid },
     { { kind = "production", recipe = "iron-gear-wheel", resource = "iron-ore", target = 4000 }, 1, "player", 3, grid },
     { { kind = "production", recipe = "iron-gear-wheel", target = 4001 }, 1, "player", 3, grid },
+    { { kind = "production", recipe = "iron-gear-wheel", target = 4000, product = "heavy-oil" }, 1, "player", 3, grid },
     { request, 2, "player", 3, grid },
     { request, 1, "enemy", 3, grid },
     { request, 1, "player", 4, grid },

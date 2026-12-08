@@ -16,6 +16,11 @@ local function surfaces()
         },
         [3] = { [4] = entry("enemy", "production", { kind = "production", recipe = "x", target = 1 }, "planned") },
         [5] = { [6] = entry("player", "mining", { kind = "mining", resource = "iron-ore", target = 120 }, "building") },
+        [7] = {
+          [8] = entry("player", "production", {
+            kind = "production", recipe = "advanced-oil-processing", target = 300, product = "heavy-oil",
+          }, "planned"),
+        },
       },
       production = { a = { produced = 1 } },
     },
@@ -35,7 +40,7 @@ TestDirectiveBind["test TC#100 검사 입력은 표면마다 행성·격자 유�
   lu.assertNil(c.surfaces.nauvis.blocks[3])
 end
 
-TestDirectiveBind["test TC#106 내보내기 입력은 그 세력 블록을 종류·종류별 입력·상태로 옮긴다"] = function()
+TestDirectiveBind["test TC#106 내보내기 입력은 그 세력 블록을 종류·종류별 입력(싣는 유체 포함)·상태로 옮긴다"] = function()
   local s = bind.export_surfaces(surfaces(), "player")[1]
   lu.assertEquals({ s.index, s.name, s.planet }, { 1, "nauvis", "nauvis" })
   lu.assertEquals(s.grid.pitch, 100)
@@ -43,6 +48,10 @@ TestDirectiveBind["test TC#106 내보내기 입력은 그 세력 블록을 종�
   lu.assertEquals(s.blocks, {
     [1] = { [2] = { kind = "production", inputs = { recipe = "gear", per_minute = 60 }, status = "done" } },
     [5] = { [6] = { kind = "mining", inputs = { resource = "iron-ore", per_minute = 120 }, status = "building" } },
+    [7] = { [8] = {
+      kind = "production", inputs = { recipe = "advanced-oil-processing", product = "heavy-oil", per_minute = 300 },
+      status = "planned",
+    } },
   })
 end
 

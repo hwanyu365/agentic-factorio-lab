@@ -1328,7 +1328,7 @@ local function fluid_ports(input, e)
     for d in pairs(FSTEP) do port(e.x, e.y, d) end
   elseif e.name == input.pipe_to_ground.name then
     port(e.x, e.y, e.direction)
-  elseif e.name == input.pump.name and e.direction == "south" and e.y <= 2 then
+  elseif e.name == input.pump.name and (e.direction == "south" or e.direction == "north") and e.y <= 2 then
     port(e.x, e.y + e.h - 1, "south")
   elseif e.name == input.pump.name and e.direction == "south" then
     port(e.x, e.y, "north")
@@ -4815,4 +4815,220 @@ TestBlock["test TC#368 마지막 블록 기계 수가 꽉 찬 블록과 같으�
   lu.assertEquals(odd.blocks_needed, 2)
   lu.assertNotIs(odd.blocks[2], odd.blocks[1])
   lu.assertTrue(#odd.blocks[2].entities < #odd.blocks[1].entities)
+end
+
+local function heavy_inputs()
+  local out = {}
+  for _, input in ipairs(oil_inputs()) do
+    input.product = "heavy-oil"
+    out[#out + 1] = input
+  end
+  return out
+end
+
+TestBlock["test TC#381 중유 정유 블록은 중유 분해 없이 북쪽·남쪽 유체 적재 정거장을 두고 정유소 행 규칙은 그대로다"] = function()
+  for _, input in ipairs(heavy_inputs()) do
+    local plan = assert(block.generate(input))
+    local entities = plan.blocks[1].entities
+    local L, C = input.pitch - grid.CONST.B, grid.CONST.C
+    oil_cells(entities)
+    local stops, north_pumps = {}, 0
+    for _, e in ipairs(entities) do
+      if e.tags and e.tags.station then stops[#stops + 1] = e.tags.station .. " " .. e.direction end
+      if e.name == input.pump.name and e.y == 2 then
+        lu.assertEquals(e.direction, "north")
+        north_pumps = north_pumps + 1
+      end
+      for _, bad in ipairs({ input.inserter, input.belt.name, input.splitter, input.underground.name }) do
+        lu.assertNotEquals(e.name, bad)
+      end
+      lu.assertNotEquals(e.recipe, "heavy-oil-cracking")
+    end
+    table.sort(stops)
+    lu.assertEquals(stops,
+      { "유체 적재 east", "유체 적재 west", "하역 [fluid=crude-oil] north", "하역 [fluid=water] south" })
+    lu.assertTrue(north_pumps > 0)
+    local refs, chems = {}, {}
+    for _, e in ipairs(entities) do
+      if e.name == input.machine.name then
+        refs[e.y] = refs[e.y] or {}
+        table.insert(refs[e.y], e)
+      elseif e.name == input.cracking[1].machine.name then
+        chems[e.y] = chems[e.y] or {}
+        table.insert(chems[e.y], e)
+      end
+    end
+    local ys = {}
+    for y in pairs(refs) do ys[#ys + 1] = y end
+    table.sort(ys)
+    lu.assertTrue(#ys > 0)
+    local last_line
+    for i, y in ipairs(ys) do
+      local k, south = math.floor((i - 1) / 2), i % 2 == 0
+      lu.assertEquals(y, C + 7 + 22 * k + (south and 10 or 0))
+      local x0 = C + 2 + k % 5 + (south and 2 or 0)
+      table.sort(refs[y], function(a, b) return a.x < b.x end)
+      for j, e in ipairs(refs[y]) do
+        lu.assertEquals({ e.x, e.direction }, { x0 + 5 * (j - 1), south and "south" or "north" }, "row " .. y)
+        lu.assertTrue(e.x + 4 <= L - C - 7)
+      end
+      last_line = south and y + 10 or y + 8
+    end
+    local cys = {}
+    for y in pairs(chems) do cys[#cys + 1] = y end
+    table.sort(cys)
+    lu.assertTrue(#cys > 0)
+    for i, y in ipairs(cys) do
+      lu.assertEquals(y, last_line + 6 + 9 * (i - 1), "cracking row " .. i)
+      table.sort(chems[y], function(a, b) return a.x < b.x end)
+      for j, e in ipairs(chems[y]) do
+        lu.assertEquals({ e.x, e.direction, e.recipe }, { C + 2 + 4 * (j - 1), "north", "light-oil-cracking" })
+      end
+    end
+    assert_inside_frame(input, true)
+    assert_powered(input)
+    if input.planet == "fulgora" then covered_by_rods(input) end
+  end
+  -- 북쪽 띠의 선로·신호·정거장·펌프 자리와 철도 연결 끝점은 북쪽 펌프 하역 정거장(두 유체 블록)과 같아야 한다.
+  local function north_band(plan)
+    local out = {}
+    for _, e in ipairs(plan.blocks[1].entities) do
+      if e.y <= 3 then
+        local dir = (e.tags and e.tags.station or e.w == 1 and e.h == 2) and "" or e.direction
+        out[#out + 1] = table.concat({ e.name, e.x, e.y, e.w, e.h, dir }, " ")
+      end
+    end
+    for _, t in ipairs(plan.blocks[1].tracks) do
+      local p = t.a or t.inner
+      if p.y == 1 then
+        local q = t.b or t.outer
+        out[#out + 1] = table.concat({ "track", tostring(t.branch), p.x, p.y, q.x, q.y }, " ")
+      end
+    end
+    table.sort(out)
+    return out
+  end
+  local heavy = assert(block.generate(F.oil({ product = "heavy-oil" })))
+  local two = assert(block.generate(F.fluid({ recipe = F.sulfur() })))
+  local got = north_band(heavy)
+  lu.assertTrue(#got > 10)
+  lu.assertEquals(got, north_band(two))
+end
+
+TestBlock["test TC#382 중유 정유 블록의 X 망은 북쪽 펌프와 정유소 출력 1 이고 다섯 망이 서로 다르다"] = function()
+  for _, input in ipairs(heavy_inputs()) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local nodes = oil_network(input, entities)
+    local pump_net = { east = "crude", west = "water", south = "z", north = "x" }
+    local start = {}
+    for i, n in ipairs(nodes) do
+      if n.e.name == input.pump.name then
+        local net = pump_net[n.e.direction]
+        lu.assertNotNil(net, "pump " .. n.e.direction)
+        start[net] = start[net] or i
+      elseif n.e.name == input.machine.name and n.side == "out2" then
+        start.y = start.y or i
+      end
+    end
+    local nets = {}
+    for _, name in ipairs({ "crude", "water", "x", "y", "z" }) do
+      lu.assertNotNil(start[name], name)
+      nets[name] = fluid_reach(nodes, start[name])
+    end
+    local refinery = { in1 = "water", in2 = "crude", out1 = "x", out2 = "y", out3 = "z" }
+    local crack = { in1 = "water", in2 = "y", out = "z" }
+    local checked = 0
+    for i, n in ipairs(nodes) do
+      local at = n.e.name .. " " .. n.side .. " at " .. n.e.x .. "," .. n.e.y
+      local hits = {}
+      for _, name in ipairs({ "crude", "water", "x", "y", "z" }) do
+        if nets[name][i] then hits[#hits + 1] = name end
+      end
+      lu.assertTrue(#hits <= 1, at .. " joins " .. table.concat(hits, ","))
+      local want
+      if n.e.name == input.machine.name then want = refinery[n.side]
+      elseif n.e.name == input.cracking[1].machine.name then want = crack[n.side]
+      elseif n.e.name == input.pump.name then want = pump_net[n.e.direction] end
+      if want then
+        lu.assertEquals(hits[1], want, at)
+        checked = checked + 1
+      end
+    end
+    lu.assertTrue(checked > 0)
+  end
+end
+
+TestBlock["test TC#383 중유 정유 블록 용량·경유 분해 기계 수·재료 줄은 정유소당 중유와 펌프 양으로 센다"] = function()
+  for _, over in ipairs({ {}, { target = 3000 }, { research_prod = 0.1 } }) do
+    over.product = "heavy-oil"
+    local input = F.oil(over)
+    local plan = assert(block.generate(input))
+    local c = 60 * input.machine.speed / input.recipe.energy
+    local prod = 1 + (input.research_prod or 0)
+    local X, Y, Z = 25 * prod, 45 * prod, 55 * prod
+    local cc = 60 * 1 / 2
+    local per = c * X
+    local zper = c * (Z + Y * 20 / 30)
+    lu.assertAlmostEquals(plan.per_machine, per, 1e-6)
+    local pump = 3 * (35 / 7 - 1) * 1200 * 60
+    local crude, water = c * 100, c * 50 + c * Y / 30 * 30
+    lu.assertAlmostEquals(plan.limits.input, pump / crude * per, 1e-6)
+    lu.assertAlmostEquals(plan.limits.fluid, pump / water * per, 1e-6)
+    lu.assertAlmostEquals(plan.limits.output, math.min(pump, pump / zper * per), 1e-6)
+    lu.assertEquals(plan.limits.machine % per < 1e-6 or per - plan.limits.machine % per < 1e-6, true)
+    lu.assertAlmostEquals(plan.capacity,
+      math.min(plan.limits.machine, plan.limits.input, plan.limits.fluid, plan.limits.output), 1e-6)
+    lu.assertEquals(plan.blocks_needed, math.ceil(input.target / plan.capacity))
+    local total = 0
+    for i, b in ipairs(plan.blocks) do
+      local block_target = i < #plan.blocks and plan.capacity or input.target - (#plan.blocks - 1) * plan.capacity
+      local R = math.ceil(block_target / per - 1e-9)
+      local n, xc, yc = 0, 0, 0
+      for _, e in ipairs(b.entities) do
+        if e.name == input.machine.name then n = n + 1 end
+        if e.recipe == "heavy-oil-cracking" then xc = xc + 1 end
+        if e.recipe == "light-oil-cracking" then yc = yc + 1 end
+      end
+      lu.assertEquals(n, R, "block " .. i)
+      lu.assertEquals(xc, 0)
+      lu.assertEquals(yc, math.ceil(R * c * Y / (cc * 30) - 1e-9), "block " .. i)
+      if i < #plan.blocks then lu.assertAlmostEquals(plan.limits.machine, n * per, 1e-6) end
+      total = total + n
+    end
+    lu.assertEquals(plan.machines, total)
+    lu.assertAlmostEquals(plan.ingredients[1].rate, input.target / per * crude, 1e-6)
+    lu.assertAlmostEquals(plan.ingredients[2].rate, input.target / per * water, 1e-6)
+    lu.assertEquals(plan.byproduct.icon, "[fluid=petroleum-gas]")
+    lu.assertAlmostEquals(plan.byproduct.rate, input.target / per * zper, 1e-6)
+  end
+  lu.assertNil(assert(block.generate(F.oil())).byproduct)
+end
+
+TestBlock["test TC#384 싣는 유체가 없거나 석유 가스면 기존 정유 블록이고 그 밖의 유체는 bad_product 다"] = function()
+  local base = assert(block.generate(F.oil()))
+  local gas = assert(block.generate(F.oil({ product = "petroleum-gas" })))
+  lu.assertEquals(gas.capacity, base.capacity)
+  lu.assertEquals(gas.blocks[1].entities, base.blocks[1].entities)
+  for _, name in ipairs({ "light-oil", "water", "crude-oil", "lubricant" }) do
+    local plan, err = block.generate(F.oil({ product = name }))
+    lu.assertFalse(plan ~= nil, name)
+    lu.assertEquals(err, { code = "bad_product", x = "[fluid=heavy-oil]", z = "[fluid=petroleum-gas]" }, name)
+  end
+  local plain = assert(block.generate(F.production({ target = 2000 })))
+  local with = assert(block.generate(F.production({ target = 2000, product = "water" })))
+  lu.assertEquals(with.capacity, plain.capacity)
+  lu.assertEquals(with.blocks[1].entities, plain.blocks[1].entities)
+  lu.assertNotNil(block.generate(F.oil(with_locked({ "heavy-oil-cracking" }, { product = "heavy-oil" }))))
+  local plan, err = block.generate(F.oil(with_locked({ "light-oil-cracking" }, { product = "heavy-oil" })))
+  lu.assertFalse(plan ~= nil)
+  lu.assertEquals(err, { code = "locked", tech = "tech-light-oil-cracking" })
+  plan, err = block.generate(F.oil(with_locked({ "light-oil-cracking" }, { product = "light-oil" })))
+  lu.assertFalse(plan ~= nil)
+  lu.assertEquals(err, { code = "bad_product", x = "[fluid=heavy-oil]", z = "[fluid=petroleum-gas]" })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local text = io.open("mod/locale/" .. lang .. "/locale.cfg"):read("*a")
+    lu.assertNotNil(text:find("\nbad_product=", 1, true), lang .. " bad_product")
+    lu.assertNotNil(text:find("\nproduct=", 1, true), lang .. " product")
+    lu.assertNotNil(text:find("\nbyproduct=", 1, true), lang .. " byproduct")
+  end
 end

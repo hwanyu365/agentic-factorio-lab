@@ -135,6 +135,11 @@ local function production_plan(player, request, base)
 end
 
 local function stage_line(plan)
+  if plan.byproduct then
+    return { "", "\n", notice.localise({
+      code = "byproduct", item = plan.byproduct.icon, rate = fmt(plan.byproduct.rate),
+    }) }
+  end
   if plan.beacon then
     local b = plan.beacon
     return { "", "\n", notice.localise({
@@ -424,7 +429,9 @@ local function directive_handlers(player)
   return {
     place_block = function(a)
       local surface, cfg = target(a)
-      local request = { kind = a.kind, recipe = a.recipe, resource = a.resource, target = a.per_minute }
+      local request = {
+        kind = a.kind, recipe = a.recipe, resource = a.resource, target = a.per_minute, product = a.product,
+      }
       local base, err = base_input(player, request, surface)
       if not base then return false, as_notice(err) end
       local cells
