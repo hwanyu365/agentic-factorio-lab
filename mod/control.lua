@@ -68,8 +68,42 @@ local function start()
   for _, player in pairs(game.players) do update_hud(player) end
 end
 
+local function train_fuel()
+  local name = settings.global["afl-train-fuel"].value
+  return prototypes.item[name] and name or station.DEFAULT_FUEL
+end
+
+local function schedule_state(schedule)
+  local current = { records = schedule.get_record_count() or 0, names = {} }
+  local interrupts = schedule.get_interrupts()
+  current.interrupts = #interrupts
+  for i, it in ipairs(interrupts) do current.names[i] = it.name end
+  return current
+end
+
+local function refresh_fuel()
+  local fuel = train_fuel()
+  local seen = {}
+  for _, surface in pairs(game.surfaces) do
+    for _, loco in pairs(surface.find_entities_filtered({ type = "locomotive" })) do
+      local train = loco.train
+      if train and not seen[train.id] then
+        seen[train.id] = true
+        local schedule = train.get_schedule()
+        if station.universal(schedule_state(schedule)) then
+          local kind = station.schedule_kind(#train.cargo_wagons, #train.fluid_wagons)
+          schedule.set_interrupts(station.schedule_data(kind, fuel).interrupts)
+        end
+      end
+    end
+  end
+end
+
 script.on_init(start)
-script.on_configuration_changed(start)
+script.on_configuration_changed(function()
+  start()
+  refresh_fuel()
+end)
 
 local function notify(player, where, n)
   local text = notice.localise(n)
@@ -1159,9 +1193,7 @@ script.on_event(GONE, function(e) refresh_state(e.entity, true) end)
 script.on_event(defines.events.on_train_created, function(e)
   local train = e.train
   local schedule = train.get_schedule()
-  local interrupts = schedule.get_interrupts()
-  local current = { records = schedule.get_record_count() or 0, interrupts = #interrupts, names = {} }
-  for i, it in ipairs(interrupts) do current.names[i] = it.name end
+  local current = schedule_state(schedule)
   local kind = station.schedule_kind(#train.cargo_wagons, #train.fluid_wagons)
   local action = station.schedule_action(settings.global["afl-universal-schedule"].value, current, kind)
   if not action then return end
@@ -1169,7 +1201,7 @@ script.on_event(defines.events.on_train_created, function(e)
     schedule.clear_records()
     schedule.set_interrupts({})
   end
-  local data = station.schedule_data(kind)
+  local data = station.schedule_data(kind, train_fuel())
   for _, r in ipairs(data.records) do schedule.add_record(r) end
   for _, i in ipairs(data.interrupts) do schedule.add_interrupt(i) end
 end)
@@ -1196,6 +1228,7 @@ end)
 
 script.on_event(defines.events.on_runtime_mod_setting_changed, function(e)
   if e.setting == "afl-hud" and e.player_index then return update_hud(game.get_player(e.player_index)) end
+  if e.setting == "afl-train-fuel" then return refresh_fuel() end
   if e.setting ~= "afl-udp-receive" or not e.player_index then return end
   local player = game.get_player(e.player_index)
   if not player then return end
