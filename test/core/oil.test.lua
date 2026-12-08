@@ -239,7 +239,7 @@ TestOil["test TC#324 결과 줄은 버스·생산·원광·정유 네 줄이고 
     end
   end
   lu.assertEquals(notice.localise({ code = "locked", tech = "oil-processing" }),
-    { "afl-notice.locked", "oil-processing" })
+    { "afl-notice.locked", { "technology-name.oil-processing" } })
 end
 
 TestOil["test TC#431 석유 계획도 원광 드릴과 연료 줄을 낸다"] = function()

@@ -101,6 +101,12 @@ TestLocale["test TC#80 안내는 코드별 로캘 키와 정한 순서의 값으
   end
 end
 
+TestLocale["test TC#433 해금 안내의 값은 해금 기술의 게임 기술 이름이고 기술을 모르면 - 다"] = function()
+  lu.assertEquals(notice.localise({ code = "locked", tech = "engine" }),
+    { "afl-notice.locked", { "technology-name.engine" } })
+  lu.assertEquals(notice.localise({ code = "locked" }), { "afl-notice.locked", "-" })
+end
+
 local game_names = dofile("test/fixtures/game_names_ko.lua")
 local REF = "__[A-Z]+__[%w_%-]+__"
 local COMMON = {
