@@ -256,3 +256,19 @@ TestGui["test TC#488 메가시티 표는 굵은 머리 줄과 원료 구분 줄�
   gui.city_show(player, nil)
   lu.assertEquals(#rawget(r.city_table, "children"), 0)
 end
+
+TestGui["test TC#495 메가시티 목표 입력은 보이는 단계 목표를 따르고 플레이어가 고친 값은 남는다"] = function()
+  local _, r, gui, player = open_window()
+  local function show(target)
+    gui.show_progress(player, { title = "", goals = {}, shown = 7, tool = "city", city_target = target })
+  end
+  show(60)
+  lu.assertEquals(r.city_target.text, "60")
+  show(1000)
+  lu.assertEquals(r.city_target.text, "1000")
+  r.city_target.text = "250"
+  show(60)
+  lu.assertEquals(r.city_target.text, "250")
+  show(1000)
+  lu.assertEquals(r.city_target.text, "250")
+end

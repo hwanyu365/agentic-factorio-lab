@@ -392,3 +392,27 @@ TestProgress["test TC#480 건설 로봇 단계 안내는 다음 단계 철도·�
     end
   end
 end
+
+TestProgress["test TC#493 메가시티 목표 기본값은 보이는 단계의 과학 팩 목표다"] = function()
+  local want = { 60, 60, 60, 60, 60, 60, 60, 1000 }
+  for i, v in ipairs(want) do lu.assertEquals(progress.city_target(i), v, "stage " .. i) end
+  for i, stage in ipairs(progress.STAGES) do
+    if stage.tool == "city" then
+      for _, g in ipairs(stage.items) do lu.assertEquals(g.target, progress.city_target(i), stage.id) end
+    end
+  end
+  local researched, production = {}, {}
+  local result = progress.evaluate(researched, production)
+  lu.assertEquals(progress.view(result).city_target, 60)
+  local shown = progress.goals_at(8, researched, production)
+  shown.index = 8
+  lu.assertEquals(progress.view(result, shown).city_target, 1000)
+end
+
+TestProgress["test TC#494 목표 입력은 모드가 마지막으로 넣은 글자 그대로일 때만 바뀐다"] = function()
+  lu.assertEquals({ progress.city_text("60", "60", 1000) }, { "1000", "1000" })
+  lu.assertEquals({ progress.city_text("1000", "1000", 60) }, { "60", "60" })
+  lu.assertEquals({ progress.city_text("250", "60", 1000) }, { "250", "60" })
+  lu.assertEquals({ progress.city_text("", "60", 1000) }, { "", "60" })
+  lu.assertEquals({ progress.city_text("60", nil, 1000) }, { "60", nil })
+end

@@ -85,6 +85,20 @@ function M.evaluate(researched, production)
   end
 end
 
+function M.city_target(i)
+  local stage = M.STAGES[i]
+  if stage and stage.tool == "city" then return stage.items[1].target end
+  for _, s in ipairs(M.STAGES) do
+    if s.tool == "city" then return s.items[1].target end
+  end
+end
+
+function M.city_text(text, auto, target)
+  if auto == nil or text ~= auto then return text, auto end
+  local want = tostring(target)
+  return want, want
+end
+
 local function mark(done) return { done and "afl-progress.done" or "afl-progress.todo" } end
 
 function M.view(result, shown)
@@ -114,6 +128,7 @@ function M.view(result, shown)
   return {
     title = title, goals = goals, average = average, next = shown.next, how = how,
     hint = { "afl-progress.hint-" .. id }, tool = M.STAGES[shown.index].tool, shown = shown.index,
+    city_target = M.city_target(shown.index),
   }
 end
 
