@@ -69,8 +69,54 @@ function M.check(entities)
   return #entities .. ":" .. recipe
 end
 
+local function marker_candidate(name)
+  return name:sub(-#"transport-belt") == "transport-belt" or name:sub(-#"inserter") == "inserter"
+end
+
+-- 표지 자리 하나가 막혀도 다른 표지로 등록되도록 서로 먼 네 귀퉁이에도 둔다 (D#192).
+-- 귀퉁이 표지는 돌리면 유령 방향이 바뀌는 벨트·인서터만 고른다 → 돌려 놓은 청사진을 표지 방향으로 가려낸다.
+function M.marker_indexes(entities)
+  if not entities[1] then return {} end
+  local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
+  for _, e in ipairs(entities) do
+    local c = center(e)
+    x1, y1, x2, y2 = math.min(x1, c.x), math.min(y1, c.y), math.max(x2, c.x), math.max(y2, c.y)
+  end
+  local out, seen = { 1 }, { [1] = true }
+  for _, corner in ipairs({ { x1, y1 }, { x2, y1 }, { x1, y2 }, { x2, y2 } }) do
+    local best, best_d
+    for i, e in ipairs(entities) do
+      if marker_candidate(e.name) then
+        local c = center(e)
+        local d = (c.x - corner[1]) ^ 2 + (c.y - corner[2]) ^ 2
+        if not best_d or d < best_d then best, best_d = i, d end
+      end
+    end
+    if best and not seen[best] then
+      seen[best] = true
+      out[#out + 1] = best
+    end
+  end
+  return out
+end
+
+function M.markers(entities, names)
+  local out = {}
+  for k, i in ipairs(M.marker_indexes(entities)) do
+    local e = entities[i]
+    local c = center(e)
+    out[k] = { x = c.x, y = c.y, direction = M.direction(e.direction, names) or 0 }
+  end
+  return out
+end
+
+function M.marker_tags(tags)
+  if not (tags and tags.afl_plan) then return nil end
+  return { afl_plan = tags.afl_plan, afl_list = tags.afl_list, afl_check = tags.afl_check, afl_mark = tags.afl_mark }
+end
+
 -- 격자가 있으면 블록 칸 좌상단 기준 좌표와 절대 스냅을 준다 → 놓을 때 커서가 있는 블록 칸에 붙는다 (D#120).
--- 계획 번호가 있으면 쪽 목록마다 첫 건물에 표지 태그를 단다 → 놓인 청사진을 블록으로 등록한다 (D#121).
+-- 계획 번호가 있으면 쪽 목록마다 표지 건물에 표지 태그를 단다 → 놓인 청사진을 블록으로 등록한다 (D#121).
 function M.cursor_result(plan, kind, cfg, id)
   if kind == "mining" then return nil, { code = "no_cursor_for_mining" } end
   local shift = cfg and grid.CONST.B or nil
@@ -80,10 +126,13 @@ function M.cursor_result(plan, kind, cfg, id)
     if not made[entities] then
       local out = M.blueprint_entities(entities, shift)
       count = count + 1
-      if id and out[1] then
-        local tags = { afl_plan = id, afl_list = count, afl_check = M.check(entities) }
-        for k, v in pairs(out[1].tags or {}) do tags[k] = v end
-        out[1].tags = tags
+      if id then
+        local check = M.check(entities)
+        for mark, i in ipairs(M.marker_indexes(entities)) do
+          local tags = { afl_plan = id, afl_list = count, afl_check = check, afl_mark = mark }
+          for k, v in pairs(out[i].tags or {}) do tags[k] = v end
+          out[i].tags = tags
+        end
       end
       made[entities] = { entities = out, list = count }
     end

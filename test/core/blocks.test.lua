@@ -660,6 +660,77 @@ TestBlocks["test TC#335 틀은 세력마다 최근 20개만 남는다"] = functi
   lu.assertNotNil(plans.other.by_id[1])
 end
 
+local function marked(plan, n, mark) return { afl_plan = plan, afl_list = n, afl_check = "C", afl_mark = mark } end
+
+local function multi()
+  local r = record()
+  local item = r.lists[1]
+  item.markers = { item.marker, { x = 60.5, y = 0.5, direction = 4 }, { x = 0.5, y = 70.5, direction = 8 } }
+  item.marker = nil
+  return r
+end
+
+TestBlocks["test TC#509 표지 번호의 위치로 칸을 구해 등록하고 같은 놓기의 다른 표지는 조용히 넘긴다"] = function()
+  local plans, map = {}, {}
+  blocks.remember(plans, "player", 3, multi())
+  local r = blocks.claim(map, plans, CFG, built(marked(3, 1, 2), 100 + 10 + 60.5, 10 + 0.5, nil, 4))
+  lu.assertEquals({ r.bx, r.by }, { 1, 0 })
+  lu.assertEquals(blocks.get(map, 1, 0).origin, { x = 110, y = 10 })
+  lu.assertNil(blocks.claim(map, plans, CFG, built(marked(3, 1, 3), 100 + 10 + 0.5, 10 + 70.5, nil, 8)))
+  lu.assertNil(blocks.claim(map, plans, CFG, built(marked(3, 1, 1), 100 + 13.5, 14.5)))
+  lu.assertNil(blocks.get(map, 0, 0))
+end
+
+TestBlocks["test TC#509 틀에 없는 표지 번호와 표지별 방향·경계가 다르면 등록하지 않는다"] = function()
+  local plans, map = {}, {}
+  blocks.remember(plans, "player", 3, multi())
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(marked(3, 1, 4), 13.5, 14.5)), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(marked(3, 1, 2), 70.5, 10.5, nil, 0)), NOT_REGISTERED)
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(marked(3, 1, 2), 71.5, 10.5, nil, 4)), NOT_REGISTERED)
+  lu.assertEquals(map, {})
+end
+
+TestBlocks["test TC#509 표지 번호가 없는 태그는 1번으로, 표지 목록이 없는 틀은 그 하나의 표지로 등록한다"] = function()
+  local plans, map = {}, {}
+  blocks.remember(plans, "player", 3, multi())
+  blocks.remember(plans, "player", 4, record())
+  local r = blocks.claim(map, plans, CFG, built(tag(3, 1), 13.5, 14.5))
+  lu.assertEquals({ r.bx, r.by }, { 0, 0 })
+  r = blocks.claim(map, plans, CFG, built(marked(4, 1, 1), 113.5, 14.5))
+  lu.assertEquals({ r.bx, r.by }, { 1, 0 })
+  lu.assertEquals(blocks.claim(map, plans, CFG, built(marked(4, 1, 2), 213.5, 14.5)), NOT_REGISTERED)
+end
+
+local OCCUPIED = { code = "block_occupied" }
+
+TestBlocks["test TC#510 안내는 플레이어·틱마다 하나로 모아 그 틱이 지난 뒤에 내보낸다"] = function()
+  local notes = {}
+  blocks.note_claim(notes, 1, 10, NOT_REGISTERED)
+  blocks.note_claim(notes, 1, 10, { notice = OCCUPIED })
+  blocks.note_claim(notes, 1, 10, NOT_REGISTERED)
+  blocks.note_claim(notes, 2, 10, NOT_REGISTERED)
+  lu.assertEquals(blocks.flush_claims(notes, 10), {})
+  lu.assertEquals(blocks.flush_claims(notes, 11), {
+    { player = 1, notice = OCCUPIED }, { player = 2, notice = { code = "block_not_registered" } },
+  })
+  lu.assertEquals(notes, {})
+  lu.assertEquals(blocks.flush_claims(notes, 12), {})
+end
+
+TestBlocks["test TC#510 그 틱에 등록·넘어감이 하나라도 있으면 안내하지 않는다"] = function()
+  local notes = {}
+  blocks.note_claim(notes, 1, 10, NOT_REGISTERED)
+  blocks.note_claim(notes, 1, 10, { bx = 0, by = 0 })
+  blocks.note_claim(notes, 1, 10, { notice = OCCUPIED })
+  blocks.note_claim(notes, 2, 10, { notice = OCCUPIED })
+  blocks.note_claim(notes, 2, 10, nil)
+  blocks.note_claim(notes, 3, 10, { notice = OCCUPIED })
+  blocks.note_claim(notes, 3, 11, NOT_REGISTERED)
+  lu.assertEquals(blocks.flush_claims(notes, 11), { { player = 3, notice = OCCUPIED } })
+  lu.assertEquals(blocks.flush_claims(notes, 12), { { player = 3, notice = { code = "block_not_registered" } } })
+  lu.assertEquals(notes, {})
+end
+
 TestBlocks["test TC#404 대기·연료 블록 항목에는 해금 수준이 없다"] = function()
   local base = { kind = "depot", belt = { name = "transport-belt" }, inserter = "inserter",
     pole = { name = "small-electric-pole" }, splitter = "splitter" }
