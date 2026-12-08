@@ -138,6 +138,17 @@ TestProgress["test TC#274 진행 탭 줄은 단계 번호·이름, 목표 달성
   end
 end
 
+TestProgress["test TC#442 생산 목표가 있는 단계만 10분 평균 안내를 낸다"] = function()
+  local result = progress.evaluate({}, {})
+  lu.assertEquals(progress.view(result).average, { "afl-progress.average" })
+  local rail = progress.goals_at(5, {}, {})
+  rail.index = 5
+  lu.assertNil(progress.view(result, rail).average)
+  for _, lang in ipairs({ "en", "ko" }) do
+    lu.assertTrue(locale_keys(lang)["afl-progress.average"], lang .. " average")
+  end
+end
+
 TestProgress["test TC#276 어댑터 변환은 연구 완료 기술만, 생산 목표 품목마다 통계 값을 담고 통계가 없으면 0 이다"] = function()
   local techs = {
     automation = { researched = true }, railway = { researched = false }, ["steam-power"] = { researched = true },

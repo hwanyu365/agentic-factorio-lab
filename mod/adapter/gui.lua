@@ -95,6 +95,9 @@ local function progress_tab(pane, r)
   r.consulted = message(flow)
   r.stage_title = flow.add({ type = "label", style = "caption_label" })
   r.stage_goals = flow.add({ type = "flow", direction = "vertical" })
+  r.stage_average = message(flow)
+  r.stage_average.style.font = "default-small"
+  r.stage_average.style.font_color = { 0.7, 0.7, 0.7 }
   r.stage_how = message(flow)
   r.stage_hint = message(flow)
   r.tools = {}
@@ -487,6 +490,7 @@ function M.show_progress(player, view)
       r.stage_goals.add({ type = "label", caption = line })
     end
   end
+  if alive(r.stage_average) then say(r.stage_average, view.average) end
   say(r.stage_how, view.how)
   say(r.stage_hint, view.hint)
   if alive(r.stage_pick) then r.stage_pick.selected_index = view.shown end
