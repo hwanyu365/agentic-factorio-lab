@@ -13,3 +13,24 @@ TestControl["test TC#499 커서 대기열에는 offer 로만 넣고 그 자리�
   table.sort(offers)
   lu.assertEquals(offers, { "early_msg", "plan_msg", "steam_msg" })
 end
+
+TestControl["test TC#519 지시서 실행 함수는 대기 지시서를 꺼낸 뒤 동작 실행 전에 메시지 줄을 비운다"] = function()
+  local body, inside = {}, false
+  for line in io.lines("mod/control.lua") do
+    if line:find("^local function run_directive%(") then inside = true end
+    if inside then
+      body[#body + 1] = line
+      if line == "end" then break end
+    end
+  end
+  local function at(text)
+    for i, line in ipairs(body) do
+      if line:find(text, 1, true) then return i end
+    end
+  end
+  local take, clear, run = at("bind.take("), at('gui.message(player, "directive_msg", nil)'), at("execute.run(")
+  lu.assertNotNil(take)
+  lu.assertNotNil(clear)
+  lu.assertNotNil(run)
+  lu.assertTrue(take < clear and clear < run)
+end
