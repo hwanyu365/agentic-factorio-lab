@@ -121,6 +121,16 @@ TestDirectiveBind["test TC#103 해금 목록은 켜진 레시피·연구된 기�
   lu.assertEquals(out, { recipes = { "a", "b" }, technologies = { "x", "z" } })
 end
 
+TestDirectiveBind["test TC#443 해금 목록은 숨김·매개변수·재활용 레시피를 뺀다"] = function()
+  local out = bind.unlocked({
+    gear = { enabled = true, categories = { "crafting" } },
+    ["parameter-0"] = { enabled = true, parameter = true },
+    ["recipe-unknown"] = { enabled = true, hidden = true },
+    ["gear-recycling"] = { enabled = true, categories = { "recycling" } },
+  }, {})
+  lu.assertEquals(out.recipes, { "gear" })
+end
+
 TestDirectiveBind["test TC#105 실행은 화면에 그려진 미리보기 번호가 기다리는 지시서와 같을 때만 그 지시서를 꺼낸다"] = function()
   local p = {}
   local first = bind.pend(p, { id = "a" }, { { index = 1 } }, "paste")

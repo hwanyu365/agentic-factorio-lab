@@ -1,5 +1,6 @@
 local validate = require("directive.validate")
 local notice = require("core.notice")
+local unlock = require("core.unlock")
 
 local M = {}
 
@@ -99,7 +100,12 @@ local function sorted_where(t, field)
 end
 
 function M.unlocked(recipes, technologies)
-  return { recipes = sorted_where(recipes, "enabled"), technologies = sorted_where(technologies, "researched") }
+  local names = {}
+  for name, r in pairs(recipes) do
+    if unlock.crafts(r) then names[#names + 1] = name end
+  end
+  table.sort(names)
+  return { recipes = names, technologies = sorted_where(technologies, "researched") }
 end
 
 -- 미리보기 번호는 실행 버튼에 실린다 → 실행 전에 다른 지시서로 바뀌었으면 화면의 승인 체크를 새 지시서에 쓰지 않는다.
