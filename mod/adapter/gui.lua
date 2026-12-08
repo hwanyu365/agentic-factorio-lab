@@ -757,6 +757,7 @@ function M.kind_changed(player)
   if alive(r.target) and DEFAULT_TARGETS[r.target.text] then
     r.target.text = DEFAULT_TARGET[KINDS[r.kind.selected_index]] or "60"
   end
+  M.message(player, "plan_msg", nil)
 end
 
 function M.request(player)
