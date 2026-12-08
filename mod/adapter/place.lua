@@ -1,4 +1,5 @@
 local rails = require("core.rails")
+local grid = require("core.grid")
 local block = require("core.block")
 local blocks = require("core.blocks")
 local export = require("core.export")
@@ -245,6 +246,9 @@ function M.rails(player, surface, cfg, list)
   if #fill > 0 then M.queue("landfill", player, surface, fill) end
   local todo = pieces.missing(items, pieces_present(surface, player.force, areas), game_direction)
   if #todo > 0 then M.queue("rails", player, surface, todo) end
+  local boxes = { storage.rail_boxes[surface.index] }
+  for _, b in ipairs(list) do boxes[#boxes + 1] = grid.block_area(cfg, b.bx, b.by) end
+  storage.rail_boxes[surface.index] = grid.cover(boxes)
   return #todo, plan.skipped, #fill
 end
 

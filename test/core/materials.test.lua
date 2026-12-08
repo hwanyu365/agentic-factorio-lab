@@ -54,6 +54,27 @@ TestMaterials["test TC#91 재료 세기는 한 번에 정한 블록 수만 세�
   lu.assertTrue(materials.step_count(materials.new_count({}), 2, count_block))
 end
 
+TestMaterials["test TC#436 블록을 다 센 뒤 철도 이름을 정한 수만 세고 철도 이름은 블록 세기 수를 대신한다"] = function()
+  local job = materials.new_count({ { bx = 0, by = 0 } }, { "rail-signal", "straight-rail", "curved-rail-a" })
+  local function count_block()
+    return { ["straight-rail"] = 5, inserter = 2 }
+  end
+  local seen = {}
+  local function count_rail(name)
+    seen[#seen + 1] = name
+    return name == "straight-rail" and 7 or 0
+  end
+  lu.assertFalse(materials.step_count(job, 2, count_block, 2, count_rail))
+  lu.assertEquals(seen, {})
+  lu.assertEquals(job.counts, { ["straight-rail"] = 5, inserter = 2 })
+  lu.assertFalse(materials.step_count(job, 2, count_block, 2, count_rail))
+  lu.assertEquals(seen, { "rail-signal", "straight-rail" })
+  lu.assertTrue(materials.step_count(job, 2, count_block, 2, count_rail))
+  lu.assertEquals(seen, { "rail-signal", "straight-rail", "curved-rail-a" })
+  lu.assertEquals(job.counts, { ["straight-rail"] = 7, inserter = 2 })
+  lu.assertTrue(materials.step_count(materials.new_count({}, {}), 2, count_block, 2, count_rail))
+end
+
 TestMaterials["test TC#357 모듈 필요량은 모듈이 있는 건물 이름마다 모듈과 칸 수이고 모듈은 그 아이템 하나씩 센다"] = function()
   local list = {
     { name = "beacon", modules = { name = "speed-module-3", count = 2 } },

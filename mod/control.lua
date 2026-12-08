@@ -49,6 +49,7 @@ local function init()
   storage.renders = storage.renders or {}
   storage.cursor_pending = storage.cursor_pending or {}
   storage.material_jobs = storage.material_jobs or {}
+  storage.rail_boxes = storage.rail_boxes or {}
   storage.recounts = storage.recounts or blocks.new_queue()
   storage.plan_epoch = storage.plan_epoch or {}
   storage.consult = storage.consult or {}
@@ -568,6 +569,7 @@ local function place_item(name)
 end
 
 local MATERIAL_BLOCKS = 8
+local MATERIAL_RAILS = 1
 
 local function finish_materials(player, job)
   local items = {}
@@ -595,8 +597,11 @@ local function show_materials(player)
       if entry.force == force.name then cells[#cells + 1] = { bx = bx, by = by } end
     end
   end
-  local job = materials.new_count(cells)
-  job.surface = surface.index
+  local boxes = { storage.rail_boxes[surface.index] }
+  for _, c in ipairs(cells) do boxes[#boxes + 1] = grid.block_area(cfg, c.bx, c.by) end
+  local area = cfg and grid.cover(boxes)
+  local job = materials.new_count(cells, area and input.rail_names() or {})
+  job.surface, job.rail_area = surface.index, area
   storage.material_jobs[player.index] = job
   gui.materials_counting(player)
 end
@@ -630,6 +635,12 @@ local function count_block(surface, cfg, force)
   end
 end
 
+local function count_rail(surface, area, force)
+  return function(name)
+    return surface.count_entities_filtered({ area = area, ghost_name = name, force = force })
+  end
+end
+
 local function step_materials()
   for index, job in pairs(storage.material_jobs) do
     local player = game.get_player(index)
@@ -640,7 +651,8 @@ local function step_materials()
     elseif not cfg then
       storage.material_jobs[index] = nil
       finish_materials(player, job)
-    elseif materials.step_count(job, MATERIAL_BLOCKS, count_block(surface, cfg, player.force)) then
+    elseif materials.step_count(job, MATERIAL_BLOCKS, count_block(surface, cfg, player.force), MATERIAL_RAILS,
+      count_rail(surface, job.rail_area, player.force)) then
       storage.material_jobs[index] = nil
       finish_materials(player, job)
     end

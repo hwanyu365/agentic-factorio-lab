@@ -175,3 +175,11 @@ TestGrid["test TC#165 블록 조회 영역은 블록 안과 위·아래·서쪽�
     end
   end
 end
+
+TestGrid["test TC#437 블록 영역 상자 목록을 모두 덮는 상자 하나를 내고 목록이 비면 없다"] = function()
+  local a = { left_top = { x = 0, y = -10 }, right_bottom = { x = 100, y = 90 } }
+  local b = { left_top = { x = 200, y = 0 }, right_bottom = { x = 300, y = 100 } }
+  lu.assertEquals(grid.cover({ a, b }), { left_top = { x = 0, y = -10 }, right_bottom = { x = 300, y = 100 } })
+  lu.assertEquals(grid.cover({ b }), b)
+  lu.assertNil(grid.cover({}))
+end

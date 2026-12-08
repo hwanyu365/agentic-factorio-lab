@@ -39,17 +39,28 @@ function M.planned_names(entities)
   return out
 end
 
-function M.new_count(cells)
-  return { cells = cells, at = 1, counts = {} }
+function M.new_count(cells, rails)
+  return { cells = cells, at = 1, counts = {}, rails = rails or {}, rail_at = 1 }
 end
 
-function M.step_count(job, budget, count_block)
-  local last = math.min(#job.cells, job.at + budget - 1)
-  for i = job.at, last do
-    for name, n in pairs(count_block(job.cells[i])) do job.counts[name] = (job.counts[name] or 0) + n end
+function M.step_count(job, budget, count_block, rail_budget, count_rail)
+  if job.at <= #job.cells then
+    local last = math.min(#job.cells, job.at + budget - 1)
+    for i = job.at, last do
+      for name, n in pairs(count_block(job.cells[i])) do job.counts[name] = (job.counts[name] or 0) + n end
+    end
+    job.at = last + 1
+    return job.at > #job.cells and job.rail_at > #job.rails
   end
-  job.at = last + 1
-  return job.at > #job.cells
+  if job.rail_at > #job.rails then return true end
+  local last = math.min(#job.rails, job.rail_at + rail_budget - 1)
+  for i = job.rail_at, last do
+    local name = job.rails[i]
+    local n = count_rail(name)
+    job.counts[name] = n > 0 and n or nil
+  end
+  job.rail_at = last + 1
+  return job.rail_at > #job.rails
 end
 
 return M
