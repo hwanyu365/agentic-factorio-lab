@@ -572,6 +572,7 @@ local function city_line(t, line)
       type = "button", caption = a.kind == "mining" and { "afl-gui.city-mine" } or { "afl-gui.city-block" },
       tags = {
         afl_city = a.kind, name = a.name, target = a.target, icon = "[" .. line.kind .. "=" .. line.item .. "]",
+        product = a.product,
       },
     })
     b.style.height = 24
@@ -598,10 +599,11 @@ function M.city_fill(player, tags)
   local entity = mining and prototypes.entity[tags.name]
   if mining and not (entity and (entity.type == "resource" or entity.type == "offshore-pump")) then return false end
   if not mining and not prototypes.recipe[tags.name] then return false end
+  if tags.product and not prototypes.fluid[tags.product] then return false end
   r.kind.selected_index = KIND_INDEX[tags.afl_city]
   r.recipe.elem_value = not mining and tags.name or nil
   r.resource.elem_value = mining and tags.name or nil
-  if alive(r.product) then r.product.elem_value = nil end
+  if alive(r.product) then r.product.elem_value = tags.product end
   r.target.text = tostring(tags.target)
   r.pane.selected_tab_index = r.plan_tab
   local icon = tags.icon or "[" .. (prototypes.item[tags.name] and "item" or "fluid") .. "=" .. tags.name .. "]"

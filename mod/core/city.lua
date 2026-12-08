@@ -70,7 +70,7 @@ function M.view(r, resource, trains, refinery)
     if x.mine then
       line.action = { kind = "mining", name = x.mine, target = up(x.rate) }
     elseif x.refinery then
-      line.action = { kind = "production", name = x.refinery.recipe, target = up(x.rate) }
+      line.action = { kind = "production", name = x.refinery.recipe, target = up(x.rate), product = x.refinery.product }
     end
     raw[#raw + 1] = line
   end
@@ -93,8 +93,9 @@ function M.refinery(fluid, candidates, cracking)
   table.sort(shaped, function(a, b) return a.name < b.name end)
   for _, t in ipairs(shaped) do
     local chain = block.refinery_chain(t, cracking(t))
-    if chain and chain.z == fluid and chain.x_crack.enabled ~= false and chain.y_crack.enabled ~= false then
-      return t.name, chain
+    if chain and (chain.z == fluid or chain.x == fluid)
+      and chain.x_crack.enabled ~= false and chain.y_crack.enabled ~= false then
+      return t.name, chain, chain.x == fluid and fluid or nil
     end
   end
   return nil
