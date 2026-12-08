@@ -34,11 +34,11 @@ M.STAGES = {
     },
     items = { { name = "chemical-science-pack", target = 30 } },
   },
-  { id = "rail", how = true, techs = { "railway", "automated-rail-transportation" }, items = {} },
   {
     id = "robots", tool = "robots", how = true,
     techs = { "construction-robotics", "solar-energy", "electric-energy-accumulators" }, items = {},
   },
+  { id = "rail", how = true, techs = { "railway", "automated-rail-transportation" }, items = {} },
   {
     id = "science", tool = "city", techs = { "production-science-pack", "utility-science-pack" },
     items = each_science(60),
