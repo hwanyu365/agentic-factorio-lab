@@ -121,9 +121,9 @@
 | 번호 | id | 이름 | 기술 목표 | 생산 목표(분당) | 도구 (FR#39) | 안내 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 1 | `start` | 기반 마련 | `steam-power`, `electronics` | `iron-plate` 30, `copper-plate` 15 | 초반 배치 | 버너 설비는 연료가 있어야 돈다 → 시작 목재로 석탄 광맥 드릴부터 돌려 석탄을 모으고, 그 석탄을 철·구리 광석 드릴과 돌 용광로에 넣는다 (기술 해금 조건은 다음 할 일 안내가 보인다) |
-| 2 | `power` | 전력과 연구 | `automation-science-pack`, `automation` | `automation-science-pack` 5 | 증기 전력 | 해양 펌프·보일러·증기 기관으로 전력을 만들고 연구실을 만들어 놓는다. 조립 기계로 자동화 과학 팩을 만든다 |
-| 3 | `logistics` | 물류 과학과 메인버스 | `logistic-science-pack`, `steel-processing`, `electric-mining-drill` | `automation-science-pack` 30, `logistic-science-pack` 30 | 메인버스 | 철판·구리판·톱니·전자 회로를 메인버스로 깔고 옆으로 생산 라인을 뽑는다. 전기 채굴 드릴로 채굴을 늘린다 |
-| 4 | `oil` | 석유와 화학 과학 | `oil-processing`, `plastics`, `advanced-circuit`, `sulfur-processing`, `chemical-science-pack` | `chemical-science-pack` 30 | 석유 | 원유 채굴(`oil-gathering`)을 연구해 원유를 펌프잭으로 뽑아 정유소·화학 공장으로 플라스틱·황을 만들고 화학 과학 팩을 자동화한다 |
+| 2 | `power` | 전력과 연구 | `automation-science-pack`, `automation` | `automation-science-pack` 5 | 증기 전력 | 해안 펌프·보일러·증기 기관으로 전력을 만들고 연구실을 만들어 놓는다. 조립 기계로 자동화 과학 팩을 만든다 |
+| 3 | `logistics` | 물류 과학과 메인버스 | `logistic-science-pack`, `steel-processing`, `electric-mining-drill` | `automation-science-pack` 30, `logistic-science-pack` 30 | 메인버스 | 철 판·구리 판·톱니·전자 회로를 메인버스로 깔고 옆으로 생산 라인을 뽑는다. 전기 채광 드릴로 채굴을 늘린다 |
+| 4 | `oil` | 석유와 화학 과학 | `oil-processing`, `plastics`, `advanced-circuit`, `sulfur-processing`, `chemical-science-pack` | `chemical-science-pack` 30 | 석유 | 원유 채굴(`oil-gathering`)을 연구해 원유를 시추기로 뽑아 정유 공장·화학 공장으로 플라스틱·황을 만들고 화학 과학 팩을 자동화한다 |
 | 5 | `rail` | 기차와 시티블록 | `railway`, `automated-rail-transportation` | 없음 | 없음 | 이 모드의 격자 탭으로 시티블록 격자를 정하고 철도와 채굴·생산 블록을 배치한다 |
 | 6 | `robots` | 건설 로봇과 태양광 | `construction-robotics`, `solar-energy`, `electric-energy-accumulators` | 없음 | 물류 로봇 | 건설 로봇으로 블록 유령을 짓고, 태양광 전력 블록과 블록 업그레이드를 쓴다 |
 | 7 | `science` | 생산·유틸 과학 | `production-science-pack`, `utility-science-pack` | 과학 팩 5종 각 60 | 메가시티 | 과학 팩 5종(자동화·물류·화학·생산·유틸)을 블록으로 분당 60개씩 만든다 |
