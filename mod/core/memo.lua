@@ -22,10 +22,11 @@ function M.key(parts)
   return table.concat(out, "\0")
 end
 
--- 생성 입력·결과는 요청 중 이 네 값만 읽는다 → 결과 제공 방식이 달라도 같은 열쇠다 (D#52).
+-- 생성 입력·결과는 요청 중 이 다섯 값만 읽는다 → 결과 제공 방식이 달라도 같은 열쇠다 (D#52).
 function M.plan_key(request, surface, force, epoch, grid)
   return M.key({
     kind = request.kind, recipe = request.recipe, resource = request.resource, target = request.target,
+    product = request.product,
     surface = surface, force = force, epoch = epoch, grid = grid,
   })
 end

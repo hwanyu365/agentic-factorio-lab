@@ -4,6 +4,9 @@
 top=$(git rev-parse --show-toplevel) || exit 1
 r="$top/.github/secret-files.regex"
 [ -s "$r" ] || { echo "$r 없음 → 커밋 차단" >&2; exit 1; }
+# 아래 대조의 종료 코드는 파이프라인 끝 명령의 것이라, grep 의 정규식 오류가 맞는 파일 없음과 구분되지 않는다.
+rc=0; grep -Ef "$r" </dev/null >/dev/null || rc=$?
+[ "$rc" -le 1 ] || { echo "$r 를 정규식으로 해석하지 못함 → 커밋 차단" >&2; exit 1; }
 f=$({ git -c core.quotePath=false diff --cached --name-only --diff-filter=d; git -c core.quotePath=false ls-files -mo --exclude-standard; } | grep -Ef "$r" | grep -vE '\.example$' | sort -u)
 [ -z "$f" ] || { echo "비밀 파일이 stage 됐거나 커밋 후보임 → 커밋 차단 (.github/secret-files.regex): $f" >&2; exit 1; }
 exec sh "$top/.claude/hooks/verify.sh" --check

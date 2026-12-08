@@ -12,7 +12,7 @@ local TOP_KEYS = { "schema", "id", "actions" }
 M.ACTIONS = {
   place_block = {
     keys = { "surface", "bx", "by", "kind", "per_minute" },
-    optional = { "recipe", "resource" },
+    optional = { "recipe", "resource", "product" },
     target = "empty_block",
     approval = "button",
   },
@@ -25,6 +25,7 @@ M.ACTIONS = {
 }
 
 local KIND_KEY = { production = "recipe", mining = "resource" }
+local KIND_EXTRA = { production = { product = true } }
 
 -- 사유는 로캘 키다 → 어댑터가 afl-reason 섹션 문구로 바꿔 보여 준다.
 M.REASONS = {}
@@ -111,6 +112,7 @@ local PARAMS = {
   end,
   recipe = function(v, path) return check_string(v, path, 64) end,
   resource = function(v, path) return check_string(v, path, 64) end,
+  product = function(v, path) return check_string(v, path, 64) end,
   per_minute = function(v, path)
     if type(v) ~= "number" then return fail(path, "wrong-type") end
     if not (v > 0 and v <= 1000000) then return fail(path, "out-of-range") end
@@ -178,12 +180,19 @@ local function check_params(action, path)
   end
   if action.kind then
     local want = KIND_KEY[action.kind]
+    local extra = KIND_EXTRA[action.kind] or {}
     for _, k in ipairs(optional) do
-      if k ~= want and action[k] ~= nil then return fail(path .. "." .. k, "kind-mismatch") end
+      if k ~= want and not extra[k] and action[k] ~= nil then return fail(path .. "." .. k, "kind-mismatch") end
     end
     if action[want] == nil then return fail(path .. "." .. want, "missing-key") end
     ok, err = PARAMS[want](action[want], path .. "." .. want)
     if not ok then return nil, err end
+    for _, k in ipairs(optional) do
+      if extra[k] and action[k] ~= nil then
+        ok, err = PARAMS[k](action[k], path .. "." .. k)
+        if not ok then return nil, err end
+      end
+    end
   end
   return true
 end

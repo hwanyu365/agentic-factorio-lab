@@ -190,8 +190,8 @@ local function recipe_filters()
   return out
 end
 
-local KINDS = { "production", "mining", "power", "nuclear" }
-local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4 }
+local KINDS = { "production", "mining", "power", "nuclear", "depot" }
+local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4, depot = 5 }
 
 local function plan_tab(pane, r)
   local flow = content(pane, { "afl-gui.tab-plan" })
@@ -201,6 +201,7 @@ local function plan_tab(pane, r)
     type = "drop-down", name = "afl-kind", selected_index = 1,
     items = {
       { "afl-gui.kind-production" }, { "afl-gui.kind-mining" }, { "afl-gui.kind-power" }, { "afl-gui.kind-nuclear" },
+      { "afl-gui.kind-depot" },
     },
   })
   r.recipe = row.add({
@@ -208,8 +209,10 @@ local function plan_tab(pane, r)
   })
   r.resource = row.add({
     type = "choose-elem-button", name = "afl-resource", elem_type = "entity",
-    elem_filters = { { filter = "type", type = "resource" } },
+    elem_filters = { { filter = "type", type = "resource" }, { filter = "type", type = "offshore-pump" } },
   })
+  row.add({ type = "label", caption = { "afl-gui.product" } })
+  r.product = row.add({ type = "choose-elem-button", name = "afl-product", elem_type = "fluid" })
   row = line_row(flow)
   row.add({ type = "label", caption = { "afl-gui.target" } })
   r.target = row.add({ type = "textfield", name = "afl-target", text = "60", numeric = true, allow_decimal = true })
@@ -419,6 +422,7 @@ local function restore(r, last)
   r.kind.selected_index = KIND_INDEX[last.kind] or 1
   if last.recipe and prototypes.recipe[last.recipe] then r.recipe.elem_value = last.recipe end
   if last.resource and prototypes.entity[last.resource] then r.resource.elem_value = last.resource end
+  if last.product and prototypes.fluid[last.product] then r.product.elem_value = last.product end
   if last.target then r.target.text = tostring(last.target) end
   r.delivery.selected_index = last.cursor and 2 or 1
 end
@@ -592,14 +596,16 @@ function M.city_fill(player, tags)
   if not (alive(r.kind) and alive(r.pane)) then return false end
   local mining = tags.afl_city == "mining"
   local entity = mining and prototypes.entity[tags.name]
-  if mining and not (entity and entity.type == "resource") then return false end
+  if mining and not (entity and (entity.type == "resource" or entity.type == "offshore-pump")) then return false end
   if not mining and not prototypes.recipe[tags.name] then return false end
   r.kind.selected_index = KIND_INDEX[tags.afl_city]
   r.recipe.elem_value = not mining and tags.name or nil
   r.resource.elem_value = mining and tags.name or nil
+  if alive(r.product) then r.product.elem_value = nil end
   r.target.text = tostring(tags.target)
   r.pane.selected_tab_index = r.plan_tab
   local icon = tags.icon or "[" .. (prototypes.item[tags.name] and "item" or "fluid") .. "=" .. tags.name .. "]"
+  if entity and entity.type == "offshore-pump" then icon = "[entity=" .. tags.name .. "]" end
   say(r.plan_msg, { "afl-bus.city-filled", icon, tags.target })
   return true
 end
@@ -664,6 +670,7 @@ function M.request(player)
     kind = kind,
     recipe = picks and r.recipe.elem_value or nil,
     resource = picks and r.resource.elem_value or nil,
+    product = kind == "production" and alive(r.product) and r.product.elem_value or nil,
     target = tonumber(r.target.text),
     cursor = r.delivery.selected_index == 2,
   }

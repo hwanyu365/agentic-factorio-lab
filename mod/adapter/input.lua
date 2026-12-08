@@ -431,7 +431,7 @@ end
 M.block_area = grid.block_area
 
 -- 정유 결과를 원료로 받는 분해 레시피 후보다. 고르는 것은 생성기가 한다 (D#81).
-local function cracking(force, recipe, items)
+local function cracking(force, recipe, items, keep)
   local seen, names = {}, {}
   for _, r in ipairs(recipe.results) do
     if r.type == "fluid" then
@@ -449,7 +449,7 @@ local function cracking(force, recipe, items)
   for _, name in ipairs(names) do
     local p = prototypes.recipe[name]
     local t = recipe_table(p)
-    local m = machine(p, items, t)
+    local m = (not keep or keep(t)) and machine(p, items, t)
     if m then
       local fr = force.recipes[name]
       out[#out + 1] = { recipe = t, machine = m, research_prod = fr.productivity_bonus, enabled = fr.enabled }
@@ -474,6 +474,7 @@ function M.production(force, surface, cfg, request)
   if input.beacon then add_buildings(input, { input.beacon.name }, items) end
   if not fluid_buildings(input, items) and has_fluid(recipe) then return nil, { code = "no_machine" } end
   input.target = request.target
+  input.product = request.product
   input.machine = m
   add_buildings(input, { m.name }, items)
   input.research_prod = r.productivity_bonus
@@ -501,11 +502,36 @@ function M.production(force, surface, cfg, request)
   return input
 end
 
+local function offshore(input, res, request, items)
+  if not fluid_buildings(input, items) then return nil, { code = "no_machine" } end
+  input.kind = "mining"
+  input.target = request.target
+  input.drill = { name = res.name, w = 1, speed = res.get_pumping_speed() * 60 }
+  add_buildings(input, { res.name }, items)
+  input.resource = { name = res.name, offshore = true, fluid = true, mining_time = 1, per_cycle = 1, tiles = {} }
+  input.mining_prod = 0
+  return input
+end
+
+local function mined(res)
+  local r = { name = res.name, mining_time = res.mineable_properties.mining_time, tiles = {} }
+  local product = (res.mineable_properties.products or {})[1]
+  if product and product.type == "fluid" then
+    r.fluid, r.per_cycle, r.infinite = true, product.amount or 1, res.infinite_resource
+    r.normal, r.minimum = res.normal_resource_amount, res.minimum_resource_amount
+  end
+  return r
+end
+
 function M.mining(force, surface, cfg, request)
   local res = prototypes.entity[request.resource]
   if not res then return nil, { code = "no_resource_selected" } end
   local items = placeable_items(force)
   local input = common(surface, cfg, items)
+  if res.type == "offshore-pump" then
+    if not input then return nil, { code = "no_machine" } end
+    return offshore(input, res, request, items)
+  end
   local category = res.resource_category
   local drill = best_or_any({ { filter = "type", type = "mining-drill" } }, items,
     function(e) return square(e) and electric(e) and e.resource_categories[category] end,
@@ -517,8 +543,9 @@ function M.mining(force, surface, cfg, request)
     name = drill.name, w = drill.tile_width, speed = drill.mining_speed, radius = drill.mining_drill_radius,
   }
   add_buildings(input, { drill.name }, items)
-  input.resource = { name = res.name, mining_time = res.mineable_properties.mining_time, tiles = {} }
+  input.resource = mined(res)
   input.mining_prod = force.mining_drill_productivity_bonus
+  if input.resource.fluid and not fluid_buildings(input, items) then return nil, { code = "no_machine" } end
   return input
 end
 
@@ -571,6 +598,25 @@ function M.power(force, surface, cfg, request)
   return input
 end
 
+local function burner(p) return p.burner_prototype ~= nil end
+
+function M.depot(force, surface, cfg, request)
+  local items = placeable_items(force)
+  local input = common(surface, cfg, items)
+  local chest = candidates("container", items, function(e) return e.tile_width == 1 and e.tile_height == 1 end,
+    function(e) return e.get_inventory_size(defines.inventory.chest) end)
+  local fuel = candidates("inserter", items,
+    function(e) return burner(e) and near(e.inserter_pickup_position) and near(e.inserter_drop_position) end,
+    function(e) return e.get_inserter_rotation_speed() end)
+  if not (input and chest and fuel) then return nil, { code = "no_machine" } end
+  input.kind = "depot"
+  input.target = request.target
+  input.chest = chest.name
+  input.fuel_inserter = fuel.name
+  add_buildings(input, { chest.name, fuel.name }, items)
+  return input
+end
+
 -- 원자력 건물은 등급이 하나라 이름으로 고르고, 해금 검사가 거부할 수 있게 해금 여부와 무관하게 채운다 (D#130).
 function M.nuclear(force, surface, cfg, request)
   local items = placeable_items(force)
@@ -613,12 +659,28 @@ function M.for_block(base, surface, cfg, bx, by)
   local input = {}
   for k, v in pairs(base) do input[k] = v end
   input.blocked_tiles = M.water_tiles(surface, M.block_area(cfg, bx, by), o)
-  if base.kind == "mining" then
+  if base.kind == "mining" and base.resource.offshore then
+    local tiles = {}
+    for _, t in pairs(surface.find_tiles_filtered({ area = area, collision_mask = "water_tile" })) do
+      local fluid = t.prototype.fluid
+      if fluid then
+        tiles[#tiles + 1] = { x = t.position.x - o.x, y = t.position.y - o.y, fluid = fluid.name }
+      end
+    end
+    input.resource = {}
+    for k, v in pairs(base.resource) do input.resource[k] = v end
+    input.resource.tiles = tiles
+  elseif base.kind == "mining" then
     local tiles = {}
     for _, e in pairs(surface.find_entities_filtered({ area = area, type = "resource", name = base.resource.name })) do
-      tiles[#tiles + 1] = { x = math.floor(e.position.x - o.x), y = math.floor(e.position.y - o.y) }
+      tiles[#tiles + 1] = {
+        x = math.floor(e.position.x - o.x), y = math.floor(e.position.y - o.y),
+        amount = base.resource.fluid and e.amount or nil,
+      }
     end
-    input.resource = { name = base.resource.name, mining_time = base.resource.mining_time, tiles = tiles }
+    input.resource = {}
+    for k, v in pairs(base.resource) do input.resource[k] = v end
+    input.resource.tiles = tiles
   end
   return input
 end
@@ -642,10 +704,10 @@ local function inserter_ok(e)
 end
 
 local function machine_list(entry)
-  if entry.kind == "power" or entry.kind == "nuclear" then return {} end
+  if entry.kind == "power" or entry.kind == "nuclear" or entry.kind == "depot" then return {} end
   if entry.kind == "mining" then
     local res = prototypes.entity[entry.request.resource]
-    if not res then return {} end
+    if not (res and res.type == "resource") then return {} end
     local category = res.resource_category
     return listed({ { filter = "type", type = "mining-drill" } },
       function(e) return square(e) and electric(e) and e.resource_categories[category] end,
@@ -675,8 +737,10 @@ local function machine_rate(force, entry, name)
   local p = prototypes.entity[name]
   if entry.kind == "mining" then
     local res = prototypes.entity[entry.request.resource]
-    if not res then return nil end
-    return p.mining_speed * (1 + force.mining_drill_productivity_bonus) / res.mineable_properties.mining_time * 60
+    if not (res and res.type == "resource") then return nil end
+    return block.drill_rate({
+      resource = mined(res), drill = { speed = p.mining_speed }, mining_prod = force.mining_drill_productivity_bonus,
+    })
   end
   local er = p.effect_receiver
   local prod = er and er.base_effect and er.base_effect.productivity or 0
@@ -755,13 +819,31 @@ function M.unlocked_entities(research)
   return out
 end
 
+local function offshore_for(fluid)
+  local found = false
+  for _, t in pairs(prototypes.tile) do
+    if t.fluid and t.fluid.name == fluid then found = true break end
+  end
+  if not found then return nil end
+  local names = {}
+  for name in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "offshore-pump" } })) do
+    names[#names + 1] = name
+  end
+  table.sort(names)
+  return names[1]
+end
+
 function M.resource(item)
   local p = prototypes.entity[item]
-  if not (p and p.type == "resource" and p.mineable_properties) then return false end
-  for _, product in ipairs(p.mineable_properties.products or {}) do
-    if product.name == item and product.type == "item" then return true end
+  if p and p.type == "resource" and p.mineable_properties then
+    for _, product in ipairs(p.mineable_properties.products or {}) do
+      if product.name == item and product.type == "item" then return item end
+    end
+    return nil
   end
-  return false
+  -- 해양 펌프 블록은 퍼 올릴 유체를 고르지 않고 블록 안 타일을 따른다 → 다른 유체 줄에 두면 그 줄과 다른 유체 블록이 나온다.
+  if item == "water" then return offshore_for(item) end
+  return nil
 end
 
 function M.crafting(force)
@@ -849,28 +931,15 @@ function M.trains(force, distance, fuel_name)
   })
 end
 
-local function cracking_candidates(force, recipe)
-  local out = {}
-  for _, r in ipairs(recipe.results) do
-    local filters = { { filter = "has-ingredient-fluid", elem_filters = { { filter = "name", name = r.name } } } }
-    for name, p in pairs(prototypes.get_recipe_filtered(filters)) do
-      if not p.hidden and not p.parameter then
-        out[#out + 1] = { name = name, recipe = recipe_table(p), enabled = force.recipes[name].enabled }
-      end
-    end
-  end
-  table.sort(out, function(a, b) return a.name < b.name end)
-  return out
-end
-
 function M.refinery(force)
-  local tables, cracks = {}, {}
+  local tables, cracks, items = {}, {}, nil
   local function table_of(name)
     tables[name] = tables[name] or recipe_table(prototypes.recipe[name])
     return tables[name]
   end
   local function cracking_of(t)
-    cracks[t.name] = cracks[t.name] or cracking_candidates(force, t)
+    items = items or placeable_items(force)
+    cracks[t.name] = cracks[t.name] or cracking(force, t, items, block.crack_shape)
     return cracks[t.name]
   end
   return function(fluid)

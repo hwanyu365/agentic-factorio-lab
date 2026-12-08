@@ -1,5 +1,6 @@
 local lu = require("luaunit")
 local city = require("core.city")
+local block = require("core.block")
 local bus = require("core.bus")
 local notice = require("core.notice")
 
@@ -164,7 +165,7 @@ local function locale_keys(lang)
   return keys
 end
 
-TestCity["test TC#371 보기는 레시피 줄마다 블록 버튼, 자원 원광 원료 줄에만 채굴 버튼을 담고 문구 키가 있다"] = function()
+TestCity["test TC#371 보기는 레시피 줄마다 블록 버튼, 자원 조회가 이름을 돌려주는 원료 줄에만 그 이름의 채굴 버튼을 담고 문구 키가 있다"] = function()
   local r = {
     rows = {
       { item = "sulfuric-acid", kind = "fluid", rate = 1000, machines = 2, machine = "chemical-plant" },
@@ -173,13 +174,14 @@ TestCity["test TC#371 보기는 레시피 줄마다 블록 버튼, 자원 원광
     raw = {
       { item = "petroleum-gas", kind = "fluid", rate = 12350 },
       { item = "iron-ore", kind = "item", rate = 6320.01 },
+      { item = "water", kind = "fluid", rate = 3950 },
       { item = "wood", kind = "item", rate = 2 },
     },
   }
   local asked = {}
   local v = city.view(r, function(item)
     asked[#asked + 1] = item
-    return item == "iron-ore"
+    return ({ ["iron-ore"] = "iron-ore", water = "offshore-pump" })[item]
   end)
   lu.assertEquals(v.rows, {
     { kind = "fluid", item = "sulfuric-acid", rate = 1000, machine = "chemical-plant", machines = 2,
@@ -190,9 +192,11 @@ TestCity["test TC#371 보기는 레시피 줄마다 블록 버튼, 자원 원광
   lu.assertEquals(v.raw, {
     { kind = "fluid", item = "petroleum-gas", rate = 12350 },
     { kind = "item", item = "iron-ore", rate = 6320, action = { kind = "mining", name = "iron-ore", target = 6321 } },
+    { kind = "fluid", item = "water", rate = 3950,
+      action = { kind = "mining", name = "offshore-pump", target = 3950 } },
     { kind = "item", item = "wood", rate = 2 },
   })
-  lu.assertEquals(asked, { "iron-ore", "wood" })
+  lu.assertEquals(asked, { "petroleum-gas", "iron-ore", "water", "wood" })
   for _, lang in ipairs({ "en", "ko" }) do
     local keys = locale_keys(lang)
     for _, k in ipairs({ "afl-gui.city-title", "afl-gui.city-target", "afl-gui.city-calc", "afl-gui.city-block",
@@ -218,8 +222,9 @@ TestCity["test TC#379 정유 조회가 레시피를 내는 유체 원료 줄에�
       { item = "iron-ore", kind = "item", rate = 50 },
     },
   }
+  local function ore(item) return item == "iron-ore" and item or nil end
   local asked = {}
-  local v = city.view(r, function() return true end, nil, function(item)
+  local v = city.view(r, ore, nil, function(item)
     asked[#asked + 1] = item
     return item == "petroleum-gas" and "advanced-oil-processing" or nil
   end)
@@ -227,7 +232,7 @@ TestCity["test TC#379 정유 조회가 레시피를 내는 유체 원료 줄에�
   lu.assertNil(v.raw[2].action)
   lu.assertEquals(v.raw[3].action, { kind = "mining", name = "iron-ore", target = 50 })
   lu.assertEquals(asked, { "petroleum-gas", "heavy-oil" })
-  lu.assertNil(city.view(r, function() return true end).raw[1].action)
+  lu.assertNil(city.view(r, ore).raw[1].action)
 end
 
 TestCity["test TC#379 정유 판정은 정유 모양 레시피를 이름순으로 보고 마지막 분해 결과가 그 유체인 첫 레시피를 낸다"] = function()
@@ -259,4 +264,13 @@ TestCity["test TC#379 정유 판정은 정유 모양 레시피를 이름순으�
   lu.assertNil(city.refinery("petroleum-gas", { aop }, function() return locked_first end))
   locked_first[1].enabled = true
   lu.assertEquals(city.refinery("petroleum-gas", { aop }, function() return locked_first end), "b-oil")
+  local plastic = { recipe = rec("a-plastic", { fl("petroleum-gas", 1), { type = "item", name = "coal", amount = 1 } },
+    { { type = "item", name = "plastic-bar", amount = 2 } }) }
+  local mixed = { plastic, cracks[1], cracks[2] }
+  local shaped = {}
+  for _, c in ipairs(mixed) do
+    if block.crack_shape(c.recipe) then shaped[#shaped + 1] = c end
+  end
+  lu.assertEquals(shaped, cracks)
+  lu.assertEquals(block.refinery_chain(aop, shaped), block.refinery_chain(aop, mixed))
 end

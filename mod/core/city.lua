@@ -48,8 +48,9 @@ function M.view(r, resource, trains, refinery)
     local line = {
       kind = e.kind, item = e.item, rate = bus.round(e.rate), trains = trains and trains(e.item, e.kind, e.rate),
     }
-    if e.kind == "item" and resource(e.item) then
-      line.action = { kind = "mining", name = e.item, target = up(e.rate) }
+    local name = resource(e.item)
+    if name then
+      line.action = { kind = "mining", name = name, target = up(e.rate) }
     elseif e.kind == "fluid" and refinery then
       local recipe = refinery(e.item)
       if recipe then line.action = { kind = "production", name = recipe, target = up(e.rate) } end

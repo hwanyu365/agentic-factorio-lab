@@ -6,9 +6,9 @@
 | --- | --- |
 | 문서명 | agentic-factorio-lab — Claude 작업 지시서 연동 |
 | 작성자 | hwanyu365 + Claude Code |
-| 작성일 / 최종 수정일 | 2026-12-05 / 2026-12-07 |
+| 작성일 / 최종 수정일 | 2026-12-05 / 2026-12-08 |
 | 버전 | 0.1 |
-| 기준 커밋 ID | 0e7b524 |
+| 기준 커밋 ID | aaae52b |
 
 - **기능명:** 공장 상태 내보내기와 작업 지시서 실행 (UC6)
 - **목적 (Why):**
@@ -131,7 +131,7 @@
 | --- | --- | --- |
 | `schema` | string | `"afl.state/1"` |
 | `tick` | number | 내보낸 틱 |
-| `surfaces[]` | array | 격자가 있거나 행성인 표면마다 `index`, `name`, `planet`, `grid`(격자가 없으면 키 없음. `origin`·`pitch`·차량 수 `cars`·차량 간격 `car_gap`), `blocks[]`(`bx`, `by`, `kind`, `inputs`(`recipe` 또는 `resource`, `per_minute`. 전력·원자력 블록은 `mw`, `spec_power.md` FR#24·FR#42), `status`(`empty`·`planned`·`building`·`done`)) |
+| `surfaces[]` | array | 격자가 있거나 행성인 표면마다 `index`, `name`, `planet`, `grid`(격자가 없으면 키 없음. `origin`·`pitch`·차량 수 `cars`·차량 간격 `car_gap`), `blocks[]`(`bx`, `by`, `kind`, `inputs`(`recipe` 또는 `resource`, 싣는 유체가 있으면 `product`, `per_minute`. 전력·원자력 블록은 `mw`, `spec_power.md` FR#24·FR#42. 대기·연료 블록(`depot`)은 `trains`, `spec_build.md` FR#46), `status`(`empty`·`planned`·`building`·`done`)) |
 | `surfaces[].production` | object | 품목 이름 → `produced`·`consumed`(최근 10분 평균 분당 값, 0 이면 키 없음). 비어 있으면 `[]` 로 나온다(`helpers.table_to_json`). 유체는 범위 밖 |
 | `unlocked` | object | 해금된 레시피 이름 목록, 연구 완료 기술 이름 목록 |
 | `last_directive` | object | 마지막으로 실행한 지시서의 `id`, 실행 직전 거부면 `rejected`(`path`·`reason`), 동작별 결과(`index`, `status`, `reason`, 안내로 실패했으면 `notice`) (TC#108) |
@@ -147,7 +147,7 @@
 
 | `type` | 하는 일 | 매개변수 | 승인 | 근거 |
 | --- | --- | --- | --- | --- |
-| `place_block` | 블록 청사진을 생성해 유령 배치 | `surface`, `bx`, `by`, `kind`, `recipe` 또는 `resource`, `per_minute` | 실행 버튼 | `spec_build.md` FR#6, FR#8 |
+| `place_block` | 블록 청사진을 생성해 유령 배치 | `surface`, `bx`, `by`, `kind`, `recipe` 또는 `resource`, `per_minute`, 선택 `product` | 실행 버튼 | `spec_build.md` FR#6, FR#8 |
 | `place_rails` | 블록 테두리 철도 유령 배치 | `surface`, `blocks` | 실행 버튼 | `spec_build.md` FR#3 |
 | `mark_upgrade` | 블록의 업그레이드 후보를 업그레이드 표시 | `surface`, `bx`, `by` | 실행 버튼 | `spec_build.md` FR#11 |
 | `map_pin` | 지도 핀 추가 (`LuaForce.add_chart_tag`) | `surface`, `position`, `text` | 실행 버튼 | FR#19 |
@@ -165,6 +165,7 @@
   | `kind` | string | `mining`, `production` |
   | `recipe` | string | 1~64바이트, `kind` 가 `production` 일 때만 |
   | `resource` | string | 1~64바이트, `kind` 가 `mining` 일 때만 |
+  | `product` | string | 1~64바이트, 선택, `kind` 가 `production` 일 때만. 싣는 유체(`spec_build.md` D#144) |
   | `per_minute` | number | 0 초과 ~ 1000000 |
   | `blocks` | array | 1~100개, 원소는 `bx`·`by` 만 가진 객체 |
   | `position` | object | `x`·`y` 만 가진 객체, 각 -1000000 ~ 1000000 의 유한한 number (게임 지도 한계) |
@@ -234,14 +235,14 @@
 - 검사 입력은 이름별 표면마다 행성, 격자 유무, 그 플레이어 세력의 블록 항목을 담는다 (TC#100).
 - 내보내기 입력 (TC#106, TC#103)
   - 표면: 격자가 있거나 행성(`planet` 이 있음)인 표면 → 격자 전 초반도 판단 재료다. 행성이 아니고 격자도 없는 표면(우주 플랫폼 등)은 뺀다 (D#90, TC#268).
-  - 블록: 그 플레이어 세력의 블록 항목을 `kind`, `inputs`(블록 계획 요청의 `recipe` 또는 `resource`, `per_minute` = 요청 목표량. 전력 블록은 `mw` = 목표 MW), `status`(블록 항목 상태)로 옮긴다.
+  - 블록: 그 플레이어 세력의 블록 항목을 `kind`, `inputs`(블록 계획 요청의 `recipe` 또는 `resource`, 요청에 싣는 유체가 있으면 `product`, `per_minute` = 요청 목표량. 전력 블록은 `mw` = 목표 MW), `status`(블록 항목 상태)로 옮긴다.
   - 생산량: `get_item_production_statistics(surface)` 의 생산·소비 품목마다 10분 평균 분당 값(`get_flow_count`, `ten_minutes`), 0 인 값은 뺀다.
   - 해금: 세력의 `enabled` 레시피 이름, `researched` 기술 이름 (이름순)
 - 핸들러: 창 동작이 있는 지시서 동작은 창 핸들러와 같은 함수를 부른다 (D#39). 창 갱신·창 메시지는 각 호출부가 한다.
 
   | `type` | 부르는 함수 | 실패 |
   | --- | --- | --- |
-  | `place_block` | 블록 계획 입력(지시서 표면 기준, `kind`·`recipe`·`resource`, 목표 = `per_minute`) → `place.blocks`(선택 목록 = 그 블록 하나, 유령) | 계획 입력·`place.blocks` 의 안내 (`no_recipe`·`no_resource_selected`·`no_machine`·`locked`, 블록 수 부족, 겹침, `demolisher_territory` 등) |
+  | `place_block` | 블록 계획 입력(지시서 표면 기준, `kind`·`recipe`·`resource`·`product`, 목표 = `per_minute`) → `place.blocks`(선택 목록 = 그 블록 하나, 유령) | 계획 입력·`place.blocks` 의 안내 (`no_recipe`·`no_resource_selected`·`no_machine`·`locked`, 블록 수 부족, 겹침, `demolisher_territory` 등) |
   | `place_rails` | `place.rails`(지시서 표면, `blocks`) | 그 함수의 안내. 일부 변 건너뜀(`rails_skipped`)은 성공이다 |
   | `mark_upgrade` | 업그레이드 승인 함수(표면·`bx`·`by` 를 받음, 창의 승인 버튼도 같은 함수) | 승인 거부 안내(후보 없음 `no_upgrade`, 작업 중 `job_running`) |
   | `map_pin` | `LuaForce.add_chart_tag(surface, {position, text})` | `nil` 이면 안내 `pin_invalid` |
@@ -304,7 +305,8 @@
 | `TC#99` | `ctx` 나 `handlers` 가 테이블이 아니면 아무 동작도 실행하지 않고 `wrong-type` 으로 거부한다 | [FR#20, NFR#7] | |
 | `TC#100` | 검사 입력은 표면마다 행성·격자 유무와 그 플레이어 세력의 블록 항목만 담는다 | [FR#19] | |
 | `TC#105` | 실행은 실행 버튼의 미리보기 번호가 기다리는 지시서의 번호와 같을 때만 그 지시서를 꺼내고(지움), 교체된 뒤의 옛 번호·빈 번호로는 아무것도 꺼내지 않는다 | [FR#20] | |
-| `TC#106` | 내보내기 입력은 그 세력 블록 항목만 `kind`·`inputs`(`per_minute` = 요청 목표량)·`status` 로 옮긴다 | [FR#16] | |
+| `TC#106` | 내보내기 입력은 그 세력 블록 항목만 `kind`·`inputs`(`per_minute` = 요청 목표량, 요청에 싣는 유체가 있으면 `product`)·`status` 로 옮긴다 | [FR#16] | |
+| `TC#387` | `place_block` 의 `product` 는 생산이면 1~64바이트 문자열만 받고(숫자 `wrong-type`, 빈 문자열·65바이트 `out-of-range`), 채굴 `place_block` 이면 `kind-mismatch`, 다른 동작이면 `unknown-key` 로 전체 거부된다 | [FR#19] | |
 | `TC#268` | 내보내기 입력은 격자가 없는 행성 표면을 `grid` 없이 빈 블록과 생산량으로 싣고, 행성이 아니고 격자도 없는 표면은 뺀다 | [FR#16] | |
 | `TC#107` | UDP 패킷은 `player_index` 가 0 이 아니고 그 플레이어가 있으며 수신 설정이 켜졌을 때만 그 플레이어에게 간다 | [FR#18] | |
 | `TC#108` | 실행 직전 거부된 마지막 지시서는 `last_directive.rejected` 와 함께 내보내진다 | [FR#16, FR#20] | |
@@ -329,3 +331,4 @@
 - GH-24: 지시서 탭 어댑터 연결 — 저장 데이터(§4.3), §4.1 블록·생산량·거부 필드, 호출 계약(TC#99), 검사·내보내기 입력(TC#100·TC#106·TC#103), 핸들러 함수·실패 기록(TC#101), 할 일(TC#102), 미리보기 번호(TC#105), UDP 받는 쪽(TC#107), 거부 내보내기(TC#108), 철거 대상(TC#109), D#39~D#43, 통합(TC#104)
 - GH-154: 상태 내보내기 전력 블록 `inputs.mw` (`spec_power.md` FR#24, TC#267)
 - GH-159: 격자 없는 행성 표면 내보내기 (FR#16, D#90, TC#268, TC#106 문구)
+- GH-226: `place_block` 선택 키 `product`·내보내기 `inputs.product` (`spec_build.md` D#144, TC#387, TC#106 문구)

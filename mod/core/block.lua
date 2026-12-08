@@ -163,6 +163,19 @@ end
 -- 설치본 관측: 유체 화차 한 면의 펌프 자리는 화차 칸 인서터 칸 시작 기준 −1·+2·+4 다.
 local PUMP_AT = { -1, 2, 4 }
 
+-- 차량 수가 짝수면 열차가 정거장 선로를 꽉 채워 첫 화차의 −1 자리가 선로 밖 진입 신호 칸이다 → 그 자리는 펌프를 두지 않는다.
+local function pump_inside(x, xs, run) return x >= xs and x <= xs + run - 1 end
+
+local function station_pumps(f)
+  local run, n = math.ceil(f.T / 2) * 2, 0
+  for _, s in ipairs(wagon_spans(f, 0, run, false)) do
+    for _, dx in ipairs(PUMP_AT) do
+      if pump_inside(s[1] + dx, 0, run) then n = n + 1 end
+    end
+  end
+  return n
+end
+
 function Layout:station(role, item, opts)
   opts = opts or {}
   local f, input = self.f, self.input
@@ -187,7 +200,7 @@ function Layout:station(role, item, opts)
   end
   local c0 = f.C + (opts.shift or 0)
   local xs = c0 + f.S
-  local north = role == "unload" and not opts.east
+  local north = (role == "unload" or opts.north) and not opts.east
   local track_y = north and 0 or f.L - 2
   local ins_y = north and 2 or f.L - 3
   local belt_y = north and 3 or f.L - 4
@@ -222,7 +235,7 @@ function Layout:station(role, item, opts)
     self:signal(at(xs + run, line_y), tf.heading(12))
     self:signal(merge, tf.heading(11))
   end
-  local tags = { station = station.name(role, item, opts.kind), limit = station.LIMIT }
+  local tags = { station = opts.name or station.name(role, item, opts.kind), limit = station.LIMIT }
   local spans
   if north then
     put(input.stop, xs + run - 2, ins_y, 2, 2, "east", { tags = tags })
@@ -231,6 +244,7 @@ function Layout:station(role, item, opts)
     put(input.stop, xs, belt_y, 2, 2, "west", { tags = tags })
     spans = wagon_spans(f, xs, run, true)
   end
+  if opts.bare then return xs, run end
   local first, last = spans[1][1], spans[#spans][2]
   if opts.pumps then
     local bottom, left = 0, math.huge
@@ -238,11 +252,14 @@ function Layout:station(role, item, opts)
       for _, dx in ipairs(PUMP_AT) do
         -- 남쪽 띠 열차는 북쪽 띠의 거울 위치에 선다 → 펌프 자리도 화차 칸 안에서 거울이다.
         local x = north and s[1] + dx or s[2] - dx
-        local e = put(input.pump.name, x, math.min(ins_y, belt_y), 1, 2, opts.east and "north" or "south")
-        bottom, left = math.max(bottom, e.y), math.min(left, e.x)
+        if pump_inside(x, xs, run) then
+          local e = put(input.pump.name, x, math.min(ins_y, belt_y), 1, 2,
+            (opts.east or (north and role == "load")) and "north" or "south")
+          bottom, left = math.max(bottom, e.y), math.min(left, e.x)
+        end
       end
     end
-    if north then return bottom end
+    if north then return bottom, left end
     return pole_y - 1, left
   end
   local extra = opts.filter and { filter = opts.filter } or nil
@@ -514,6 +531,10 @@ local function fluids_in_order(list, n)
   return true
 end
 
+function M.crack_shape(r)
+  return fluids_in_order(r.ingredients, 2) and fluids_in_order(r.results, 1)
+end
+
 function M.refinery_chain(recipe, cracking)
   if not (fluids_in_order(recipe.ingredients, 2) and fluids_in_order(recipe.results, 3)) then return nil end
   local water, crude = recipe.ingredients[1].name, recipe.ingredients[2].name
@@ -523,7 +544,7 @@ function M.refinery_chain(recipe, cracking)
   for _, c in ipairs(cracking or {}) do
     local r = c.recipe
     local feed = r.ingredients[2]
-    if fluids_in_order(r.ingredients, 2) and fluids_in_order(r.results, 1) and r.ingredients[1].name == water
+    if M.crack_shape(r) and r.ingredients[1].name == water
       and made[feed.name] and made[r.results[1].name] and r.results[1].name ~= feed.name and not step[feed.name] then
       step[feed.name] = c
     end
@@ -580,7 +601,15 @@ local function refinery_of(input)
   for _, c in ipairs({ chain.x_crack, chain.y_crack }) do
     if not M.fluid_out_corners(c.machine) then return nil end
   end
+  chain.heavy = input.product == chain.x
   return chain
+end
+
+local function product_error(input, chain)
+  if input.product and input.product ~= chain.x and input.product ~= chain.z then
+    return { code = "bad_product", x = "[fluid=" .. chain.x .. "]", z = "[fluid=" .. chain.z .. "]" }
+  end
+  return nil
 end
 
 -- 맞는 유체 기계 후보가 없으면 전체에서 고른다 → 생성기가 유체 모양으로 거부해 사유가 맞는다.
@@ -887,7 +916,7 @@ local function production_limits(input, f, s, per_machine)
   end
   local fluid, pump_rate
   if s.fluid then
-    pump_rate = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
+    pump_rate = station_pumps(f) * input.pump.speed * 60
     fluid = s.fluid.fluid and pump_rate * per_output / s.fluid.fluid.amount
     if s.fluid.second then fluid = math.min(fluid, pump_rate * per_output / s.fluid.second.amount) end
     if s.fluid.fluid2 then fluid = math.min(fluid, pump_rate * per_output / s.fluid.fluid2.amount) end
@@ -1498,6 +1527,7 @@ end
 
 -- 정유소당 분당 양이다. 분해 기계 수는 정유소가 내는 원료를 모두 분해하도록 올림한다 (D#81).
 local function refinery_rates(input, chain)
+  local heavy = chain.heavy
   local recipe = input.recipe
   local c = 60 * input.machine.speed / recipe.energy
   local p = 1 + calc.productivity(input.machine, input.research_prod)
@@ -1514,12 +1544,15 @@ local function refinery_rates(input, chain)
   end
   local a, b = crack(chain.x_crack), crack(chain.y_crack)
   local x = made[chain.x]
-  local y = made[chain.y] + x / a.feed * a.out
+  local cracked = heavy and 0 or x
+  local y = made[chain.y] + cracked / a.feed * a.out
+  local z = made[chain.z] + y / b.feed * b.out
   return {
-    z = made[chain.z] + y / b.feed * b.out,
+    z = z,
+    per = heavy and x or z,
     crude = recipe.ingredients[2].amount * c,
-    water = recipe.ingredients[1].amount * c + x / a.feed * a.water + y / b.feed * b.water,
-    x_cracks = function(n) return machines_for(n * x, a.per) end,
+    water = recipe.ingredients[1].amount * c + cracked / a.feed * a.water + y / b.feed * b.water,
+    x_cracks = function(n) return heavy and 0 or machines_for(n * x, a.per) end,
     y_cracks = function(n) return machines_for(n * y, b.per) end,
   }
 end
@@ -1640,6 +1673,13 @@ local function build_refinery(input, f, chain, plan)
     local s = span[l.net]
     span[l.net] = { s and s[1] or y, y }
   end
+  if chain.heavy then
+    local pumps_y, left = lay:station("load", chain.x, { pumps = true, kind = "fluid", north = true })
+    for x = left, cols.x do lay:add(pipe, x, pumps_y + 2, 1, 1) end
+    span.x[1] = pumps_y + 3
+    lay:pole_row(pumps_y + 3, lay:north_pole_span())
+    lay:connect_column(px, pumps_y + 3, C + 1)
+  end
   for _, net in ipairs({ "x", "y" }) do
     for y = span[net][1], span[net][2] do lay:add(pipe, cols[net], y, 1, 1) end
   end
@@ -1675,19 +1715,20 @@ refinery = function(input, f, chain)
   local most = 0
   while refinery_plan(f, chain, rates, most + 1) do most = most + 1 end
   if most == 0 then return nil, { code = "does_not_fit", reason = "machine_too_big" } end
-  local pump = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
+  local pump = station_pumps(f) * input.pump.speed * 60
+  local per = rates.per
   local limits = {
-    machine = most * rates.z,
-    input = pump / rates.crude * rates.z,
-    fluid = pump / rates.water * rates.z,
-    output = pump,
+    machine = most * per,
+    input = pump / rates.crude * per,
+    fluid = pump / rates.water * per,
+    output = math.min(pump, pump / rates.z * per),
   }
   local capacity = math.min(limits.machine, limits.input, limits.fluid, limits.output)
   local count = math.ceil(input.target / capacity)
   local too_many = grid.too_many_blocks(count)
   if too_many then return nil, too_many end
-  local full = machines_for(capacity, rates.z)
-  local last = machines_for(input.target - (count - 1) * capacity, rates.z)
+  local full = machines_for(capacity, per)
+  local last = machines_for(input.target - (count - 1) * capacity, per)
   local blocks, shared = {}, nil
   for i = 1, count do
     if i == count then
@@ -1697,16 +1738,17 @@ refinery = function(input, f, chain)
       blocks[i] = shared
     end
   end
-  local runs = input.target / rates.z
+  local runs = input.target / per
   local ingredients = {
     { icon = "[fluid=" .. chain.crude .. "]", rate = runs * rates.crude },
     { icon = "[fluid=" .. chain.water .. "]", rate = runs * rates.water },
   }
   table.sort(ingredients, function(a, b) return a.icon < b.icon end)
   return {
-    capacity = capacity, limits = limits, per_machine = rates.z, machines = (count - 1) * full + last,
+    capacity = capacity, limits = limits, per_machine = per, machines = (count - 1) * full + last,
     blocks_needed = count, blocks = blocks,
     ingredients = ingredients,
+    byproduct = chain.heavy and { icon = "[fluid=" .. chain.z .. "]", rate = runs * rates.z } or nil,
   }
 end
 
@@ -1718,6 +1760,15 @@ local function drill_reaches(drill, x0, y0, tiles)
     end
   end
   return false
+end
+
+-- 무한 자원은 우물 양이 수율이다 → amount 를 빼면 기본 양(수율 100%) 기준이다.
+function M.drill_rate(input, amount)
+  local r = input.resource
+  local yield = 1
+  if r.infinite then yield = math.max(amount or r.normal, r.minimum or 0) / r.normal end
+  local prod = r.offshore and 0 or (input.mining_prod or 0)
+  return input.drill.speed * (1 + prod) / r.mining_time * (r.per_cycle or 1) * yield * 60
 end
 
 local function mining(input, f)
@@ -1743,7 +1794,7 @@ local function mining(input, f)
     end
   end
   if #slots == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
-  local per_machine = drill.speed * (1 + (input.mining_prod or 0)) / input.resource.mining_time * 60
+  local per_machine = M.drill_rate(input)
   -- 채굴기는 벨트의 가까운 줄에 놓아 첫 열 쌍 위쪽 채굴기만 결과 간선의 다른 한 줄을 쓴다.
   local half = f.P / 2
   local e = math.min(per_machine, half)
@@ -1796,6 +1847,302 @@ local function mining(input, f)
     capacity = capacity,
     limits = limits,
     per_machine = per_machine,
+    blocks_needed = math.ceil(input.target / capacity),
+    blocks = { { entities = lay.entities, tracks = lay.tracks } },
+  }
+end
+
+-- 펌프잭 출력 칸: 원형 출력 연결 (1, −1) 북향을 방향대로 돌린 칸 (왼쪽 위 기준).
+local JACK_OUT = {
+  { dir = "north", dx = 2, dy = -1 }, { dir = "east", dx = 3, dy = 2 },
+  { dir = "south", dx = 0, dy = 3 }, { dir = "west", dx = -1, dy = 0 },
+}
+local NEAR = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
+
+local function fluid_wells(input, f)
+  local L, C, res = f.L, f.C, input.resource
+  local wells = {}
+  for _, t in ipairs(res.tiles) do
+    local x0, y0 = t.x - 1, t.y - 1
+    if x0 >= C and x0 + 2 <= L - C - 1 and y0 >= C and y0 + 2 <= L - 8 then
+      wells[#wells + 1] = { x0 = x0, y0 = y0, rate = M.drill_rate(input, t.amount) }
+    end
+  end
+  table.sort(wells, function(a, b)
+    if a.rate ~= b.rate then return a.rate > b.rate end
+    if a.y0 ~= b.y0 then return a.y0 < b.y0 end
+    return a.x0 < b.x0
+  end)
+  return wells
+end
+
+-- 망 칸에서 빈 칸으로 넓혀 가며 거리와 되짚을 칸을 남긴다.
+local function pipe_field(lay, f, net, jack)
+  local L, C = f.L, f.C
+  local function open(x, y)
+    if x < C or x > L - C - 1 or y < C or y > L - 5 then return false end
+    local w = jack.w or 3
+    if x >= jack.x0 and x <= jack.x0 + w - 1 and y >= jack.y0 and y <= jack.y0 + w - 1 then return false end
+    return lay:free(x, y, 1, 1)
+  end
+  local dist, back, queue, head = {}, {}, {}, 1
+  for _, c in ipairs(net) do
+    for _, d in ipairs(NEAR) do
+      local x, y = c[1] + d[1], c[2] + d[2]
+      local k = cell(x, y)
+      if not dist[k] and open(x, y) then
+        dist[k] = 1
+        queue[#queue + 1] = { x, y }
+      end
+    end
+  end
+  while head <= #queue do
+    local x, y = queue[head][1], queue[head][2]
+    head = head + 1
+    for _, d in ipairs(NEAR) do
+      local nx, ny = x + d[1], y + d[2]
+      local k = cell(nx, ny)
+      if not dist[k] and open(nx, ny) then
+        dist[k] = dist[cell(x, y)] + 1
+        back[k] = { x, y }
+        queue[#queue + 1] = { nx, ny }
+      end
+    end
+  end
+  return dist, back
+end
+
+local function free_near(lay, x, y)
+  for _, d in ipairs(NEAR) do
+    if lay:free(x + d[1], y + d[2], 1, 1) then return x + d[1], y + d[2] end
+  end
+end
+
+local function pole_gap(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+
+local function joined(poles, before, wire)
+  local reach, queue = {}, {}
+  for i = 1, before do reach[i], queue[#queue + 1] = true, i end
+  local head = 1
+  while head <= #queue do
+    local a = poles[queue[head]]
+    head = head + 1
+    for i = before + 1, #poles do
+      if not reach[i] and pole_gap(a, poles[i]) <= wire then reach[i], queue[#queue + 1] = true, i end
+    end
+  end
+  for i = before + 1, #poles do
+    if not reach[i] then return false end
+  end
+  return true
+end
+
+-- 펌프잭 옆 전주가 없거나 새 전주가 기존 망에 닿지 않으면 거짓이다.
+local function connect_jack(lay, path)
+  local wire = lay.input.pole.wire
+  local before = #lay.poles
+  local jx, jy = free_near(lay, path[1][1], path[1][2])
+  if not jx then return false end
+  lay:pole(jx, jy)
+  local last = lay.poles[#lay.poles]
+  for i = 2, #path do
+    local c = path[i]
+    if not last or pole_gap(last, { x = c[1], y = c[2] }) >= wire - 2 then
+      local px, py = free_near(lay, c[1], c[2])
+      if px then
+        lay:pole(px, py)
+        last = lay.poles[#lay.poles]
+      end
+    end
+  end
+  local linked = false
+  for i = 1, before do
+    if pole_gap(lay.poles[i], last) <= wire then linked = true end
+  end
+  if not linked then
+    local tail = path[#path]
+    local px, py = free_near(lay, tail[1], tail[2])
+    if px then lay:pole(px, py) end
+  end
+  return joined(lay.poles, before, wire)
+end
+
+local function rollback(lay, entities, poles)
+  for i = #lay.entities, entities + 1, -1 do
+    local e = lay.entities[i]
+    for x = e.x, e.x + e.w - 1 do
+      for y = e.y, e.y + e.h - 1 do lay.used[cell(x, y)] = nil end
+    end
+    lay.entities[i] = nil
+  end
+  for i = #lay.poles, poles + 1, -1 do lay.poles[i] = nil end
+end
+
+local function build_fluid_mining(input, f, wells, limit)
+  local L, C = f.L, f.C
+  local lay = new_layout(input, f)
+  lay.poles = {}
+  local south_pole_y, pump_x = lay:station("load", input.resource.name, { pumps = true, kind = "fluid" })
+  local net = {}
+  for x = pump_x, L - C - 2 do
+    lay:add(input.pipe, x, south_pole_y + 1, 1, 1)
+    net[#net + 1] = { x, south_pole_y + 1 }
+  end
+  lay:pole_row(south_pole_y, C, L - C - 2)
+  local placed = {}
+  for _, w in ipairs(wells) do
+    if limit and #placed >= limit then break end
+    if lay:free(w.x0, w.y0, 3, 3) then
+      local dist, back = pipe_field(lay, f, net, w)
+      local best
+      for _, o in ipairs(JACK_OUT) do
+        local d = dist[cell(w.x0 + o.dx, w.y0 + o.dy)]
+        if d and (not best or d < best.d) then best = { d = d, o = o } end
+      end
+      if best then
+        local path, x, y = {}, w.x0 + best.o.dx, w.y0 + best.o.dy
+        while x do
+          path[#path + 1] = { x, y }
+          local b = back[cell(x, y)]
+          if b then x, y = b[1], b[2] else x = nil end
+        end
+        local entities, poles, nets = #lay.entities, #lay.poles, #net
+        lay:add(input.drill.name, w.x0, w.y0, 3, 3, best.o.dir)
+        for _, c in ipairs(path) do
+          lay:add(input.pipe, c[1], c[2], 1, 1)
+          net[#net + 1] = c
+        end
+        if connect_jack(lay, path) then
+          placed[#placed + 1] = w
+        else
+          rollback(lay, entities, poles)
+          for i = #net, nets + 1, -1 do net[i] = nil end
+        end
+      end
+    end
+  end
+  return lay, placed
+end
+
+-- 앞 칸은 덤프 물 필요 영역이 반만 걸치는 칸까지 넣은 3 × 2 다 → 놓은 자리는 모두 설치할 수 있다.
+local OFFSHORE = {
+  { dir = "north", front = { -1, 1, -2, -1 }, out = { 0, 1 } },
+  { dir = "east", front = { 1, 2, -1, 1 }, out = { -1, 0 } },
+  { dir = "south", front = { -1, 1, 1, 2 }, out = { 0, -1 } },
+  { dir = "west", front = { -2, -1, -1, 1 }, out = { 1, 0 } },
+}
+
+local function offshore_sites(input, f)
+  local L, C = f.L, f.C
+  local fluid = {}
+  for _, t in ipairs(input.resource.tiles) do fluid[cell(t.x, t.y)] = t.fluid end
+  local function front_fluid(x, y, o)
+    local name
+    for dx = o.front[1], o.front[2] do
+      for dy = o.front[3], o.front[4] do
+        local v = fluid[cell(x + dx, y + dy)]
+        if not v or (name and v ~= name) then return nil end
+        name = v
+      end
+    end
+    return name
+  end
+  local sites, kind = {}, nil
+  for y = L - 7, C, -1 do
+    for x = C, L - C - 1 do
+      if not fluid[cell(x, y)] then
+        for _, o in ipairs(OFFSHORE) do
+          local name = front_fluid(x, y, o)
+          if name and (not kind or name == kind) then
+            kind = kind or name
+            sites[#sites + 1] = { x0 = x, y0 = y, w = 1, o = o, fluid = name }
+            break
+          end
+        end
+      end
+    end
+  end
+  return sites, fluid
+end
+
+local function build_offshore(input, f, sites, fluid, limit)
+  local L, C = f.L, f.C
+  local lay = new_layout(input, f)
+  lay.poles = {}
+  local name = sites[1] and sites[1].fluid or "water"
+  local south_pole_y, pump_x = lay:station("load", name, { pumps = true, kind = "fluid" })
+  local net = {}
+  for x = pump_x, L - C - 2 do
+    lay:add(input.pipe, x, south_pole_y + 1, 1, 1)
+    net[#net + 1] = { x, south_pole_y + 1 }
+  end
+  lay:pole_row(south_pole_y, C, L - C - 2)
+  for k in pairs(fluid) do lay.used[k] = true end
+  local placed, near = {}, {}
+  for _, s in ipairs(sites) do
+    if limit and #placed >= limit then break end
+    local ox, oy = s.x0 + s.o.out[1], s.y0 + s.o.out[2]
+    if not near[cell(s.x0, s.y0)] and lay:free(s.x0, s.y0, 1, 1) then
+      local dist, back = pipe_field(lay, f, net, s)
+      if dist[cell(ox, oy)] then
+        lay:add(input.drill.name, s.x0, s.y0, 1, 1, s.o.dir)
+        -- 해양 펌프 충돌 상자는 폭 1.2 칸이라 옆 칸 펌프와 겹친다.
+        for dx = -1, 1 do
+          for dy = -1, 1 do near[cell(s.x0 + dx, s.y0 + dy)] = true end
+        end
+        local x, y = ox, oy
+        while x do
+          lay:add(input.pipe, x, y, 1, 1)
+          net[#net + 1] = { x, y }
+          local b = back[cell(x, y)]
+          if b then x, y = b[1], b[2] else x = nil end
+        end
+        placed[#placed + 1] = s
+      end
+    end
+  end
+  return lay, placed
+end
+
+local function offshore_mining(input, f)
+  local sites, fluid = offshore_sites(input, f)
+  local q = M.drill_rate(input)
+  local pump = station_pumps(f) * input.pump.speed * 60
+  -- 정거장 펌프 양을 넘는 자리는 용량을 바꾸지 않는다 → 자리마다 탐색하는 비용을 그만큼에서 멈춘다 (NFR#4).
+  local _, all = build_offshore(input, f, sites, fluid, math.ceil(pump / q - 1e-9))
+  if #all == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
+  local limits = { machine = #all * q, output = pump }
+  local capacity = math.min(limits.machine, pump)
+  local n = math.ceil(math.min(input.target, capacity) / q - 1e-9)
+  local lay = build_offshore(input, f, all, fluid, n)
+  return {
+    capacity = capacity,
+    limits = limits,
+    per_machine = q,
+    blocks_needed = math.ceil(input.target / capacity),
+    blocks = { { entities = lay.entities, tracks = lay.tracks } },
+  }
+end
+
+local function fluid_mining(input, f)
+  local wells = fluid_wells(input, f)
+  local _, all = build_fluid_mining(input, f, wells)
+  if #all == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
+  local sum = 0
+  for _, w in ipairs(all) do sum = sum + w.rate end
+  local pump = station_pumps(f) * input.pump.speed * 60
+  local limits = { machine = sum, output = pump }
+  local capacity = math.min(sum, pump)
+  local want, n, got = math.min(input.target, capacity), 0, 0
+  while n < #all and got < want - 1e-9 do
+    n = n + 1
+    got = got + all[n].rate
+  end
+  local lay = build_fluid_mining(input, f, all, n)
+  return {
+    capacity = capacity,
+    limits = limits,
+    per_machine = M.drill_rate(input),
     blocks_needed = math.ceil(input.target / capacity),
     blocks = { { entities = lay.entities, tracks = lay.tracks } },
   }
@@ -1929,9 +2276,38 @@ local function nuclear(input, f)
   }
 end
 
+local DEPOT_WAITS = 3
+
+local function depot(input, f)
+  if input.planet == "fulgora" then return nil, { code = "unsupported_planet", planet = input.planet } end
+  local locked = first_locked(input, { input.rail, input.stop, input.signal, input.chest, input.fuel_inserter })
+  if locked then return nil, locked end
+  local lay = new_layout(input, f)
+  local xs, run = lay:station("unload", nil, { name = station.FUEL, bare = true })
+  local loco = xs + run - f.gap
+  for x = loco, loco + 1 do
+    lay:add(input.fuel_inserter, x, 2, 1, 1, "south")
+    lay:add(input.chest, x, 3, 1, 1)
+  end
+  local wait = { name = station.WAIT, bare = true }
+  lay:station("load", nil, wait)
+  lay:station("unload", nil, { name = station.WAIT, bare = true, west = true })
+  lay:station("unload", nil, { name = station.WAIT, bare = true, east = true })
+  local count = math.ceil(input.target / DEPOT_WAITS - 1e-9)
+  local too_many = grid.too_many_blocks(count)
+  if too_many then return nil, too_many end
+  local shared = { entities = lay.entities, tracks = lay.tracks }
+  local blocks = {}
+  for i = 1, count do blocks[i] = shared end
+  return { per_block = DEPOT_WAITS, blocks_needed = count, blocks = blocks }
+end
+
 local function refinery_needs(input, chain)
-  local needs = { input.recipe.name, input.machine.name, chain.x_crack.recipe.name, chain.y_crack.recipe.name,
-    chain.x_crack.machine.name, chain.y_crack.machine.name, input.pole.name, input.rail, input.stop, input.signal }
+  local cracks = chain.heavy and { chain.y_crack } or { chain.x_crack, chain.y_crack }
+  local needs = { input.recipe.name, input.machine.name }
+  for _, c in ipairs(cracks) do needs[#needs + 1] = c.recipe.name end
+  for _, c in ipairs(cracks) do needs[#needs + 1] = c.machine.name end
+  for _, name in ipairs({ input.pole.name, input.rail, input.stop, input.signal }) do needs[#needs + 1] = name end
   if input.planet == "fulgora" and input.rod then needs[#needs + 1] = input.rod.name end
   needs[#needs + 1] = input.pump.name
   needs[#needs + 1] = input.pipe
@@ -1948,8 +2324,15 @@ end
 
 function M.unlock_error(input)
   local chain = refinery_of(input)
-  if chain then return first_locked(input, refinery_needs(input, chain)) end
+  if chain then return product_error(input, chain) or first_locked(input, refinery_needs(input, chain)) end
   local needs = {}
+  if input.kind == "mining" and input.resource.fluid then
+    needs = { input.drill.name, input.pole.name, input.rail, input.stop, input.signal }
+    if input.planet == "fulgora" and input.rod then needs[#needs + 1] = input.rod.name end
+    needs[#needs + 1] = input.pump.name
+    needs[#needs + 1] = input.pipe
+    return first_locked(input, needs)
+  end
   if input.kind == "mining" then
     needs[#needs + 1] = input.drill.name
   else
@@ -1993,10 +2376,16 @@ function M.generate(input)
     if not M.SUPPORTED_PLANETS[input.planet or ""] then
       return nil, { code = "unsupported_planet", planet = input.planet }
     end
-    local locked = M.unlock_error(input)
+    local locked = input.kind ~= "depot" and M.unlock_error(input)
     if locked then return nil, locked end
     local f = frame(input)
-    if input.kind == "mining" then
+    if input.kind == "depot" then
+      plan, err = depot(input, f)
+    elseif input.kind == "mining" and input.resource.offshore then
+      plan, err = offshore_mining(input, f)
+    elseif input.kind == "mining" and input.resource.fluid then
+      plan, err = fluid_mining(input, f)
+    elseif input.kind == "mining" then
       plan, err = mining(input, f)
     else
       plan, err = production(input, f)

@@ -369,6 +369,54 @@ function F.mining(overrides)
   return input
 end
 
+function F.wells(list)
+  local tiles = {}
+  for i, w in ipairs(list) do tiles[i] = { x = w[1], y = w[2], amount = w[3] or 300000 } end
+  return tiles
+end
+
+function F.crude_mining(overrides)
+  local input = F.mining({
+    target = 100000,
+    drill = { name = "pumpjack", w = 3, speed = 1, radius = 0.49 },
+    resource = {
+      name = "crude-oil", mining_time = 1, fluid = true, per_cycle = 10, infinite = true,
+      normal = 300000, minimum = 60000,
+      tiles = F.wells({ { 20, 20, 600000 }, { 40, 30 }, { 60, 50, 150000 }, { 30, 70, 30000 } }),
+    },
+    pump = { name = "pump", speed = 1200 },
+    pipe = "pipe",
+    pipe_to_ground = { name = "pipe-to-ground", max = 10 },
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
+function F.lake(x1, y1, x2, y2, fluid)
+  local tiles = {}
+  for x = x1, x2 do
+    for y = y1, y2 do tiles[#tiles + 1] = { x = x, y = y, fluid = fluid or "water" } end
+  end
+  return tiles
+end
+
+function F.offshore(overrides, tiles)
+  tiles = tiles or F.lake(40, 30, 60, 50)
+  local blocked = {}
+  for _, t in ipairs(tiles) do blocked[t.x .. "," .. t.y] = "water" end
+  local input = F.mining({
+    target = 100000,
+    drill = { name = "offshore-pump", w = 1, speed = 1200 },
+    resource = { name = "offshore-pump", offshore = true, fluid = true, mining_time = 1, per_cycle = 1, tiles = tiles },
+    blocked_tiles = blocked,
+    pump = { name = "pump", speed = 1200 },
+    pipe = "pipe",
+    pipe_to_ground = { name = "pipe-to-ground", max = 10 },
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 function F.consumers()
   return {
     ["assembling-machine-2"] = true,
@@ -376,6 +424,7 @@ function F.consumers()
     ["inserter"] = true,
     ["long-handed-inserter"] = true,
     ["electric-mining-drill"] = true,
+    ["pumpjack"] = true,
     ["chemical-plant"] = true,
     ["oil-refinery"] = true,
     ["foundry"] = true,
@@ -417,6 +466,18 @@ function F.nuclear(overrides)
     fuel = { name = "uranium-fuel-cell", burnt = "depleted-uranium-fuel-cell", value = 8e9 },
     pump = { name = "pump", speed = 1200 },
     pipe = "pipe",
+  })
+  input.recipe, input.machine = nil, nil
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
+function F.depot(overrides)
+  local input = F.production({
+    kind = "depot",
+    target = 6,
+    chest = "iron-chest",
+    fuel_inserter = "burner-inserter",
   })
   input.recipe, input.machine = nil, nil
   for k, v in pairs(overrides or {}) do input[k] = v end
