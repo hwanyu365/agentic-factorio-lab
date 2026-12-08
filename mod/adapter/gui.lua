@@ -23,6 +23,7 @@ local function alive(e) return e and e.valid end
 
 local EARLY_RESOURCES = require("core.early").RESOURCES
 local STAGES = require("core.progress").STAGES
+local window = require("core.window")
 
 local function refs(player_index)
   storage.players[player_index] = storage.players[player_index] or {}
@@ -36,7 +37,7 @@ local WIDTH = 460
 local function content(pane, caption)
   local tab = pane.add({ type = "tab", caption = caption })
   local scroll = pane.add({ type = "scroll-pane", vertical_scroll_policy = "auto", horizontal_scroll_policy = "never" })
-  scroll.style.maximal_height = 520
+  scroll.style.maximal_height = window.MAX_HEIGHT
   scroll.style.horizontally_stretchable = true
   pane.add_tab(tab, scroll)
   local inner = scroll.add({ type = "frame", direction = "vertical", style = "inside_shallow_frame_with_padding" })
@@ -474,6 +475,19 @@ function M.toggle(player)
   restore(r, p.last_input)
   r.progress = message(frame)
   M.refresh(player)
+  M.fit(player)
+end
+
+function M.fit(player)
+  local frame = player.gui.screen[M.WINDOW]
+  if not alive(frame) then return end
+  local r = refs(player.index)
+  if not alive(r.pane) then return end
+  local location = frame.location
+  local top = location and location.y or 0
+  local height, moved = window.fit(player.display_resolution.height, player.display_scale, top)
+  if location and moved ~= location.y then frame.location = { x = location.x, y = moved } end
+  for _, t in ipairs(r.pane.tabs) do t.content.style.maximal_height = height end
 end
 
 
