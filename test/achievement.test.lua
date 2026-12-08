@@ -3,7 +3,7 @@ local lu = require("luaunit")
 TestAchievement = {}
 
 local GLOBALS = {
-  "assert", "error", "getmetatable", "ipairs", "math", "next", "pairs", "pcall", "require", "select",
+  "assert", "collectgarbage", "error", "getmetatable", "ipairs", "math", "next", "pairs", "pcall", "require", "select",
   "setmetatable", "string", "table", "tonumber", "tostring", "type", "xpcall",
   "data", "defines", "game", "helpers", "localised_print", "log", "mods", "prototypes",
   "rendering", "script", "serpent", "settings", "storage", "table_size",

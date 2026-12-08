@@ -1196,6 +1196,7 @@ script.on_event(defines.events.on_tick, function()
   if storage.city_pending and next(storage.city_pending) then show_city_pending() end
   if next(storage.material_jobs) then step_materials() end
   if storage.recounts.items[1] then blocks.drain(storage.recounts, game.tick, recount_queued) end
+  jobs.gc_step(storage.jobs, collectgarbage)
   local job, done = place.step(game.tick)
   if not job then return end
   if done and job.dropped then
