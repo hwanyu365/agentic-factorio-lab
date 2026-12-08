@@ -49,3 +49,16 @@ TestData["test TC#24 생성 결과에는 입력으로 받은 기본 게임 건�
     end
   end
 end
+
+TestData["test TC#468 선택 도구는 끌기 중 이벤트를 켜고 일반·Shift 선택 모드가 영역만 고른다"] = function()
+  local tools = 0
+  for _, p in ipairs(load_prototypes()) do
+    if p.type == "selection-tool" then
+      tools = tools + 1
+      lu.assertTrue(p.send_pre_selection_events, p.name)
+      lu.assertEquals(p.select.mode, { "nothing" }, p.name)
+      lu.assertEquals(p.alt_select.mode, { "nothing" }, p.name)
+    end
+  end
+  lu.assertEquals(tools, 1)
+end

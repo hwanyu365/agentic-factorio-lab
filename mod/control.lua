@@ -13,6 +13,7 @@ local notice = require("core.notice")
 local tech_names = require("core.names")
 local placement = require("core.placement")
 local memo = require("core.memo")
+local preview = require("core.preview")
 local input = require("adapter.input")
 local place = require("adapter.place")
 local render = require("adapter.render")
@@ -245,10 +246,19 @@ local function place_button(player)
   if not request.cursor or request.kind == "mining" then
     storage.players[player.index] = storage.players[player.index] or {}
     storage.players[player.index].request = request
+    storage.players[player.index].needed = nil
     -- 선택 틱이 생성 결과를 재사용하도록 버튼 틱에 미리 만든다 → 두 틱을 각각 4ms 안에 둔다 (NFR#4).
     if request.kind ~= "mining" then
       local base = base_input(player, request)
-      if base then production_plan(player, request, base) end
+      local plan = base and production_plan(player, request, base)
+      if plan then
+        local surface, force = player.surface, player.force.name
+        local cfg = storage.grids[surface.index]
+        storage.players[player.index].needed = {
+          count = plan.blocks_needed, epoch = storage.plan_epoch[force] or 0, surface = surface.index,
+          origin = { x = cfg.origin.x, y = cfg.origin.y }, pitch = cfg.pitch,
+        }
+      end
     end
     return give_tool(player, "plan_msg", "place")
   end
@@ -1093,8 +1103,31 @@ script.on_event(defines.events.on_lua_shortcut, function(e)
   if e.prototype_name == WINDOW then toggle(e) end
 end)
 
+local function preview_step(e, ev)
+  local p = storage.players[e.player_index]
+  local action = preview.step(p and p.preview and p.preview.key, ev)
+  if action == "clear" then render.clear_preview(e.player_index) end
+  return action
+end
+
+local function preview_area(e, kind)
+  if e.item ~= TOOL then return end
+  local p = storage.players[e.player_index] or {}
+  local surface = e.surface
+  local map = storage.blocks[surface.index] or {}
+  local model = preview.model(p.purpose, {
+    surface = surface.index, grid = storage.grids[surface.index], area = e.area,
+    epoch = storage.plan_epoch[game.get_player(e.player_index).force.name] or 0,
+    entry = function(bx, by) return blocks.get(map, bx, by) end, busy = place.busy(surface.index), needed = p.needed,
+  })
+  local select = e.selection_mode == defines.selection_mode.select
+  local ev = { kind = kind, tool = true, select = select, key = model and model.key }
+  if preview_step(e, ev) == "draw" then render.preview(e.player_index, surface.index, model) end
+end
+
 script.on_event(defines.events.on_player_changed_surface, function(e)
   local player = game.get_player(e.player_index)
+  preview_step(e, { kind = "surface" })
   gui.refresh(player)
   show_upgrades(player)
   storage.material_jobs[player.index] = nil
@@ -1156,8 +1189,16 @@ function RUN.clear(player, surface, _, list)
   notify(player, "plan_msg", { code = "blocks_cleared", count = #removed })
 end
 
+script.on_event(defines.events.on_player_start_selected_area, function(e) preview_area(e, "start") end)
+script.on_event(defines.events.on_player_change_selected_area, function(e) preview_area(e, "change") end)
+script.on_event(defines.events.on_player_cancel_selected_area, function(e)
+  preview_step(e, { kind = "cancel", tool = e.item == TOOL })
+end)
+script.on_event(defines.events.on_player_left_game, function(e) preview_step(e, { kind = "left" }) end)
+
 script.on_event(defines.events.on_player_selected_area, function(e)
   if e.item ~= TOOL then return end
+  preview_step(e, { kind = "selected", tool = true })
   local player = game.get_player(e.player_index)
   local surface = e.surface
   local cfg = storage.grids[surface.index]
@@ -1168,11 +1209,15 @@ script.on_event(defines.events.on_player_selected_area, function(e)
 end)
 
 script.on_event(defines.events.on_player_alt_selected_area, function(e)
-  if e.item == TOOL then purpose.alt_selected(storage.players, e.player_index) end
+  if e.item ~= TOOL then return end
+  preview_step(e, { kind = "alt_selected", tool = true })
+  purpose.alt_selected(storage.players, e.player_index)
 end)
 
 script.on_event(defines.events.on_player_cursor_stack_changed, function(e)
-  purpose.cursor_changed(storage.players, e.player_index, holding_tool(game.get_player(e.player_index)))
+  local holding = holding_tool(game.get_player(e.player_index))
+  preview_step(e, { kind = "cursor", holding = holding })
+  purpose.cursor_changed(storage.players, e.player_index, holding)
 end)
 
 local function each_player_progress(text)
