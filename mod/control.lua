@@ -551,6 +551,7 @@ local function run_directive(player, element)
     return gui.message(player, "directive_msg", notice.localise({ code = "directive_replaced" }))
   end
   local d = pending.directive
+  gui.message(player, "directive_msg", nil)
   local record = execute.run(d, approved, directive_handlers(player), directive_context(player))
   local actions = {}
   for i, a in ipairs(type(d.actions) == "table" and d.actions or {}) do actions[i] = a.type end
