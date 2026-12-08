@@ -1086,8 +1086,8 @@ function RUN.place(player, surface, _, list)
     plan, err = production_plan(player, request, base)
     if not plan then return notify(player, "plan_msg", err) end
   end
-  local skipped
-  cells, err, skipped = place.blocks(player, surface, cfg, base, request, list, confirmed, plan)
+  local skipped, waiting
+  cells, err, skipped, waiting = place.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   p.territory = placement.settle(p.territory, surface.index, cfg, err)
   if not cells then
     for _, box in ipairs(err.boxes or {}) do render.marker(surface.index, box) end
@@ -1096,6 +1096,7 @@ function RUN.place(player, surface, _, list)
   for _, c in ipairs(cells) do render.cell(surface.index, cfg, c.bx, c.by) end
   notify(player, "plan_msg", { code = "blocks_queued", count = #cells })
   if (skipped or 0) > 0 then notify(player, nil, { code = "blocks_skipped", count = skipped }) end
+  if waiting > 0 then notify(player, nil, { code = "blocks_ungenerated", count = waiting }) end
 end
 
 function RUN.clear(player, surface, _, list)

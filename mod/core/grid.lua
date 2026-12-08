@@ -91,6 +91,16 @@ function M.cover(boxes)
   return out
 end
 
+function M.chunks(area)
+  local out = {}
+  local x1, y1 = math.floor(area.left_top.x / 32), math.floor(area.left_top.y / 32)
+  local x2, y2 = math.floor((area.right_bottom.x - EPSILON) / 32), math.floor((area.right_bottom.y - EPSILON) / 32)
+  for y = y1, y2 do
+    for x = x1, x2 do out[#out + 1] = { x = x, y = y } end
+  end
+  return out
+end
+
 function M.blocks_in_area(cfg, area)
   local x1, y1 = M.block_of(cfg, area.left_top.x, area.left_top.y)
   local x2, y2 = M.block_of(cfg, area.right_bottom.x - EPSILON, area.right_bottom.y - EPSILON)

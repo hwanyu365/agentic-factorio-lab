@@ -203,6 +203,19 @@ local function pieces_present(surface, force, areas)
   return pieces.set(list)
 end
 
+local function generated(surface, areas)
+  local ok = true
+  for _, area in ipairs(areas) do
+    for _, c in ipairs(grid.chunks(area)) do
+      if not surface.is_chunk_generated(c) then
+        ok = false
+        surface.request_to_generate_chunks({ c.x * 32 + 16, c.y * 32 + 16 }, 0)
+      end
+    end
+  end
+  return ok
+end
+
 local function band_blocked(surface, bands)
   local blocked = {}
   local areas = {}
@@ -230,6 +243,11 @@ function M.rails(player, surface, cfg, list)
   ri.station_length = cfg.cars * cfg.car_gap
   local areas = rails.bands(ri)
   for _, a in ipairs(rails.turn_areas(ri)) do areas[#areas + 1] = a end
+  local spans = {}
+  for i, b in ipairs(areas) do
+    spans[i] = { left_top = { x = b.x, y = b.y }, right_bottom = { x = b.x + b.w, y = b.y + b.h } }
+  end
+  if not generated(surface, spans) then return nil, { code = "rails_ungenerated" } end
   ri.blocked = band_blocked(surface, areas)
   local plan, err = rails.generate(ri)
   if not plan then return nil, err end
@@ -376,6 +394,16 @@ end
 
 function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   storage.blocks[surface.index] = storage.blocks[surface.index] or {}
+  local ready, waiting = {}, 0
+  for _, b in ipairs(list) do
+    if generated(surface, { (input.block_area(cfg, b.bx, b.by)) }) then
+      ready[#ready + 1] = b
+    else
+      waiting = waiting + 1
+    end
+  end
+  if #ready == 0 and waiting > 0 then return nil, { code = "blocks_ungenerated", count = waiting } end
+  list = ready
   local targets, err, skipped = resolve_targets(surface, cfg, base, list, plan)
   if not targets then return nil, err end
   local judge = placement.in_territory(cfg.origin, cfg.pitch, function(c) return surface.get_territory_for_chunk(c) end,
@@ -402,7 +430,7 @@ function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
     cells[k] = { bx = t.bx, by = t.by }
   end
   enqueue(jobs.from_parts(parts, game.tick), "blocks", player, surface, cells)
-  return cells, nil, skipped
+  return cells, nil, skipped, waiting
 end
 
 function M.cursor_payload(plan, kind, cfg, id)
