@@ -4,6 +4,7 @@
       "Bash(luacheck .)",
     "Bash(lua test/run.lua)",
       "Bash(sh .claude/hooks/verify.sh)",
+      "Bash(sh .claude/hooks/verify.sh --full)",
       "Bash(git status:*)",
       "Bash(git diff:*)",
       "Bash(git log:*)",
