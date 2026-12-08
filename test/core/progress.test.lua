@@ -36,7 +36,7 @@ TestProgress = {}
 TestProgress["test TC#269 단계 표는 8단계 순서와 단계마다 기술·생산 목표를 갖는다"] = function()
   local ids = {}
   for i, s in ipairs(progress.STAGES) do ids[i] = s.id end
-  lu.assertEquals(ids, { "start", "power", "logistics", "oil", "rail", "robots", "science", "megabase" })
+  lu.assertEquals(ids, { "start", "power", "logistics", "oil", "robots", "rail", "science", "megabase" })
   local s = progress.STAGES
   lu.assertEquals(s[1].techs, { "steam-power", "electronics" })
   lu.assertEquals(s[1].items, { { name = "iron-plate", target = 30 }, { name = "copper-plate", target = 15 } })
@@ -50,9 +50,9 @@ TestProgress["test TC#269 단계 표는 8단계 순서와 단계마다 기술·�
     "oil-processing", "plastics", "advanced-circuit", "sulfur-processing", "engine", "chemical-science-pack",
   })
   lu.assertEquals(s[4].items, { { name = "chemical-science-pack", target = 30 } })
-  lu.assertEquals(s[5].techs, { "railway", "automated-rail-transportation" })
+  lu.assertEquals(s[5].techs, { "construction-robotics", "solar-energy", "electric-energy-accumulators" })
   lu.assertEquals(s[5].items, {})
-  lu.assertEquals(s[6].techs, { "construction-robotics", "solar-energy", "electric-energy-accumulators" })
+  lu.assertEquals(s[6].techs, { "railway", "automated-rail-transportation" })
   lu.assertEquals(s[6].items, {})
   lu.assertEquals(s[7].techs, { "production-science-pack", "utility-science-pack" })
   lu.assertEquals(s[8].techs, {})
@@ -141,8 +141,8 @@ end
 TestProgress["test TC#442 생산 목표가 있는 단계만 10분 평균 안내를 낸다"] = function()
   local result = progress.evaluate({}, {})
   lu.assertEquals(progress.view(result).average, { "afl-progress.average" })
-  local rail = progress.goals_at(5, {}, {})
-  rail.index = 5
+  local rail = progress.goals_at(6, {}, {})
+  rail.index = 6
   lu.assertNil(progress.view(result, rail).average)
   for _, lang in ipairs({ "en", "ko" }) do
     lu.assertTrue(locale_keys(lang)["afl-progress.average"], lang .. " average")
@@ -175,6 +175,49 @@ TestProgress["test TC#444 단계 알림은 기록보다 높은 단계에서만 �
     lu.assertTrue(keys["afl-progress.advanced"], lang .. " advanced")
     lu.assertTrue(keys["afl-progress.advanced-all"], lang .. " advanced-all")
   end
+end
+
+local function through_oil()
+  local researched, production = {}, {}
+  for i = 1, 4 do
+    local stage = progress.STAGES[i]
+    for _, t in ipairs(stage.techs) do researched[t] = true end
+    for _, g in ipairs(stage.items) do production[g.name] = math.max(production[g.name] or 0, g.target) end
+  end
+  return researched, production
+end
+
+TestProgress["test TC#478 4단계를 마친 세력의 다음 단계는 건설 로봇이고 철도는 그 다음이다"] = function()
+  local researched, production = through_oil()
+  local r = progress.evaluate(researched, production)
+  lu.assertEquals({ r.index, r.stage }, { 5, "robots" })
+  researched.railway, researched["automated-rail-transportation"] = true, true
+  r = progress.evaluate(researched, production)
+  lu.assertEquals({ r.index, r.stage }, { 5, "robots" })
+  researched["construction-robotics"], researched["solar-energy"] = true, true
+  researched["electric-energy-accumulators"] = true
+  r = progress.evaluate(researched, production)
+  lu.assertEquals({ r.index, r.stage }, { 7, "science" })
+  researched.railway = nil
+  r = progress.evaluate(researched, production)
+  lu.assertEquals({ r.index, r.stage }, { 6, "rail" })
+end
+
+TestProgress["test TC#479 단계 번호 기록은 1~4단계를 마친 기록 6 이어도 내려가지 않고 7단계에서 알린다"] = function()
+  local researched, production = through_oil()
+  researched.railway, researched["automated-rail-transportation"] = true, true
+  local msg, best = progress.advance(6, progress.evaluate(researched, production))
+  lu.assertNil(msg)
+  lu.assertEquals(best, 6)
+  researched["construction-robotics"], researched["solar-energy"] = true, true
+  researched["electric-energy-accumulators"] = true
+  msg, best = progress.advance(best, progress.evaluate(researched, production))
+  lu.assertEquals(msg, { "afl-progress.advanced", 7, 8, { "afl-progress.stage-science" } })
+  lu.assertEquals(best, 7)
+  researched.railway, researched["automated-rail-transportation"] = nil, nil
+  msg, best = progress.advance(5, progress.evaluate(researched, production))
+  lu.assertEquals(msg, { "afl-progress.advanced", 6, 8, { "afl-progress.stage-rail" } })
+  lu.assertEquals(best, 6)
 end
 
 TestProgress["test TC#276 어댑터 변환은 연구 완료 기술만, 생산 목표 품목마다 통계 값을 담고 통계가 없으면 0 이다"] = function()
@@ -252,8 +295,8 @@ TestProgress["test TC#339 보기는 보이는 단계 제목·다음 할 일 순�
   science.index = 7
   lu.assertEquals(progress.view(result, science).next, 1)
   lu.assertNil(progress.view(result, science).how)
-  local rail = progress.goals_at(5, researched, {})
-  rail.index = 5
+  local rail = progress.goals_at(6, researched, {})
+  rail.index = 6
   lu.assertNil(progress.view(result, rail).tool)
   v = progress.view(progress.evaluate(all_done()))
   lu.assertNil(v.next)
@@ -291,8 +334,8 @@ end
 
 TestProgress["test TC#435 기술 이름 조회가 있으면 목표 줄은 조회한 로캘 이름이고 없으면 technology-name 키다"] = function()
   local names = require("core.names")
-  local shown = progress.goals_at(6, {}, {})
-  shown.index = 6
+  local shown = progress.goals_at(5, {}, {})
+  shown.index = 5
   names.lookup = function(name)
     if name == "electric-energy-accumulators" then return { "technology-name.electric-energy-accumulators-1" } end
   end
@@ -325,5 +368,27 @@ TestProgress["test TC#477 1단계 안내는 결과 칸이 차기 전에 꺼내�
     lu.assertNotNil(v, lang)
     lu.assertStrContains(v, want, false)
     lu.assertNil(v:match("%d"), lang)
+  end
+end
+
+TestProgress["test TC#480 건설 로봇 단계 안내는 다음 단계 철도·블록 유령을, 철도 단계 안내는 로봇이 유령을 짓는다는 구절을 담는다"] = function()
+  local phrase = {
+    en = {
+      ["hint-robots"] = "the next stage's rail and block ghosts",
+      ["how-robots-tech-solar-energy"] = "in the next stage",
+      ["hint-rail"] = "Construction robots build the ghosts",
+    },
+    ko = {
+      ["hint-robots"] = "다음 단계의 철도·블록 유령도 로봇이 짓고",
+      ["how-robots-tech-solar-energy"] = "다음 단계에서 시티블록 격자를 정한 뒤",
+      ["hint-rail"] = "놓은 유령은 __ENTITY__construction-robot__이 짓습니다",
+    },
+  }
+  for lang, keys in pairs(phrase) do
+    for key, want in pairs(keys) do
+      local v = locale_value(lang, "afl-progress", key)
+      lu.assertNotNil(v, lang .. " " .. key)
+      lu.assertStrContains(v, want, false)
+    end
   end
 end
