@@ -22,7 +22,8 @@ M.WINDOW = "afl-window"
 local function alive(e) return e and e.valid end
 
 local EARLY_RESOURCES = require("core.early").RESOURCES
-local STAGES = require("core.progress").STAGES
+local progress = require("core.progress")
+local STAGES = progress.STAGES
 local window = require("core.window")
 local form = require("core.form")
 local city_plan = require("core.city")
@@ -146,7 +147,8 @@ local function progress_tab(pane, r)
   heading(flow, { "afl-gui.city-title" })
   local city = line_row(flow)
   city.add({ type = "label", caption = { "afl-gui.city-target" } })
-  r.city_target = number(city, "afl-city-target", "60")
+  r.city_target = number(city, "afl-city-target", tostring(progress.city_target(1)))
+  r.city_auto = r.city_target.text
   primary(city, "afl-city-calc", { "afl-gui.city-calc" })
   local rail = line_row(flow)
   rail.add({ type = "label", caption = { "afl-gui.city-distance" } })
@@ -544,6 +546,9 @@ function M.show_progress(player, view)
   say(r.stage_how, view.how)
   say(r.stage_hint, view.hint)
   if alive(r.stage_pick) then r.stage_pick.selected_index = view.shown end
+  if alive(r.city_target) and view.city_target then
+    r.city_target.text, r.city_auto = progress.city_text(r.city_target.text, r.city_auto, view.city_target)
+  end
   for id, f in pairs(r.tools or {}) do
     if alive(f) then f.visible = id == view.tool end
   end
