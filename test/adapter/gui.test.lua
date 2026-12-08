@@ -406,3 +406,31 @@ TestGui["test TC#521 재료 탭 빈 상태·세는 중 문구는 표 밖 한 줄
   gui.fill_materials(player, {})
   lu.assertFalse(r.materials.visible)
 end
+
+TestGui["test TC#522 종류를 바꾸면 기본값인 목표만 새 종류의 기본값으로 바뀐다"] = function()
+  local _, r, gui, player = open_window()
+  lu.assertEquals(r.target.text, "60")
+  r.kind.selected_index = 5
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "3")
+  r.kind.selected_index = 1
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "60")
+  r.kind.selected_index = 3
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "60")
+  r.target.text = "25"
+  r.kind.selected_index = 5
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "25")
+end
+
+TestGui["test TC#523 마지막 입력에 목표가 없으면 저장된 종류의 기본 목표로 연다"] = function()
+  local function opened(last)
+    local _, r = open_window(function(env) env.storage.players[1] = { last_input = last } end)
+    return r.target.text
+  end
+  lu.assertEquals(opened({ kind = "depot" }), "3")
+  lu.assertEquals(opened({ kind = "production" }), "60")
+  lu.assertEquals(opened({ kind = "depot", target = 5 }), "5")
+end
