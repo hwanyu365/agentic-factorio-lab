@@ -369,6 +369,29 @@ function F.mining(overrides)
   return input
 end
 
+function F.wells(list)
+  local tiles = {}
+  for i, w in ipairs(list) do tiles[i] = { x = w[1], y = w[2], amount = w[3] or 300000 } end
+  return tiles
+end
+
+function F.crude_mining(overrides)
+  local input = F.mining({
+    target = 100000,
+    drill = { name = "pumpjack", w = 3, speed = 1, radius = 0.49 },
+    resource = {
+      name = "crude-oil", mining_time = 1, fluid = true, per_cycle = 10, infinite = true,
+      normal = 300000, minimum = 60000,
+      tiles = F.wells({ { 20, 20, 600000 }, { 40, 30 }, { 60, 50, 150000 }, { 30, 70, 30000 } }),
+    },
+    pump = { name = "pump", speed = 1200 },
+    pipe = "pipe",
+    pipe_to_ground = { name = "pipe-to-ground", max = 10 },
+  })
+  for k, v in pairs(overrides or {}) do input[k] = v end
+  return input
+end
+
 function F.consumers()
   return {
     ["assembling-machine-2"] = true,
@@ -376,6 +399,7 @@ function F.consumers()
     ["inserter"] = true,
     ["long-handed-inserter"] = true,
     ["electric-mining-drill"] = true,
+    ["pumpjack"] = true,
     ["chemical-plant"] = true,
     ["oil-refinery"] = true,
     ["foundry"] = true,

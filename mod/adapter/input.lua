@@ -519,6 +519,13 @@ function M.mining(force, surface, cfg, request)
   add_buildings(input, { drill.name }, items)
   input.resource = { name = res.name, mining_time = res.mineable_properties.mining_time, tiles = {} }
   input.mining_prod = force.mining_drill_productivity_bonus
+  local product = (res.mineable_properties.products or {})[1]
+  if product and product.type == "fluid" then
+    if not fluid_buildings(input, items) then return nil, { code = "no_machine" } end
+    local r = input.resource
+    r.fluid, r.per_cycle, r.infinite = true, product.amount or 1, res.infinite_resource
+    r.normal, r.minimum = res.normal_resource_amount, res.minimum_resource_amount
+  end
   return input
 end
 
@@ -616,9 +623,14 @@ function M.for_block(base, surface, cfg, bx, by)
   if base.kind == "mining" then
     local tiles = {}
     for _, e in pairs(surface.find_entities_filtered({ area = area, type = "resource", name = base.resource.name })) do
-      tiles[#tiles + 1] = { x = math.floor(e.position.x - o.x), y = math.floor(e.position.y - o.y) }
+      tiles[#tiles + 1] = {
+        x = math.floor(e.position.x - o.x), y = math.floor(e.position.y - o.y),
+        amount = base.resource.fluid and e.amount or nil,
+      }
     end
-    input.resource = { name = base.resource.name, mining_time = base.resource.mining_time, tiles = tiles }
+    input.resource = {}
+    for k, v in pairs(base.resource) do input.resource[k] = v end
+    input.resource.tiles = tiles
   end
   return input
 end
