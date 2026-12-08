@@ -1742,6 +1742,14 @@ local function drill_reaches(drill, x0, y0, tiles)
   return false
 end
 
+-- 무한 자원은 우물 양이 수율이다 → amount 를 빼면 기본 양(수율 100%) 기준이다.
+function M.drill_rate(input, amount)
+  local r = input.resource
+  local yield = 1
+  if r.infinite then yield = math.max(amount or r.normal, r.minimum or 0) / r.normal end
+  return input.drill.speed * (1 + (input.mining_prod or 0)) / r.mining_time * (r.per_cycle or 1) * yield * 60
+end
+
 local function mining(input, f)
   local drill = input.drill
   local w = drill.w
@@ -1765,7 +1773,7 @@ local function mining(input, f)
     end
   end
   if #slots == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
-  local per_machine = drill.speed * (1 + (input.mining_prod or 0)) / input.resource.mining_time * 60
+  local per_machine = M.drill_rate(input)
   -- 채굴기는 벨트의 가까운 줄에 놓아 첫 열 쌍 위쪽 채굴기만 결과 간선의 다른 한 줄을 쓴다.
   local half = f.P / 2
   local e = math.min(per_machine, half)
@@ -1818,6 +1826,201 @@ local function mining(input, f)
     capacity = capacity,
     limits = limits,
     per_machine = per_machine,
+    blocks_needed = math.ceil(input.target / capacity),
+    blocks = { { entities = lay.entities, tracks = lay.tracks } },
+  }
+end
+
+-- 펌프잭 출력 칸: 원형 출력 연결 (1, −1) 북향을 방향대로 돌린 칸 (왼쪽 위 기준).
+local JACK_OUT = {
+  { dir = "north", dx = 2, dy = -1 }, { dir = "east", dx = 3, dy = 2 },
+  { dir = "south", dx = 0, dy = 3 }, { dir = "west", dx = -1, dy = 0 },
+}
+local NEAR = { { 0, -1 }, { 1, 0 }, { 0, 1 }, { -1, 0 } }
+
+local function fluid_wells(input, f)
+  local L, C, res = f.L, f.C, input.resource
+  local wells = {}
+  for _, t in ipairs(res.tiles) do
+    local x0, y0 = t.x - 1, t.y - 1
+    if x0 >= C and x0 + 2 <= L - C - 1 and y0 >= C and y0 + 2 <= L - 8 then
+      wells[#wells + 1] = { x0 = x0, y0 = y0, rate = M.drill_rate(input, t.amount) }
+    end
+  end
+  table.sort(wells, function(a, b)
+    if a.rate ~= b.rate then return a.rate > b.rate end
+    if a.y0 ~= b.y0 then return a.y0 < b.y0 end
+    return a.x0 < b.x0
+  end)
+  return wells
+end
+
+-- 망 칸에서 빈 칸으로 넓혀 가며 거리와 되짚을 칸을 남긴다.
+local function pipe_field(lay, f, net, jack)
+  local L, C = f.L, f.C
+  local function open(x, y)
+    if x < C or x > L - C - 1 or y < C or y > L - 5 then return false end
+    if x >= jack.x0 and x <= jack.x0 + 2 and y >= jack.y0 and y <= jack.y0 + 2 then return false end
+    return lay:free(x, y, 1, 1)
+  end
+  local dist, back, queue, head = {}, {}, {}, 1
+  for _, c in ipairs(net) do
+    for _, d in ipairs(NEAR) do
+      local x, y = c[1] + d[1], c[2] + d[2]
+      local k = cell(x, y)
+      if not dist[k] and open(x, y) then
+        dist[k] = 1
+        queue[#queue + 1] = { x, y }
+      end
+    end
+  end
+  while head <= #queue do
+    local x, y = queue[head][1], queue[head][2]
+    head = head + 1
+    for _, d in ipairs(NEAR) do
+      local nx, ny = x + d[1], y + d[2]
+      local k = cell(nx, ny)
+      if not dist[k] and open(nx, ny) then
+        dist[k] = dist[cell(x, y)] + 1
+        back[k] = { x, y }
+        queue[#queue + 1] = { nx, ny }
+      end
+    end
+  end
+  return dist, back
+end
+
+local function free_near(lay, x, y)
+  for _, d in ipairs(NEAR) do
+    if lay:free(x + d[1], y + d[2], 1, 1) then return x + d[1], y + d[2] end
+  end
+end
+
+local function pole_gap(a, b) return math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) end
+
+local function joined(poles, before, wire)
+  local reach, queue = {}, {}
+  for i = 1, before do reach[i], queue[#queue + 1] = true, i end
+  local head = 1
+  while head <= #queue do
+    local a = poles[queue[head]]
+    head = head + 1
+    for i = before + 1, #poles do
+      if not reach[i] and pole_gap(a, poles[i]) <= wire then reach[i], queue[#queue + 1] = true, i end
+    end
+  end
+  for i = before + 1, #poles do
+    if not reach[i] then return false end
+  end
+  return true
+end
+
+-- 펌프잭 옆 전주가 없거나 새 전주가 기존 망에 닿지 않으면 거짓이다.
+local function connect_jack(lay, path)
+  local wire = lay.input.pole.wire
+  local before = #lay.poles
+  local jx, jy = free_near(lay, path[1][1], path[1][2])
+  if not jx then return false end
+  lay:pole(jx, jy)
+  local last = lay.poles[#lay.poles]
+  for i = 2, #path do
+    local c = path[i]
+    if not last or pole_gap(last, { x = c[1], y = c[2] }) >= wire - 2 then
+      local px, py = free_near(lay, c[1], c[2])
+      if px then
+        lay:pole(px, py)
+        last = lay.poles[#lay.poles]
+      end
+    end
+  end
+  local linked = false
+  for i = 1, before do
+    if pole_gap(lay.poles[i], last) <= wire then linked = true end
+  end
+  if not linked then
+    local tail = path[#path]
+    local px, py = free_near(lay, tail[1], tail[2])
+    if px then lay:pole(px, py) end
+  end
+  return joined(lay.poles, before, wire)
+end
+
+local function rollback(lay, entities, poles)
+  for i = #lay.entities, entities + 1, -1 do
+    local e = lay.entities[i]
+    for x = e.x, e.x + e.w - 1 do
+      for y = e.y, e.y + e.h - 1 do lay.used[cell(x, y)] = nil end
+    end
+    lay.entities[i] = nil
+  end
+  for i = #lay.poles, poles + 1, -1 do lay.poles[i] = nil end
+end
+
+local function build_fluid_mining(input, f, wells, limit)
+  local L, C = f.L, f.C
+  local lay = new_layout(input, f)
+  lay.poles = {}
+  local south_pole_y, pump_x = lay:station("load", input.resource.name, { pumps = true, kind = "fluid" })
+  local net = {}
+  for x = pump_x, L - C - 2 do
+    lay:add(input.pipe, x, south_pole_y + 1, 1, 1)
+    net[#net + 1] = { x, south_pole_y + 1 }
+  end
+  lay:pole_row(south_pole_y, C, L - C - 2)
+  local placed = {}
+  for _, w in ipairs(wells) do
+    if limit and #placed >= limit then break end
+    if lay:free(w.x0, w.y0, 3, 3) then
+      local dist, back = pipe_field(lay, f, net, w)
+      local best
+      for _, o in ipairs(JACK_OUT) do
+        local d = dist[cell(w.x0 + o.dx, w.y0 + o.dy)]
+        if d and (not best or d < best.d) then best = { d = d, o = o } end
+      end
+      if best then
+        local path, x, y = {}, w.x0 + best.o.dx, w.y0 + best.o.dy
+        while x do
+          path[#path + 1] = { x, y }
+          local b = back[cell(x, y)]
+          if b then x, y = b[1], b[2] else x = nil end
+        end
+        local entities, poles, nets = #lay.entities, #lay.poles, #net
+        lay:add(input.drill.name, w.x0, w.y0, 3, 3, best.o.dir)
+        for _, c in ipairs(path) do
+          lay:add(input.pipe, c[1], c[2], 1, 1)
+          net[#net + 1] = c
+        end
+        if connect_jack(lay, path) then
+          placed[#placed + 1] = w
+        else
+          rollback(lay, entities, poles)
+          for i = #net, nets + 1, -1 do net[i] = nil end
+        end
+      end
+    end
+  end
+  return lay, placed
+end
+
+local function fluid_mining(input, f)
+  local wells = fluid_wells(input, f)
+  local _, all = build_fluid_mining(input, f, wells)
+  if #all == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
+  local sum = 0
+  for _, w in ipairs(all) do sum = sum + w.rate end
+  local pump = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
+  local limits = { machine = sum, output = pump }
+  local capacity = math.min(sum, pump)
+  local want, n, got = math.min(input.target, capacity), 0, 0
+  while n < #all and got < want - 1e-9 do
+    n = n + 1
+    got = got + all[n].rate
+  end
+  local lay = build_fluid_mining(input, f, all, n)
+  return {
+    capacity = capacity,
+    limits = limits,
+    per_machine = M.drill_rate(input),
     blocks_needed = math.ceil(input.target / capacity),
     blocks = { { entities = lay.entities, tracks = lay.tracks } },
   }
@@ -1975,6 +2178,13 @@ function M.unlock_error(input)
   local chain = refinery_of(input)
   if chain then return product_error(input, chain) or first_locked(input, refinery_needs(input, chain)) end
   local needs = {}
+  if input.kind == "mining" and input.resource.fluid then
+    needs = { input.drill.name, input.pole.name, input.rail, input.stop, input.signal }
+    if input.planet == "fulgora" and input.rod then needs[#needs + 1] = input.rod.name end
+    needs[#needs + 1] = input.pump.name
+    needs[#needs + 1] = input.pipe
+    return first_locked(input, needs)
+  end
   if input.kind == "mining" then
     needs[#needs + 1] = input.drill.name
   else
@@ -2021,7 +2231,9 @@ function M.generate(input)
     local locked = M.unlock_error(input)
     if locked then return nil, locked end
     local f = frame(input)
-    if input.kind == "mining" then
+    if input.kind == "mining" and input.resource.fluid then
+      plan, err = fluid_mining(input, f)
+    elseif input.kind == "mining" then
       plan, err = mining(input, f)
     else
       plan, err = production(input, f)

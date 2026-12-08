@@ -5032,3 +5032,172 @@ TestBlock["test TC#384 싣는 유체가 없거나 석유 가스면 기존 정유
     lu.assertNotNil(text:find("\nbyproduct=", 1, true), lang .. " byproduct")
   end
 end
+
+local CRUDE_OUT = {
+  north = function(e) return e.x + 2, e.y - 1 end,
+  east = function(e) return e.x + 3, e.y + 2 end,
+  south = function(e) return e.x, e.y + 3 end,
+  west = function(e) return e.x - 1, e.y end,
+}
+
+local function crude_parts(input, entities)
+  local jacks, pumps, pipes = {}, {}, {}
+  for _, e in ipairs(entities) do
+    if e.name == input.drill.name then jacks[#jacks + 1] = e end
+    if e.name == input.pump.name then pumps[#pumps + 1] = e end
+    if e.name == input.pipe then pipes[cell_key(e.x, e.y)] = true end
+  end
+  return jacks, pumps, pipes
+end
+
+local function well_set(jacks)
+  local out = {}
+  for _, e in ipairs(jacks) do out[#out + 1] = cell_key(e.x + 1, e.y + 1) end
+  table.sort(out)
+  return out
+end
+
+TestBlock["test TC#388 유체 자원 블록은 우물 가운데 펌프잭·r 큰 순·겹침과 틀 밖 우물 건너뛰기·남쪽 유체 적재만 둔다"] = function()
+  for _, pitch in ipairs({ 100, 102 }) do
+    local tiles = F.wells({ { 20, 20, 600000 }, { 40, 30 }, { 41, 31, 200000 }, { 60, 50, 150000 }, { 13, 40 } })
+    local input = F.crude_mining({ pitch = pitch })
+    input.resource.tiles = tiles
+    local plan = assert_inside_frame(input)
+    local entities = plan.blocks[1].entities
+    local jacks = crude_parts(input, entities)
+    lu.assertEquals(well_set(jacks), { cell_key(20, 20), cell_key(40, 30), cell_key(60, 50) })
+    local used = {}
+    local stops = {}
+    for _, e in ipairs(entities) do
+      lu.assertFalse(e.name == input.belt.name or e.name == input.inserter or e.name == input.splitter, e.name)
+      if e.name == input.stop then stops[#stops + 1] = e.tags.station end
+      if not BAND[e.name] then
+        for x = e.x, e.x + e.w - 1 do
+          for y = e.y, e.y + e.h - 1 do
+            lu.assertNil(used[cell_key(x, y)], e.name .. " overlaps at " .. x .. "," .. y)
+            used[cell_key(x, y)] = e.name
+          end
+        end
+      end
+    end
+    lu.assertEquals(stops, { station.name("load", "crude-oil", "fluid") })
+  end
+end
+
+TestBlock["test TC#388 목표가 작으면 r 큰 우물부터 합이 목표 이상이 될 때까지만 펌프잭을 놓는다"] = function()
+  local plan = assert(block.generate(F.crude_mining({ target = 1000 })))
+  local input = F.crude_mining()
+  local jacks = crude_parts(input, plan.blocks[1].entities)
+  lu.assertEquals(well_set(jacks), { cell_key(20, 20) })
+end
+
+TestBlock["test TC#389 유체 채굴 블록은 펌프잭 출력 칸·펌프 입력 칸이 배관 한 망이고 전력이 닿는다"] = function()
+  local input = F.crude_mining()
+  local plan = assert(block.generate(input))
+  local jacks, pumps, pipes = crude_parts(input, plan.blocks[1].entities)
+  lu.assertEquals(#jacks, 4)
+  local starts = {}
+  for _, j in ipairs(jacks) do
+    local x, y = CRUDE_OUT[j.direction](j)
+    lu.assertTrue(pipes[cell_key(x, y)], "jack " .. j.x .. "," .. j.y .. " output " .. x .. "," .. y)
+    starts[#starts + 1] = cell_key(x, y)
+  end
+  lu.assertTrue(#pumps > 0)
+  for _, p in ipairs(pumps) do
+    lu.assertEquals(p.direction, "south")
+    starts[#starts + 1] = cell_key(p.x, p.y - 1)
+    lu.assertTrue(pipes[cell_key(p.x, p.y - 1)], "pump input " .. p.x)
+  end
+  local seen, stack = { [starts[1]] = true }, { starts[1] }
+  while #stack > 0 do
+    local k = table.remove(stack)
+    local x, y = k:match("(-?%d+),(-?%d+)")
+    x, y = tonumber(x), tonumber(y)
+    for _, d in pairs(FSTEP) do
+      local n = cell_key(x + d[1], y + d[2])
+      if pipes[n] and not seen[n] then seen[n] = true stack[#stack + 1] = n end
+    end
+  end
+  for _, k in ipairs(starts) do lu.assertTrue(seen[k], "not connected " .. k) end
+  assert_powered(input)
+  assert_powered(F.crude_mining({ pole = F.MEDIUM_POLE }))
+end
+
+TestBlock["test TC#388 전주를 기존 망에 이을 수 없는 우물은 펌프잭·배관·전주를 놓지 않는다"] = function()
+  local input = F.crude_mining({ pole = { name = "small-electric-pole", supply = 2.5, wire = 0.5 } })
+  local plan, err = block.generate(input)
+  lu.assertNil(plan)
+  lu.assertEquals(err.reason, "no_resource")
+end
+
+TestBlock["test TC#389 우물이 빽빽해도 놓인 펌프잭은 모두 배관에 닿고 전주는 한 망이다"] = function()
+  local list = {}
+  for x = 16, 64, 4 do
+    for y = 16, 76, 4 do list[#list + 1] = { x, y, 300000 + x * 1000 + y } end
+  end
+  local input = F.crude_mining({ target = 1e9 })
+  input.resource.tiles = F.wells(list)
+  local plan = assert(block.generate(input))
+  local jacks, _, pipes = crude_parts(input, plan.blocks[1].entities)
+  lu.assertTrue(#jacks > 3)
+  for _, j in ipairs(jacks) do
+    local x, y = CRUDE_OUT[j.direction](j)
+    lu.assertTrue(pipes[cell_key(x, y)], "jack " .. j.x .. "," .. j.y)
+  end
+  local poles = {}
+  for _, e in ipairs(plan.blocks[1].entities) do
+    if e.name == input.pole.name then poles[#poles + 1] = e end
+  end
+  local reach, queue, head = { [1] = true }, { 1 }, 1
+  while head <= #queue do
+    local a = poles[queue[head]]
+    head = head + 1
+    for i, b in ipairs(poles) do
+      if not reach[i] and math.sqrt((a.x - b.x) ^ 2 + (a.y - b.y) ^ 2) <= input.pole.wire then
+        reach[i], queue[#queue + 1] = true, i
+      end
+    end
+  end
+  lu.assertEquals(#queue, #poles)
+  assert_powered(input)
+end
+
+TestBlock["test TC#390 유체 채굴 우물당 r 은 수율·생산성 식이고 용량은 min(r 합, 펌프 양)이다"] = function()
+  local input = F.crude_mining({ mining_prod = 0.1 })
+  lu.assertAlmostEquals(block.drill_rate(input, 300000), 660, 1e-9)
+  lu.assertAlmostEquals(block.drill_rate(input, 600000), 1320, 1e-9)
+  lu.assertAlmostEquals(block.drill_rate(input, 30000), 132, 1e-9)
+  local finite = F.crude_mining()
+  finite.resource.infinite = false
+  lu.assertAlmostEquals(block.drill_rate(finite, 30000), 600, 1e-9)
+  local plan = assert(block.generate(F.crude_mining({ target = 5000 })))
+  lu.assertAlmostEquals(plan.capacity, 600 * (2 + 1 + 0.5 + 0.2), 1e-9)
+  lu.assertAlmostEquals(plan.per_machine, 600, 1e-9)
+  lu.assertEquals(plan.blocks_needed, 3)
+  local pump = 3 * (35 / 7 - 1) * 1200 * 60
+  local small = F.crude_mining({ target = 5000, pump = { name = "pump", speed = 1200 * 2000 / pump } })
+  plan = assert(block.generate(small))
+  lu.assertAlmostEquals(plan.capacity, 2000, 1e-6)
+  lu.assertAlmostEquals(plan.limits.output, 2000, 1e-6)
+  local none = F.crude_mining()
+  none.resource.tiles = {}
+  local p, err = block.generate(none)
+  lu.assertFalse(p ~= nil)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "no_resource" })
+end
+
+TestBlock["test TC#391 유체 채굴 해금 검사는 채굴기·전주·선로·정거장·신호·펌프·배관 순이고 벨트·인서터는 보지 않는다"] = function()
+  local cases = {
+    { { "pumpjack", "small-electric-pole" }, "tech-pumpjack" },
+    { { "small-electric-pole", "straight-rail" }, "tech-small-electric-pole" },
+    { { "rail-signal", "pump" }, "tech-rail-signal" },
+    { { "pump", "pipe" }, "tech-pump" },
+    { { "pipe" }, "tech-pipe" },
+  }
+  for i, c in ipairs(cases) do
+    local plan, err = block.generate(F.crude_mining(with_locked(c[1])))
+    lu.assertFalse(plan ~= nil, "case " .. i)
+    lu.assertEquals(err, { code = "locked", tech = c[2] }, "case " .. i)
+  end
+  lu.assertNotNil(block.generate(F.crude_mining(with_locked({ "transport-belt", "splitter", "inserter" }))))
+end
