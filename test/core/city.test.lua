@@ -254,7 +254,7 @@ TestCity["test TC#379 정유 판정은 정유 모양 레시피를 이름순으�
   end
   lu.assertEquals(city.refinery("petroleum-gas", { aop, basic, alt }, cracking), "b-oil")
   lu.assertEquals(asked, { "a-oil", "b-oil" })
-  lu.assertNil(city.refinery("heavy-oil", { aop }, cracking))
+  lu.assertNil(city.refinery("light-oil", { aop }, cracking))
   lu.assertEquals(asked, { "a-oil", "b-oil", "b-oil" })
   lu.assertNil(city.refinery("petroleum-gas", { basic }, cracking))
   local locked_first = {
@@ -273,6 +273,50 @@ TestCity["test TC#379 정유 판정은 정유 모양 레시피를 이름순으�
   end
   lu.assertEquals(shaped, cracks)
   lu.assertEquals(block.refinery_chain(aop, shaped), block.refinery_chain(aop, mixed))
+end
+
+TestCity["test TC#412 정유 판정은 사슬의 첫 결과(중유)에도 같은 레시피와 싣는 유체를 낸다"] = function()
+  local function fl(name, box) return { type = "fluid", name = name, amount = 10, box = box } end
+  local function rec(name, ins, outs) return { name = name, energy = 1, ingredients = ins, results = outs } end
+  local aop = rec("b-oil", { fl("water", 1), fl("crude-oil", 2) },
+    { fl("heavy-oil", 1), fl("light-oil", 2), fl("petroleum-gas", 3) })
+  local cracks = {
+    { recipe = rec("hc", { fl("water", 1), fl("heavy-oil", 2) }, { fl("light-oil", 1) }) },
+    { recipe = rec("lc", { fl("water", 1), fl("light-oil", 2) }, { fl("petroleum-gas", 1) }) },
+  }
+  local function cracking() return cracks end
+  local name, chain, product = city.refinery("heavy-oil", { aop }, cracking)
+  lu.assertEquals(name, "b-oil")
+  lu.assertEquals(chain.x, "heavy-oil")
+  lu.assertEquals(product, "heavy-oil")
+  local gas, _, none = city.refinery("petroleum-gas", { aop }, cracking)
+  lu.assertEquals(gas, "b-oil")
+  lu.assertNil(none)
+  lu.assertNil(city.refinery("light-oil", { aop }, cracking))
+end
+
+TestCity["test TC#412 메가시티 보기에서 싣는 유체를 낸 정유 줄의 [블록] 은 그 유체를 담고 재료 비를 더한다"] = function()
+  local r = {
+    rows = {},
+    raw = {
+      { item = "petroleum-gas", kind = "fluid", rate = 1000 },
+      { item = "heavy-oil", kind = "fluid", rate = 200 },
+    },
+  }
+  local function res(item) if item == "crude-oil" then return item end end
+  local v = city.view(r, res, nil, function(item)
+    if item == "petroleum-gas" then
+      return { recipe = "advanced-oil-processing", feed = { ["crude-oil"] = 1 } }
+    end
+    if item == "heavy-oil" then
+      return { recipe = "advanced-oil-processing", product = "heavy-oil", feed = { ["crude-oil"] = 4 } }
+    end
+  end)
+  lu.assertEquals(v.raw[1].action, { kind = "production", name = "advanced-oil-processing", target = 1000 })
+  lu.assertEquals(v.raw[2].action,
+    { kind = "production", name = "advanced-oil-processing", target = 200, product = "heavy-oil" })
+  lu.assertEquals(v.raw[3].item, "crude-oil")
+  lu.assertEquals(v.raw[3].rate, 1800)
 end
 
 TestCity["test TC#409 정유 블록이 쓰는 원유는 새 원료 줄로, 물은 있는 물 줄에 더한다"] = function()
