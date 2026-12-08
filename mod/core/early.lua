@@ -21,7 +21,10 @@ function M.inputs(resource, target, protos)
       out = vector(d.vector_to_place_result), energy = d.max_energy_usage and d.max_energy_usage * 60 }
   end
   local f = protos.furnace
-  if f then a.furnace = { name = f.name, w = f.tile_width, h = f.tile_height, speed = f.crafting_speed } end
+  if f then
+    a.furnace = { name = f.name, w = f.tile_width, h = f.tile_height, speed = f.crafting_speed,
+      energy = f.max_energy_usage and f.max_energy_usage * 60 }
+  end
   local r = protos.recipe
   if r then a.smelt = { energy = r.energy, amount = r.products[1].amount } end
   if protos.chest then a.chest = { name = protos.chest.name } end
@@ -102,8 +105,13 @@ function M.generate(a)
     }
   end
   local receiver = chest and a.chest.name or a.furnace.name
+  local receiver_energy = chest and 0 or a.furnace.energy
+  local fuel_per_min
+  if a.drill.energy and receiver_energy and a.fuel then
+    fuel_per_min = pairs * (a.drill.energy + receiver_energy) * 60 / a.fuel
+  end
   return {
-    pairs = pairs, per_pair = per_pair,
+    pairs = pairs, per_pair = per_pair, fuel_per_min = fuel_per_min,
     drills = { name = a.drill.name, count = pairs },
     receivers = { name = receiver, count = pairs },
     entities = layout(a, pairs),
@@ -121,13 +129,21 @@ end
 function M.view(r, have)
   if not r.receivers then return view_self(r, have) end
   local drill, receiver = { "entity-name." .. r.drills.name }, { "entity-name." .. r.receivers.name }
-  local result = { "afl-early.result", r.drills.count, drill, receiver, r.receivers.count, r.per_pair }
-  if not have then return result end
-  local short = have.drills < r.drills.count or have.receivers < r.receivers.count
-  return { "", result, "\n", {
-    short and "afl-early.short" or "afl-early.have",
-    drill, have.drills, r.drills.count, receiver, have.receivers, r.receivers.count,
-  } }
+  local lines = { "", { "afl-early.result", r.drills.count, drill, receiver, r.receivers.count, r.per_pair } }
+  if r.fuel_per_min then
+    lines[#lines + 1] = "\n"
+    lines[#lines + 1] = { "afl-early.fuel", math.floor(r.fuel_per_min * 100 + 0.5) / 100 }
+  end
+  if have then
+    local short = have.drills < r.drills.count or have.receivers < r.receivers.count
+    lines[#lines + 1] = "\n"
+    lines[#lines + 1] = {
+      short and "afl-early.short" or "afl-early.have",
+      drill, have.drills, r.drills.count, receiver, have.receivers, r.receivers.count,
+    }
+  end
+  if #lines == 2 then return lines[2] end
+  return lines
 end
 
 function M.cursor_result(r)

@@ -253,6 +253,40 @@ TestEarly["test TC#419 원형 값 변환은 드릴 최대 소비 전력과 석�
   lu.assertEquals({ a.drill.energy, a.fuel }, { 150000, 4000000 })
 end
 
+TestEarly["test TC#421 철·구리·돌은 배치 전체의 분당 석탄 소비를 내고 석탄·값 없음은 내지 않는다"] = function()
+  local furnace = { name = "stone-furnace", w = 2, h = 2, speed = 1, energy = 90000 }
+  lu.assertEquals(early.generate(args({ furnace = furnace })).fuel_per_min, 7.2)
+  lu.assertAlmostEquals(early.generate(args({ furnace = furnace, target = 45 })).fuel_per_min, 10.8, 1e-9)
+  lu.assertEquals(early.generate(args({ resource = "stone" })).fuel_per_min, 4.5)
+  lu.assertNil(early.generate(args({ resource = "coal", furnace = furnace })).fuel_per_min)
+  lu.assertNil(early.generate(args()).fuel_per_min)
+  local a = args({ furnace = furnace })
+  a.fuel = nil
+  lu.assertNil(early.generate(a).fuel_per_min)
+  a = args({ resource = "stone" })
+  a.drill.energy = nil
+  lu.assertNil(early.generate(a).fuel_per_min)
+end
+
+TestEarly["test TC#422 연료 줄은 결과 줄과 가진 수 줄 사이에 오고 소수 둘째 자리로 반올림한다"] = function()
+  local r = early.generate(args({ furnace = { name = "stone-furnace", w = 2, h = 2, speed = 1, energy = 90000 } }))
+  local drill, furnace = { "entity-name.burner-mining-drill" }, { "entity-name.stone-furnace" }
+  local result, fuel = { "afl-early.result", 2, drill, furnace, 2, 15 }, { "afl-early.fuel", 7.2 }
+  lu.assertEquals(early.view(r), { "", result, "\n", fuel })
+  lu.assertEquals(early.view(r, { drills = 1, receivers = 1 }),
+    { "", result, "\n", fuel, "\n", { "afl-early.short", drill, 1, 2, furnace, 1, 2 } })
+  r.fuel_per_min = 2.0 / 3
+  lu.assertEquals(early.view(r), { "", result, "\n", { "afl-early.fuel", 0.67 } })
+  for _, lang in ipairs({ "en", "ko" }) do lu.assertTrue(locale_keys(lang)["afl-early.fuel"], lang) end
+end
+
+TestEarly["test TC#423 원형 값 변환은 용광로 최대 소비 전력을 옮긴다"] = function()
+  local a = early.inputs("iron-ore", 30, {
+    furnace = { name = "stone-furnace", tile_width = 2, tile_height = 2, crafting_speed = 1, max_energy_usage = 1500 },
+  })
+  lu.assertEquals(a.furnace.energy, 90000)
+end
+
 TestEarly["test TC#291 초반 배치 모듈은 게임 전역을 쓰지 않는다"] = function()
   local text = io.open("mod/core/early.lua"):read("*a")
   for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do

@@ -799,6 +799,7 @@ local function early_protos(resource)
   if f then
     out.furnace = {
       name = f.name, tile_width = f.tile_width, tile_height = f.tile_height, crafting_speed = f.get_crafting_speed(),
+      max_energy_usage = f.get_max_energy_usage(),
     }
   end
   local recipe = early.SMELT[resource] and prototypes.recipe[early.SMELT[resource]]
