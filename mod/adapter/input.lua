@@ -849,13 +849,13 @@ function M.trains(force, distance, fuel_name)
   })
 end
 
-local function unlocked_cracking(force, recipe)
+local function cracking_candidates(force, recipe)
   local out = {}
   for _, r in ipairs(recipe.results) do
     local filters = { { filter = "has-ingredient-fluid", elem_filters = { { filter = "name", name = r.name } } } }
     for name, p in pairs(prototypes.get_recipe_filtered(filters)) do
-      if not p.hidden and not p.parameter and force.recipes[name].enabled then
-        out[#out + 1] = { name = name, recipe = recipe_table(p) }
+      if not p.hidden and not p.parameter then
+        out[#out + 1] = { name = name, recipe = recipe_table(p), enabled = force.recipes[name].enabled }
       end
     end
   end
@@ -870,7 +870,7 @@ function M.refinery(force)
     return tables[name]
   end
   local function cracking_of(t)
-    cracks[t.name] = cracks[t.name] or unlocked_cracking(force, t)
+    cracks[t.name] = cracks[t.name] or cracking_candidates(force, t)
     return cracks[t.name]
   end
   return function(fluid)

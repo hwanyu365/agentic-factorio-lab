@@ -252,4 +252,11 @@ TestCity["test TC#379 정유 판정은 정유 모양 레시피를 이름순으�
   lu.assertNil(city.refinery("heavy-oil", { aop }, cracking))
   lu.assertEquals(asked, { "a-oil", "b-oil", "b-oil" })
   lu.assertNil(city.refinery("petroleum-gas", { basic }, cracking))
+  local locked_first = {
+    { recipe = rec("a-hc", { fl("water", 1), fl("heavy-oil", 2) }, { fl("light-oil", 1) }), enabled = false },
+    cracks[1], cracks[2],
+  }
+  lu.assertNil(city.refinery("petroleum-gas", { aop }, function() return locked_first end))
+  locked_first[1].enabled = true
+  lu.assertEquals(city.refinery("petroleum-gas", { aop }, function() return locked_first end), "b-oil")
 end

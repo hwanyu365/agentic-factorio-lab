@@ -75,7 +75,9 @@ function M.refinery(fluid, candidates, cracking)
   table.sort(shaped, function(a, b) return a.name < b.name end)
   for _, t in ipairs(shaped) do
     local chain = block.refinery_chain(t, cracking(t))
-    if chain and chain.z == fluid then return t.name end
+    if chain and chain.z == fluid and chain.x_crack.enabled ~= false and chain.y_crack.enabled ~= false then
+      return t.name
+    end
   end
   return nil
 end
