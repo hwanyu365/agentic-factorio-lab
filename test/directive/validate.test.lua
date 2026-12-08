@@ -63,9 +63,35 @@ TestDirectiveValidate["test TC#34 올바른 지시서는 검사를 통과하고 
   lu.assertEquals(#result.preview, #d.actions)
   lu.assertEquals(result.preview[1], {
     index = 1, type = "place_block", surface = "nauvis", bx = 3, by = -1, approval = "button",
+    kind = "production", recipe = "iron-plate", per_minute = 900,
   })
-  lu.assertEquals(result.preview[6], { index = 6, type = "todo", approval = "button" })
+  lu.assertEquals(result.preview[6], { index = 6, type = "todo", approval = "button", text = "철판 증설" })
   lu.assertEquals(result.preview[8].approval, "item")
+end
+
+TestDirectiveValidate["test TC#512 미리보기 항목은 동작마다 승인 판단에 쓸 대상 값을 싣는다"] = function()
+  local d = directive()
+  d.actions[1].product = "steam"
+  local result = validate.inspect("{}", function() return d end, ctx())
+  lu.assertTrue(result.ok)
+  local p = result.preview
+  lu.assertEquals(p[1], {
+    index = 1, type = "place_block", surface = "nauvis", bx = 3, by = -1, approval = "button",
+    kind = "production", recipe = "iron-plate", product = "steam", per_minute = 900,
+  })
+  lu.assertEquals(p[2], {
+    index = 2, type = "place_block", surface = "vulcanus", bx = 0, by = 0, approval = "button",
+    kind = "mining", resource = "tungsten-ore", per_minute = 60,
+  })
+  lu.assertEquals(p[3], { index = 3, type = "place_rails", surface = "nauvis", approval = "button", count = 2 })
+  lu.assertEquals(p[4], { index = 4, type = "mark_upgrade", surface = "nauvis", bx = 1, by = 2, approval = "button" })
+  lu.assertEquals(p[5], {
+    index = 5, type = "map_pin", surface = "nauvis", approval = "button", position = { x = 10.5, y = -3 }, text = "여기",
+  })
+  lu.assertEquals(p[6], { index = 6, type = "todo", approval = "button", text = "철판 증설" })
+  lu.assertEquals(p[7], { index = 7, type = "alert", approval = "button", text = "구리 부족" })
+  lu.assertEquals(p[8], { index = 8, type = "mark_deconstruct", surface = "nauvis", bx = 1, by = 2, approval = "item" })
+  lu.assertFalse(p[5].position == d.actions[5].position)
 end
 
 TestDirectiveValidate["test TC#35 파서가 nil 을 돌려주면 JSON 깨짐으로 전체 거부"] = function()

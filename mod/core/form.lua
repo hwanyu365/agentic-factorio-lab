@@ -20,4 +20,33 @@ function M.elem_tip(kind, name, protos)
   if found then return { type = kind, name = name } end
 end
 
+local function num(v)
+  if v == math.floor(v) then return string.format("%d", v) end
+  local s = string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", "")
+  if s == "-0" then return "0" end
+  return s
+end
+
+-- 지시서 문자열이 태그를 닫고 다른 태그를 열지 못하게 식별자 글자 이름만 아이콘 태그로 감싼다.
+local function icon(kind, name)
+  if name:match("^[%w%-_]+$") then return "[" .. kind .. "=" .. name .. "]" end
+  return name
+end
+
+local SOURCE = { production = { "recipe", "recipe" }, mining = { "resource", "entity" } }
+
+function M.directive_item(item)
+  local head = item.index .. ". " .. item.type
+  if item.surface then head = head .. " " .. item.surface end
+  if item.bx then head = head .. " (" .. item.bx .. ", " .. item.by .. ")" end
+  if item.position then head = head .. " (" .. num(item.position.x) .. ", " .. num(item.position.y) .. ")" end
+  if item.text then head = head .. ": " .. item.text end
+  local source = SOURCE[item.kind]
+  if source and item[source[1]] then head = head .. " " .. icon(source[2], item[source[1]]) end
+  if item.product then head = head .. " " .. icon("fluid", item.product) end
+  if item.per_minute then return { "", head .. " ", { "afl-gui.directive-rate", num(item.per_minute) } } end
+  if item.count then return { "", head .. " ", { "afl-gui.directive-blocks", item.count } } end
+  return { "", head }
+end
+
 return M

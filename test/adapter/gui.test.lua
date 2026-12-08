@@ -189,6 +189,30 @@ TestGui["test TC#485 마지막 결과가 있는 채로 창을 다시 열면 안�
   lu.assertFalse(hint_shown(r))
 end
 
+TestGui["test TC#514 미리보기는 항목마다 줄 문구 함수 결과를 승인 칸을 뺀 폭에서 감고 비가역 항목만 승인 체크를 둔다"] = function()
+  local form = require("core.form")
+  local _, r, gui, player = open_window()
+  local text = string.rep("가", 66)
+  local items = {
+    { index = 1, type = "todo", approval = "button", text = text },
+    { index = 2, type = "mark_deconstruct", surface = "nauvis", bx = 1, by = 2, approval = "item" },
+  }
+  gui.fill_preview(player, items, 1)
+  local kids = r.preview.children
+  lu.assertEquals(#kids, 4)
+  for i, item in ipairs(items) do
+    local label = kids[i * 2 - 1]
+    lu.assertEquals(label.type, "label")
+    lu.assertEquals(label.caption, form.directive_item(item))
+    lu.assertFalse(label.style.single_line)
+    lu.assertTrue(label.style.maximal_width <= 460 - 24 - 100)
+    lu.assertTrue(label.style.maximal_width >= 200)
+  end
+  lu.assertEquals(kids[2].type, "empty-widget")
+  lu.assertEquals(kids[4].type, "checkbox")
+  lu.assertEquals(kids[4].tags, { afl_approve = 2 })
+end
+
 TestGui["test TC#486 안내는 버튼·탭 로캘 키를 매개변수로 넣고 en·ko 문구가 매개변수 4개를 쓴다"] = function()
   local _, r = open_window()
   lu.assertEquals(r.directive_hint.caption, {

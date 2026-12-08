@@ -33,3 +33,61 @@ TestForm["test TC#504 표 아이콘 칸 툴팁은 그 종류에 원형이 있을
   lu.assertNil(form.elem_tip("tile", "water", protos))
   lu.assertNil(form.elem_tip("item", nil, protos))
 end
+
+TestForm["test TC#513 미리보기 줄은 동작 종류마다 번호·종류·대상을 담는다"] = function()
+  lu.assertEquals(form.directive_item({
+    index = 1, type = "place_block", surface = "nauvis", bx = 3, by = -1,
+    kind = "production", recipe = "iron-plate", per_minute = 900,
+  }), { "", "1. place_block nauvis (3, -1) [recipe=iron-plate] ", { "afl-gui.directive-rate", "900" } })
+  lu.assertEquals(form.directive_item({
+    index = 2, type = "place_block", surface = "nauvis", bx = 0, by = 0,
+    kind = "production", recipe = "oil-processing", product = "petroleum-gas", per_minute = 12.5,
+  }), {
+    "", "2. place_block nauvis (0, 0) [recipe=oil-processing] [fluid=petroleum-gas] ",
+    { "afl-gui.directive-rate", "12.5" },
+  })
+  lu.assertEquals(form.directive_item({
+    index = 3, type = "place_block", surface = "vulcanus", bx = 0, by = 0,
+    kind = "mining", resource = "tungsten-ore", per_minute = 60,
+  }), { "", "3. place_block vulcanus (0, 0) [entity=tungsten-ore] ", { "afl-gui.directive-rate", "60" } })
+  lu.assertEquals(form.directive_item({ index = 4, type = "place_rails", surface = "nauvis", count = 2 }),
+    { "", "4. place_rails nauvis ", { "afl-gui.directive-blocks", 2 } })
+  lu.assertEquals(form.directive_item({ index = 5, type = "mark_upgrade", surface = "nauvis", bx = 1, by = 2 }),
+    { "", "5. mark_upgrade nauvis (1, 2)" })
+  lu.assertEquals(form.directive_item({ index = 6, type = "mark_deconstruct", surface = "nauvis", bx = 1, by = 2 }),
+    { "", "6. mark_deconstruct nauvis (1, 2)" })
+  lu.assertEquals(form.directive_item({
+    index = 7, type = "map_pin", surface = "nauvis", position = { x = 10.5, y = -3 }, text = "여기",
+  }), { "", "7. map_pin nauvis (10.5, -3): 여기" })
+  lu.assertEquals(form.directive_item({ index = 8, type = "todo", text = "철판 증설" }), { "", "8. todo: 철판 증설" })
+  lu.assertEquals(form.directive_item({ index = 9, type = "alert", text = "구리 부족" }), { "", "9. alert: 구리 부족" })
+end
+
+TestForm["test TC#513 숫자는 정수 또는 소수 둘째 자리까지이고 끝의 0 은 지운다"] = function()
+  local function pin(x, y)
+    local item = { index = 1, type = "map_pin", surface = "s", position = { x = x, y = y }, text = "t" }
+    return form.directive_item(item)[2]
+  end
+  lu.assertEquals(pin(1000000, -1000000), "1. map_pin s (1000000, -1000000): t")
+  lu.assertEquals(pin(0.125, 2.10), "1. map_pin s (0.13, 2.1): t")
+  lu.assertEquals(pin(-0.001, 3.999), "1. map_pin s (0, 4): t")
+  lu.assertEquals(form.directive_item({
+    index = 1, type = "place_block", surface = "s", bx = 0, by = 0, kind = "production", recipe = "r", per_minute = 0.5,
+  })[3], { "afl-gui.directive-rate", "0.5" })
+end
+
+TestForm["test TC#513 식별자 글자가 아닌 이름은 아이콘 태그 없이 글자 그대로 보인다"] = function()
+  lu.assertEquals(form.directive_item({
+    index = 1, type = "place_block", surface = "s", bx = 0, by = 0,
+    kind = "production", recipe = "x][img=utility/warning_icon", product = "a b", per_minute = 1,
+  }), { "", "1. place_block s (0, 0) x][img=utility/warning_icon a b ", { "afl-gui.directive-rate", "1" } })
+end
+
+TestForm["test TC#513 대상 값이 없는 항목은 번호·종류만 담는다"] = function()
+  lu.assertEquals(form.directive_item({ index = 1, type = "todo" }), { "", "1. todo" })
+  lu.assertEquals(form.directive_item({ index = 2, type = "place_rails", surface = "nauvis" }),
+    { "", "2. place_rails nauvis" })
+  lu.assertEquals(form.directive_item({ index = 3, type = "place_block", surface = "nauvis", bx = 1, by = 2 }),
+    { "", "3. place_block nauvis (1, 2)" })
+  lu.assertEquals(form.directive_item({ index = 4, type = "map_pin", surface = "nauvis" }), { "", "4. map_pin nauvis" })
+end

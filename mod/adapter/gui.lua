@@ -347,13 +347,6 @@ function M.directive_text_changed(player)
   sync_hint(refs(player.index))
 end
 
-local function action_caption(index, item)
-  local out = { "", index .. ". " .. item.type }
-  if item.surface then out[#out + 1] = " " .. item.surface end
-  if item.bx then out[#out + 1] = " (" .. item.bx .. ", " .. item.by .. ")" end
-  return out
-end
-
 function M.fill_preview(player, preview, seq)
   local r = refs(player.index)
   if not alive(r.preview) then return end
@@ -361,7 +354,7 @@ function M.fill_preview(player, preview, seq)
   r.run.enabled = preview ~= nil
   r.run.tags = { afl_seq = seq }
   for _, item in ipairs(preview or {}) do
-    r.preview.add({ type = "label", caption = action_caption(item.index, item) })
+    wrap(r.preview.add({ type = "label", caption = form.directive_item(item) }), WIDTH - 140)
     if item.approval == "item" then
       r.preview.add({
         type = "checkbox", state = false, caption = { "afl-gui.approve" }, tags = { afl_approve = item.index },

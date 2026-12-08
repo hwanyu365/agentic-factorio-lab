@@ -252,6 +252,8 @@ local function preview(d)
   for i, a in ipairs(d.actions) do
     items[i] = {
       index = i, type = a.type, surface = a.surface, bx = a.bx, by = a.by, approval = M.ACTIONS[a.type].approval,
+      kind = a.kind, recipe = a.recipe, resource = a.resource, product = a.product, per_minute = a.per_minute,
+      count = a.blocks and #a.blocks, text = a.text, position = a.position and { x = a.position.x, y = a.position.y },
     }
   end
   return items
