@@ -140,7 +140,7 @@
 
 | 번호 | id | 이름 | 기술 목표 | 생산 목표(분당) | 도구 (FR#39) | 안내 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `start` | 기반 마련 | `steam-power`, `electronics` | `iron-plate` 30, `copper-plate` 15 | 초반 배치 | 버너 설비는 연료가 있어야 돈다 → 시작 목재로 석탄 광맥 드릴부터 돌려 석탄을 모으고, 그 석탄을 철·구리 광석 드릴과 돌 용광로에 넣는다 (기술 해금 조건은 다음 할 일 안내가 보인다) |
+| 1 | `start` | 기반 마련 | `steam-power`, `electronics` | `iron-plate` 30, `copper-plate` 15 | 초반 배치 | 버너 설비는 연료가 있어야 돈다 → 시작 목재로 석탄 광맥 드릴부터 돌려 석탄을 모으고, 그 석탄을 철·구리 광석 드릴과 돌 용광로에 넣는다. 용광로에 쌓인 판은 결과 칸이 차기 전에 손으로 꺼낸다 (시간은 적지 않는다, `spec_early.md` D#182) (기술 해금 조건은 다음 할 일 안내가 보인다) |
 | 2 | `power` | 전력과 연구 | `automation-science-pack`, `automation` | `automation-science-pack` 5 | 증기 전력 | 해안 펌프·보일러·증기 기관으로 전력을 만들고 연구소를 만들어 놓는다. 조립 기계 1로 자동화 과학 팩을 만든다 |
 | 3 | `logistics` | 물류 과학과 메인버스 | `logistic-science-pack`, `steel-processing`, `electric-mining-drill` | `automation-science-pack` 30, `logistic-science-pack` 30 | 메인버스 | 철 판·구리 판·철 톱니바퀴·전자 회로를 메인버스로 깔고 옆으로 생산 라인을 뽑는다. 전기 채광 드릴로 채굴을 늘린다 |
 | 4 | `oil` | 석유와 화학 과학 | `oil-processing`, `plastics`, `advanced-circuit`, `sulfur-processing`, `engine`, `chemical-science-pack` | `chemical-science-pack` 30 | 석유 | 원유 채취(`oil-gathering`)를 연구해 원유를 시추기로 뽑아 정유 공장·화학 공장으로 플라스틱 막대·황을 만들고 화학 과학 팩을 자동화한다 |
@@ -279,3 +279,4 @@
 - GH-271: 목표 줄의 기술 이름을 기술 원형의 로캘 이름으로 (TC#435)
 - GH-281: 생산 목표 10분 평균 안내 (FR#26, §4.4, D#161, TC#442)
 - GH-289: 단계 알림 (FR#47, §4.5, D#162, TC#444~TC#445)
+- GH-308: 1단계 안내에 결과 꺼내기 구절 (§4.1, `spec_early.md` D#182)
