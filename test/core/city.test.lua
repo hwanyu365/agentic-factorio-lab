@@ -1,5 +1,6 @@
 local lu = require("luaunit")
 local city = require("core.city")
+local block = require("core.block")
 local bus = require("core.bus")
 local notice = require("core.notice")
 
@@ -210,4 +211,66 @@ TestCity["test TC#371 보기는 레시피 줄마다 블록 버튼, 자원 조회
   for _, name in ipairs({ "game", "defines", "prototypes", "storage", "helpers", "script" }) do
     lu.assertNil(text:find("%f[%w_]" .. name .. "%f[^%w_]"), name)
   end
+end
+
+TestCity["test TC#379 정유 조회가 레시피를 내는 유체 원료 줄에만 정유 블록 버튼을 담는다"] = function()
+  local r = {
+    rows = {},
+    raw = {
+      { item = "petroleum-gas", kind = "fluid", rate = 1200.4 },
+      { item = "heavy-oil", kind = "fluid", rate = 300 },
+      { item = "iron-ore", kind = "item", rate = 50 },
+    },
+  }
+  local function ore(item) return item == "iron-ore" and item or nil end
+  local asked = {}
+  local v = city.view(r, ore, nil, function(item)
+    asked[#asked + 1] = item
+    return item == "petroleum-gas" and "advanced-oil-processing" or nil
+  end)
+  lu.assertEquals(v.raw[1].action, { kind = "production", name = "advanced-oil-processing", target = 1201 })
+  lu.assertNil(v.raw[2].action)
+  lu.assertEquals(v.raw[3].action, { kind = "mining", name = "iron-ore", target = 50 })
+  lu.assertEquals(asked, { "petroleum-gas", "heavy-oil" })
+  lu.assertNil(city.view(r, ore).raw[1].action)
+end
+
+TestCity["test TC#379 정유 판정은 정유 모양 레시피를 이름순으로 보고 마지막 분해 결과가 그 유체인 첫 레시피를 낸다"] = function()
+  local function fl(name, box) return { type = "fluid", name = name, amount = 10, box = box } end
+  local function rec(name, ins, outs) return { name = name, energy = 1, ingredients = ins, results = outs } end
+  local aop = rec("b-oil", { fl("water", 1), fl("crude-oil", 2) },
+    { fl("heavy-oil", 1), fl("light-oil", 2), fl("petroleum-gas", 3) })
+  local alt = rec("a-oil", { fl("water", 1), fl("crude-oil", 2) },
+    { fl("heavy-oil", 1), fl("light-oil", 2), fl("petroleum-gas", 3) })
+  local basic = rec("basic", { fl("crude-oil", 1) }, { fl("petroleum-gas", 1) })
+  local cracks = {
+    { recipe = rec("hc", { fl("water", 1), fl("heavy-oil", 2) }, { fl("light-oil", 1) }) },
+    { recipe = rec("lc", { fl("water", 1), fl("light-oil", 2) }, { fl("petroleum-gas", 1) }) },
+  }
+  local asked = {}
+  local function cracking(t)
+    asked[#asked + 1] = t.name
+    return t.name == "b-oil" and cracks or {}
+  end
+  lu.assertEquals(city.refinery("petroleum-gas", { aop, basic, alt }, cracking), "b-oil")
+  lu.assertEquals(asked, { "a-oil", "b-oil" })
+  lu.assertNil(city.refinery("heavy-oil", { aop }, cracking))
+  lu.assertEquals(asked, { "a-oil", "b-oil", "b-oil" })
+  lu.assertNil(city.refinery("petroleum-gas", { basic }, cracking))
+  local locked_first = {
+    { recipe = rec("a-hc", { fl("water", 1), fl("heavy-oil", 2) }, { fl("light-oil", 1) }), enabled = false },
+    cracks[1], cracks[2],
+  }
+  lu.assertNil(city.refinery("petroleum-gas", { aop }, function() return locked_first end))
+  locked_first[1].enabled = true
+  lu.assertEquals(city.refinery("petroleum-gas", { aop }, function() return locked_first end), "b-oil")
+  local plastic = { recipe = rec("a-plastic", { fl("petroleum-gas", 1), { type = "item", name = "coal", amount = 1 } },
+    { { type = "item", name = "plastic-bar", amount = 2 } }) }
+  local mixed = { plastic, cracks[1], cracks[2] }
+  local shaped = {}
+  for _, c in ipairs(mixed) do
+    if block.crack_shape(c.recipe) then shaped[#shaped + 1] = c end
+  end
+  lu.assertEquals(shaped, cracks)
+  lu.assertEquals(block.refinery_chain(aop, shaped), block.refinery_chain(aop, mixed))
 end

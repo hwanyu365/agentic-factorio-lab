@@ -6,6 +6,7 @@ local blocks = require("core.blocks")
 local block = require("core.block")
 local power = require("core.power")
 local trains = require("core.trains")
+local city = require("core.city")
 
 local M = {}
 
@@ -430,7 +431,7 @@ end
 M.block_area = grid.block_area
 
 -- 정유 결과를 원료로 받는 분해 레시피 후보다. 고르는 것은 생성기가 한다 (D#81).
-local function cracking(force, recipe, items)
+local function cracking(force, recipe, items, keep)
   local seen, names = {}, {}
   for _, r in ipairs(recipe.results) do
     if r.type == "fluid" then
@@ -448,7 +449,7 @@ local function cracking(force, recipe, items)
   for _, name in ipairs(names) do
     local p = prototypes.recipe[name]
     local t = recipe_table(p)
-    local m = machine(p, items, t)
+    local m = (not keep or keep(t)) and machine(p, items, t)
     if m then
       local fr = force.recipes[name]
       out[#out + 1] = { recipe = t, machine = m, research_prod = fr.productivity_bonus, enabled = fr.enabled }
@@ -928,6 +929,27 @@ function M.trains(force, distance, fuel_name)
       return i and i.stack_size
     end,
   })
+end
+
+function M.refinery(force)
+  local tables, cracks, items = {}, {}, nil
+  local function table_of(name)
+    tables[name] = tables[name] or recipe_table(prototypes.recipe[name])
+    return tables[name]
+  end
+  local function cracking_of(t)
+    items = items or placeable_items(force)
+    cracks[t.name] = cracks[t.name] or cracking(force, t, items, block.crack_shape)
+    return cracks[t.name]
+  end
+  return function(fluid)
+    local filters = { { filter = "has-product-fluid", elem_filters = { { filter = "name", name = fluid } } } }
+    local list = {}
+    for name, p in pairs(prototypes.get_recipe_filtered(filters)) do
+      if not p.hidden and not p.parameter then list[#list + 1] = table_of(name) end
+    end
+    return city.refinery(fluid, list, cracking_of)
+  end
 end
 
 return M

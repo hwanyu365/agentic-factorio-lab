@@ -1,4 +1,5 @@
 local bus = require("core.bus")
+local block = require("core.block")
 
 local M = {}
 
@@ -34,7 +35,7 @@ function M.plan(a)
   return { rows = bus.sorted(rows), raw = raw }
 end
 
-function M.view(r, resource, trains)
+function M.view(r, resource, trains, refinery)
   local rows, raw = {}, {}
   for _, e in ipairs(r.rows) do
     rows[#rows + 1] = {
@@ -48,10 +49,38 @@ function M.view(r, resource, trains)
       kind = e.kind, item = e.item, rate = bus.round(e.rate), trains = trains and trains(e.item, e.kind, e.rate),
     }
     local name = resource(e.item)
-    if name then line.action = { kind = "mining", name = name, target = up(e.rate) } end
+    if name then
+      line.action = { kind = "mining", name = name, target = up(e.rate) }
+    elseif e.kind == "fluid" and refinery then
+      local recipe = refinery(e.item)
+      if recipe then line.action = { kind = "production", name = recipe, target = up(e.rate) } end
+    end
     raw[#raw + 1] = line
   end
   return { rows = rows, raw = raw }
+end
+
+local function fluids_only(list, n)
+  if #list ~= n then return false end
+  for _, e in ipairs(list) do
+    if e.type ~= "fluid" then return false end
+  end
+  return true
+end
+
+function M.refinery(fluid, candidates, cracking)
+  local shaped = {}
+  for _, t in ipairs(candidates) do
+    if fluids_only(t.ingredients, 2) and fluids_only(t.results, 3) then shaped[#shaped + 1] = t end
+  end
+  table.sort(shaped, function(a, b) return a.name < b.name end)
+  for _, t in ipairs(shaped) do
+    local chain = block.refinery_chain(t, cracking(t))
+    if chain and chain.z == fluid and chain.x_crack.enabled ~= false and chain.y_crack.enabled ~= false then
+      return t.name
+    end
+  end
+  return nil
 end
 
 return M

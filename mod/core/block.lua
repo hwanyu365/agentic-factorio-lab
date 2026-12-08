@@ -531,6 +531,10 @@ local function fluids_in_order(list, n)
   return true
 end
 
+function M.crack_shape(r)
+  return fluids_in_order(r.ingredients, 2) and fluids_in_order(r.results, 1)
+end
+
 function M.refinery_chain(recipe, cracking)
   if not (fluids_in_order(recipe.ingredients, 2) and fluids_in_order(recipe.results, 3)) then return nil end
   local water, crude = recipe.ingredients[1].name, recipe.ingredients[2].name
@@ -540,7 +544,7 @@ function M.refinery_chain(recipe, cracking)
   for _, c in ipairs(cracking or {}) do
     local r = c.recipe
     local feed = r.ingredients[2]
-    if fluids_in_order(r.ingredients, 2) and fluids_in_order(r.results, 1) and r.ingredients[1].name == water
+    if M.crack_shape(r) and r.ingredients[1].name == water
       and made[feed.name] and made[r.results[1].name] and r.results[1].name ~= feed.name and not step[feed.name] then
       step[feed.name] = c
     end
