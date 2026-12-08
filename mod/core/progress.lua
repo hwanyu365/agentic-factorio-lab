@@ -90,12 +90,13 @@ local function mark(done) return { done and "afl-progress.done" or "afl-progress
 function M.view(result, shown)
   shown = shown or result
   local id = M.STAGES[shown.index].id
-  local goals = {}
+  local goals, average = {}, nil
   for i, g in ipairs(shown.goals) do
     if g.kind == "tech" then
       goals[i] = { "afl-progress.goal-tech", mark(g.done), names.tech(g.name) }
     else
       goals[i] = { "afl-progress.goal-item", mark(g.done), { "item-name." .. g.name }, math.floor(g.current), g.target }
+      average = { "afl-progress.average" }
     end
   end
   local title
@@ -111,8 +112,8 @@ function M.view(result, shown)
     how = { "afl-progress.how-" .. id .. "-" .. g.kind .. "-" .. g.name }
   end
   return {
-    title = title, goals = goals, next = shown.next, how = how, hint = { "afl-progress.hint-" .. id },
-    tool = M.STAGES[shown.index].tool, shown = shown.index,
+    title = title, goals = goals, average = average, next = shown.next, how = how,
+    hint = { "afl-progress.hint-" .. id }, tool = M.STAGES[shown.index].tool, shown = shown.index,
   }
 end
 
