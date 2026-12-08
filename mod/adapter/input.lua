@@ -837,7 +837,7 @@ function M.resource(item)
   local p = prototypes.entity[item]
   if p and p.type == "resource" and p.mineable_properties then
     for _, product in ipairs(p.mineable_properties.products or {}) do
-      if product.name == item and product.type == "item" then return item end
+      if product.name == item then return item end
     end
     return nil
   end
@@ -948,7 +948,14 @@ function M.refinery(force)
     for name, p in pairs(prototypes.get_recipe_filtered(filters)) do
       if not p.hidden and not p.parameter then list[#list + 1] = table_of(name) end
     end
-    return city.refinery(fluid, list, cracking_of)
+    local name, chain = city.refinery(fluid, list, cracking_of)
+    if not name then return nil end
+    items = items or placeable_items(force)
+    local t = table_of(name)
+    local m = machine(prototypes.recipe[name], items, t)
+    if not m then return { recipe = name } end
+    local input = { recipe = t, machine = m, research_prod = force.recipes[name].productivity_bonus }
+    return { recipe = name, feed = block.refinery_feed(input, chain) }
   end
 end
 

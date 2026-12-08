@@ -226,7 +226,7 @@ TestCity["test TC#379 정유 조회가 레시피를 내는 유체 원료 줄에�
   local asked = {}
   local v = city.view(r, ore, nil, function(item)
     asked[#asked + 1] = item
-    return item == "petroleum-gas" and "advanced-oil-processing" or nil
+    return item == "petroleum-gas" and { recipe = "advanced-oil-processing" } or nil
   end)
   lu.assertEquals(v.raw[1].action, { kind = "production", name = "advanced-oil-processing", target = 1201 })
   lu.assertNil(v.raw[2].action)
@@ -273,4 +273,53 @@ TestCity["test TC#379 정유 판정은 정유 모양 레시피를 이름순으�
   end
   lu.assertEquals(shaped, cracks)
   lu.assertEquals(block.refinery_chain(aop, shaped), block.refinery_chain(aop, mixed))
+end
+
+TestCity["test TC#409 정유 블록이 쓰는 원유는 새 원료 줄로, 물은 있는 물 줄에 더한다"] = function()
+  local r = {
+    rows = {},
+    raw = {
+      { item = "petroleum-gas", kind = "fluid", rate = 1000 },
+      { item = "water", kind = "fluid", rate = 100 },
+      { item = "iron-ore", kind = "item", rate = 50 },
+    },
+  }
+  local function res(item)
+    if item == "iron-ore" or item == "crude-oil" then return item end
+    if item == "water" then return "offshore-pump" end
+  end
+  local seen = {}
+  local function trains(item, kind, rate)
+    seen[item] = { kind, rate }
+    return math.ceil(rate / 1000)
+  end
+  local feed = { ["crude-oil"] = 1.03, water = 0.5 }
+  local v = city.view(r, res, trains, function(item)
+    if item == "petroleum-gas" then return { recipe = "advanced-oil-processing", feed = feed } end
+  end)
+  lu.assertEquals(#v.raw, 4)
+  lu.assertEquals(v.raw[2].item, "water")
+  lu.assertEquals(v.raw[2].rate, 600)
+  lu.assertEquals(v.raw[2].action, { kind = "mining", name = "offshore-pump", target = 600 })
+  lu.assertEquals(v.raw[2].trains, 1)
+  lu.assertEquals(v.raw[4].item, "crude-oil")
+  lu.assertEquals(v.raw[4].kind, "fluid")
+  lu.assertEquals(v.raw[4].rate, 1030)
+  lu.assertEquals(v.raw[4].action, { kind = "mining", name = "crude-oil", target = 1030 })
+  lu.assertEquals(v.raw[4].trains, 2)
+  lu.assertEquals(seen["crude-oil"], { "fluid", 1030 })
+  lu.assertEquals(v.raw[1].action, { kind = "production", name = "advanced-oil-processing", target = 1000 })
+
+  local dry = { rows = {}, raw = { { item = "petroleum-gas", kind = "fluid", rate = 10 } } }
+  local w = city.view(dry, res, nil, function() return { recipe = "advanced-oil-processing", feed = feed } end)
+  lu.assertEquals(#w.raw, 3)
+  lu.assertEquals(w.raw[2].item, "crude-oil")
+  lu.assertEquals(w.raw[2].rate, 10.3)
+  lu.assertEquals(w.raw[2].action.target, 11)
+  lu.assertEquals(w.raw[3].item, "water")
+  lu.assertEquals(w.raw[3].rate, 5)
+
+  local plain = city.view(dry, res, nil, function() return { recipe = "advanced-oil-processing" } end)
+  lu.assertEquals(#plain.raw, 1)
+  lu.assertEquals(#city.view(dry, res).raw, 1)
 end
