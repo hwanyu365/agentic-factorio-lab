@@ -80,6 +80,8 @@ local PARAMS = {
   calculated = { "machines", "per_machine", "capacity", "blocks" },
   two_stage = { "item", "machines" },
   byproduct = { "item", "rate" },
+  ingredients = { "list" },
+  ingredient_rate = { "item", "rate" },
   beacons = { "beacon", "count", "module", "modules" },
   power_calculated = { "capacity", "panels", "accumulators", "blocks" },
   nuclear_calculated = { "capacity", "reactors", "exchangers", "turbines", "water", "fuel", "blocks" },
@@ -112,6 +114,18 @@ function M.localise(n)
   local out = { "afl-notice." .. key }
   for _, field in ipairs(PARAMS[key] or {}) do out[#out + 1] = value(n[field], field) end
   return out
+end
+
+function M.fmt(v) return string.format("%.1f", v) end
+
+function M.ingredients(list)
+  if #list == 0 then return nil end
+  local parts = { "" }
+  for i, l in ipairs(list) do
+    if i > 1 then parts[#parts + 1] = "  " end
+    parts[#parts + 1] = M.localise({ code = "ingredient_rate", item = l.icon, rate = M.fmt(l.rate) })
+  end
+  return { "afl-notice.ingredients", parts }
 end
 
 return M
