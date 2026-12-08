@@ -47,7 +47,7 @@ TestProgress["test TC#269 단계 표는 8단계 순서와 단계마다 기술·�
     { name = "automation-science-pack", target = 30 }, { name = "logistic-science-pack", target = 30 },
   })
   lu.assertEquals(s[4].techs, {
-    "oil-processing", "plastics", "advanced-circuit", "sulfur-processing", "chemical-science-pack",
+    "oil-processing", "plastics", "advanced-circuit", "sulfur-processing", "engine", "chemical-science-pack",
   })
   lu.assertEquals(s[4].items, { { name = "chemical-science-pack", target = 30 } })
   lu.assertEquals(s[5].techs, { "railway", "automated-rail-transportation" })
@@ -178,7 +178,7 @@ TestProgress["test TC#338 판정은 첫 미달성 목표 순번을 next 로 내�
   lu.assertEquals(r.next, 4)
   lu.assertNil(progress.evaluate(all_done()).next)
   local oil = progress.goals_at(4, { ["oil-processing"] = true, plastics = true }, {})
-  lu.assertEquals(#oil.goals, 6)
+  lu.assertEquals(#oil.goals, 7)
   lu.assertTrue(oil.goals[1].done)
   lu.assertEquals(oil.next, 3)
   local researched, production = all_done()

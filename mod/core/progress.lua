@@ -27,7 +27,9 @@ M.STAGES = {
   },
   {
     id = "oil", tool = "oil", how = true,
-    techs = { "oil-processing", "plastics", "advanced-circuit", "sulfur-processing", "chemical-science-pack" },
+    techs = {
+      "oil-processing", "plastics", "advanced-circuit", "sulfur-processing", "engine", "chemical-science-pack",
+    },
     items = { { name = "chemical-science-pack", target = 30 } },
   },
   { id = "rail", how = true, techs = { "railway", "automated-rail-transportation" }, items = {} },
