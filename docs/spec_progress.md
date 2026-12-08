@@ -147,7 +147,7 @@
 | 4 | `oil` | 석유와 화학 과학 | `oil-processing`, `plastics`, `advanced-circuit`, `sulfur-processing`, `engine`, `chemical-science-pack` | `chemical-science-pack` 30 | 석유 | 정유 공장·화학 공장으로 플라스틱 막대·황을 만들고 화학 과학 팩을 자동화한다 (원유 채취(`oil-gathering`)는 `oil-processing` 방법 안내가 보인다) |
 | 5 | `robots` | 건설 로봇과 태양광 | `construction-robotics`, `solar-energy`, `electric-energy-accumulators` | 없음 | 물류 로봇 | 로보포트와 건설 로봇으로 유령을 짓게 한다. 다음 단계의 철도·블록 유령도 로봇이 짓고, 격자를 정한 뒤에는 태양광 전력 블록과 블록 업그레이드를 쓴다 |
 | 6 | `rail` | 기차와 시티블록 | `railway`, `automated-rail-transportation` | 없음 | 없음 | 이 모드의 격자 탭으로 시티블록 격자를 정하고 철도와 채굴·생산 블록을 배치한다. 놓은 유령은 건설 로봇이 짓는다 |
-| 7 | `science` | 생산·유틸 과학 | `production-science-pack`, `utility-science-pack` | 과학 팩 5종 각 60 | 메가시티 | 과학 팩 5종(자동화·물류·화학·생산·유틸)을 블록으로 분당 60개씩 만든다 |
+| 7 | `science` | 생산·다용도 과학 | `production-science-pack`, `utility-science-pack` | 과학 팩 5종 각 60 | 메가시티 | 과학 팩 5종(자동화·물류·화학·생산·다용도)을 블록으로 분당 60개씩 만든다 |
 | 8 | `megabase` | 메가베이스 | 없음 | 과학 팩 5종 각 1000 | 메가시티 | 블록을 늘려 과학 팩 5종을 분당 1000개씩 만든다 |
 
 - 과학 팩 5종: `automation-science-pack`, `logistic-science-pack`, `chemical-science-pack`, `production-science-pack`, `utility-science-pack`
