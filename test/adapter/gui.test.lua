@@ -387,3 +387,22 @@ TestGui["test TC#520 결과 줄은 미리보기 항목이 없을 때만 보인�
   gui.fill_preview(player, nil)
   lu.assertTrue(r.results.visible)
 end
+
+TestGui["test TC#521 재료 탭 빈 상태·세는 중 문구는 표 밖 한 줄이고 그동안 표는 숨는다"] = function()
+  local _, r, gui, player = open_window()
+  gui.fill_materials(player, {})
+  lu.assertFalse(r.materials.visible)
+  lu.assertTrue(r.materials_msg.visible)
+  lu.assertEquals(r.materials_msg.caption, { "afl-gui.materials-none" })
+  gui.materials_counting(player)
+  lu.assertFalse(r.materials.visible)
+  lu.assertEquals(r.materials_msg.caption, { "afl-gui.materials-counting" })
+  gui.fill_materials(player, { { name = "rail", required = 1, have = 0, short = 1 } })
+  lu.assertTrue(r.materials.visible)
+  lu.assertFalse(r.materials_msg.visible)
+  lu.assertEquals(#rawget(r.materials, "children"), 8)
+  r.materials_msg = nil
+  gui.materials_counting(player)
+  gui.fill_materials(player, {})
+  lu.assertFalse(r.materials.visible)
+end
