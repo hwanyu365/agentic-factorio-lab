@@ -67,3 +67,19 @@ TestMemo["test TC#367 생성 열쇠는 요청의 종류·레시피·자원·목�
     lu.assertNotEquals(memo.plan_key(c[1], c[2], c[3], c[4], c[5]), base, i)
   end
 end
+
+TestMemo["test TC#450 인자별 기억 함수는 인자마다 원래 함수를 한 번만 부르고 nil 결과도 기억한다"] = function()
+  local calls = {}
+  local f = memo.each(function(arg)
+    calls[arg] = (calls[arg] or 0) + 1
+    if arg == "none" then return nil end
+    return { arg = arg }
+  end)
+  local a = f("petroleum-gas")
+  lu.assertIs(f("petroleum-gas"), a)
+  lu.assertEquals(a, { arg = "petroleum-gas" })
+  lu.assertNil(f("none"))
+  lu.assertNil(f("none"))
+  lu.assertEquals(f("heavy-oil"), { arg = "heavy-oil" })
+  lu.assertEquals(calls, { ["petroleum-gas"] = 1, none = 1, ["heavy-oil"] = 1 })
+end

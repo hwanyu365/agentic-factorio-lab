@@ -123,3 +123,20 @@ TestTrains["test TC#377 보기 줄마다 열차 수가 담기고 주행 틱은 �
     lu.assertNil(text:find("%f[%w_]" .. name .. "%f[^%w_]"), name)
   end
 end
+
+TestTrains["test TC#452 열차 계산기는 묶음 크기를 품목마다 한 번만 읽고 결과는 처음과 같다"] = function()
+  local reads = {}
+  local f = assert(trains.calculator(args({
+    stack = function(item)
+      reads[item] = (reads[item] or 0) + 1
+      return item ~= "unknown" and 100 or nil
+    end,
+  })))
+  local first = { f("iron-plate", "item", 600), f("unknown", "item", 600), f("water", "fluid", 600) }
+  for _ = 1, 3 do
+    lu.assertEquals({ f("iron-plate", "item", 600), f("unknown", "item", 600), f("water", "fluid", 600) }, first)
+  end
+  lu.assertEquals(first[1], 1)
+  lu.assertNil(first[2])
+  lu.assertEquals(reads, { ["iron-plate"] = 1, unknown = 1 })
+end

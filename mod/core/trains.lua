@@ -1,3 +1,5 @@
+local memo = require("core.memo")
+
 local M = {}
 
 M.WAGONS = 4
@@ -52,12 +54,15 @@ end
 
 function M.calculator(a)
   if not distance_ok(a.distance) then return nil, { code = "bad_train_distance" } end
-  local ticks = {}
+  local ticks, trips, stack_of = {}, {}, memo.each(a.stack)
   local function trip(wagon)
-    local c = M.consist(a.loco, wagon)
-    local key = table.concat({ c.weight, c.friction, c.braking, c.air, c.max_speed }, " ")
-    ticks[key] = ticks[key] or M.travel(a.distance, c, a.fuel, a.brake_bonus)
-    return ticks[key]
+    if not trips[wagon] then
+      local c = M.consist(a.loco, wagon)
+      local key = table.concat({ c.weight, c.friction, c.braking, c.air, c.max_speed }, " ")
+      ticks[key] = ticks[key] or M.travel(a.distance, c, a.fuel, a.brake_bonus)
+      trips[wagon] = ticks[key]
+    end
+    return trips[wagon]
   end
   return function(item, kind, rate)
     if not (a.fuel and a.loco) then return nil end
@@ -65,7 +70,7 @@ function M.calculator(a)
     if kind == "fluid" then
       wagon = a.fluid_wagon
     elseif wagon then
-      stack = a.stack(item)
+      stack = stack_of(item)
     end
     if not (wagon and stack) then return nil end
     return M.count(rate, M.cargo(kind, a.wagon, a.fluid_wagon, stack), trip(wagon))

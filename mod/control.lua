@@ -944,14 +944,31 @@ local function oil_calc(player)
   gui.message(player, "oil_msg", oil.view(r))
 end
 
+local city_protos_cache, city_trains_cache = {}, {}
+
+local function city_protos(force)
+  local key = memo.key({ force = force.name, epoch = storage.plan_epoch[force.name] or 0 })
+  return memo.get(city_protos_cache, key, function()
+    local crafting = input.crafting(force)
+    return { crafting = crafting, refinery = memo.each(input.refinery(force, crafting.items)) }
+  end)
+end
+
+local function city_trains(force, distance, fuel)
+  local epoch = storage.plan_epoch[force.name] or 0
+  local key = memo.key({ force = force.name, epoch = epoch, distance = distance, fuel = fuel })
+  return memo.get(city_trains_cache, key, function() return input.trains(force, distance, fuel) end)
+end
+
 local function city_calc(player)
   local target, distance, fuel = gui.city_input(player)
-  local r, err = city.plan(city.inputs(target, input.crafting(player.force)))
+  local protos = city_protos(player.force)
+  local r, err = city.plan(city.inputs(target, protos.crafting))
   gui.city_show(player, nil)
   if not r then return notify(player, "city_msg", err) end
-  local trains, terr = input.trains(player.force, distance, fuel)
+  local trains, terr = city_trains(player.force, distance, fuel)
   if trains then gui.message(player, "city_msg", nil) else notify(player, "city_msg", terr) end
-  gui.city_show(player, city.view(r, input.resource, trains, input.refinery(player.force)))
+  gui.city_show(player, city.view(r, input.resource, trains, protos.refinery))
 end
 
 local function city_fill(player, element)
