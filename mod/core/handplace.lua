@@ -29,11 +29,15 @@ function M.in_blocks(ghosts, cfg, map, force)
   return out
 end
 
-function M.keep(target, here, radius, in_block)
+function M.own_force(force_name)
+  return function(g) return g.force.name == force_name end
+end
+
+function M.keep(target, here, radius, is_target)
   if not (target and target.valid) or target.surface_index ~= here.surface_index then return false end
   local dx, dy = target.position.x - here.position.x, target.position.y - here.position.y
   if dx * dx + dy * dy > radius * radius then return false end
-  return in_block(target) and true or false
+  return is_target(target) and true or false
 end
 
 return M

@@ -567,14 +567,6 @@ local function clear_todos(player)
   gui.fill_todos(player, p.todos)
 end
 
-local function block_ghosts(surface, force, filter)
-  local cfg = storage.grids[surface.index]
-  local map = storage.blocks[surface.index]
-  if not (cfg and map) then return {} end
-  filter.type, filter.force = "entity-ghost", force
-  return handplace.in_blocks(surface.find_entities_filtered(filter), cfg, map, force.name)
-end
-
 local function place_item(name)
   local p = prototypes.entity[name]
   local it = p and p.items_to_place_this and p.items_to_place_this[1]
@@ -699,19 +691,14 @@ local function guide_status(player, guide)
   gui.guide_state(player, true, { "afl-gui.guide-none" })
 end
 
-local function in_own_block(force)
-  return function(g)
-    local cfg, map = storage.grids[g.surface_index], storage.blocks[g.surface_index]
-    return cfg and map and #handplace.in_blocks({ g }, cfg, map, force.name) > 0
-  end
-end
-
 local function guide_step(player, guide)
   local surface = player.physical_surface
   local here = { surface_index = surface.index, position = player.physical_position }
-  if handplace.keep(guide.target, here, GUIDE_RADIUS, in_own_block(player.force)) then return end
+  if handplace.keep(guide.target, here, GUIDE_RADIUS, handplace.own_force(player.force.name)) then return end
   clear_guide(guide)
-  local near = block_ghosts(surface, player.force, { position = here.position, radius = GUIDE_RADIUS })
+  local near = surface.find_entities_filtered({
+    position = here.position, radius = GUIDE_RADIUS, type = "entity-ghost", force = player.force,
+  })
   local g = handplace.next_ghost(near, here.position)
   if g then
     local box = g.selection_box

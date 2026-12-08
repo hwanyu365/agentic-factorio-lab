@@ -40,7 +40,7 @@ TestHandplace["test TC#88 플레이어 세력 블록 항목이 있는 블록 내
   lu.assertEquals(kept, { "inside", "edge" })
 end
 
-TestHandplace["test TC#92 강조 중인 유령은 유효하고 같은 표면 반경 안이며 대상 블록 안일 때만 유지한다"] = function()
+TestHandplace["test TC#92 강조 중인 유령은 유효하고 같은 표면 반경 안이며 대상 판정을 통과할 때만 유지한다"] = function()
   local t = { valid = true, surface_index = 1, position = { x = 10, y = 0 } }
   local here = { surface_index = 1, position = { x = 0, y = 0 } }
   local function in_block() return true end
@@ -50,4 +50,15 @@ TestHandplace["test TC#92 강조 중인 유령은 유효하고 같은 표면 반
   lu.assertFalse(handplace.keep(t, { surface_index = 2, position = here.position }, 32, in_block))
   lu.assertFalse(handplace.keep(t, { surface_index = 1, position = { x = 50, y = 0 } }, 32, in_block))
   lu.assertFalse(handplace.keep(t, here, 32, function() return false end))
+end
+
+TestHandplace["test TC#471 대상 판정은 블록과 무관하게 플레이어 세력 유령이면 참이고 강조 유지에 쓰인다"] = function()
+  local own = handplace.own_force("player")
+  local outside = { valid = true, surface_index = 1, position = { x = 4, y = 0 }, force = { name = "player" } }
+  local enemy = { valid = true, surface_index = 1, position = { x = 4, y = 0 }, force = { name = "enemy" } }
+  local here = { surface_index = 1, position = { x = 0, y = 0 } }
+  lu.assertTrue(own(outside))
+  lu.assertFalse(own(enemy))
+  lu.assertTrue(handplace.keep(outside, here, 32, own))
+  lu.assertFalse(handplace.keep(enemy, here, 32, own))
 end
