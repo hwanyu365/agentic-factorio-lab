@@ -5,11 +5,10 @@
 deny() { echo "merge 차단: $*" | tr -d '\002\003' >&2; exit 2; }
 pass() { [ "$mode" = --parse ] && echo none; exit 0; }
 mode=${1-}
-here=$(cd "$(dirname "$0")" && pwd)
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
 . "$here/hook-lib.sh"
 # 해석 실패는 gh 글자가 보일 때 막는다 → merge 글자를 쪼갠 명령 치환도 막는다.
 load gh
-xu=$(printf '\002'); xq=$(printf '\003')
 
 found=""; kind=""; margs=""; ghexp=""
 while IFS= read -r line; do
@@ -52,18 +51,26 @@ $segs
 EOS
 [ -n "$found" ] || pass
 
-# 스택은 아래 PR 부터 대상까지 함께 merge 된다 → 대상은 판정에서 GitHub 으로 정하고, 여기서는 번호 하나와 squash 만 받는다.
+# 방식은 스킬과 같은 자리(CLAUDE.md GIT 절)에서 읽는다. 줄이 없으면 그 줄이 생기기 전 틀의 방식이다.
+mm=squash
+if top=$(git rev-parse --show-toplevel 2>/dev/null) && [ -f "$top/CLAUDE.md" ]; then
+  mm=$(awk 'index($0, "- 머지 방식:") == 1 { n++; s = $0; i = index(s, "`"); s = i ? substr(s, i + 1) : ""; sub(/`.*/, "", s) }
+    END { if (n == 0) print "squash"; else if (n == 1) print s }' "$top/CLAUDE.md") || deny "CLAUDE.md 를 읽지 못함"
+fi
+case "$mm" in squash) ms=-s ;; rebase) ms=-r ;; merge) ms=-m ;; *) deny "CLAUDE.md 머지 방식을 해석하지 못함 → squash·rebase·merge 중 하나를 한 줄에 둔다" ;; esac
+
+# 스택은 아래 PR 부터 대상까지 함께 merge 된다 → 대상은 판정에서 GitHub 으로 정하고, 여기서는 번호 하나와 방식만 받는다.
 if [ "$kind" = stack ]; then
   n=""; sq=""; want=""
   old=$IFS; IFS=$us; set -f; set -- $margs; set +f; IFS=$old
   for a in "$@"; do
     case $a in *"$xu"*|*"$xq"*) deny "gh stack merge 인자 $a 는 확장이라 펼친 뒤를 알 수 없음 → 번호를 그대로 쓴다" ;; esac
-    if [ -n "$want" ]; then [ "$a" = squash ] || deny "squash 가 아닌 merge (--merge-method $a)"; sq=1; want=""; continue; fi
+    if [ -n "$want" ]; then [ "$a" = "$mm" ] || deny "$mm 가 아닌 merge (--merge-method $a)"; sq=1; want=""; continue; fi
     case "$a" in
-      --squash|--merge-method=squash) sq=1 ;;
+      "--$mm"|"--merge-method=$mm") sq=1 ;;
       --merge-method) want=1 ;;
       -y|--yes) ;;
-      -*) deny "허용하지 않는 gh stack merge 플래그: $a (허용: --squash --merge-method squash -y --yes)" ;;
+      -*) deny "허용하지 않는 gh stack merge 플래그: $a (허용: --$mm --merge-method $mm -y --yes)" ;;
       *)
         [ -z "$n" ] || deny "대상이 둘 이상임: $n $a"
         case "$a" in ''|*[!0-9]*) deny "대상 번호를 해석하지 못함: $a" ;; esac
@@ -71,7 +78,7 @@ if [ "$kind" = stack ]; then
     esac
   done
   [ -z "$want" ] || deny "--merge-method 값이 없음"
-  [ -n "$sq" ] || deny "squash 가 아닌 gh stack merge (--squash 를 붙인다)"
+  [ -n "$sq" ] || deny "$mm 가 아닌 gh stack merge (--$mm 을 붙인다)"
   # 번호가 없으면 현재 브랜치의 스택 전체가 merge 되는데 그 범위를 로컬 추적 상태 없이 정할 수 없다.
   [ -n "$n" ] || deny "번호 없는 gh stack merge 는 현재 스택 전체를 merge 함 → 대상 PR 또는 스택 번호를 붙인다"
   [ "$mode" = --parse ] && { echo "stack $n"; exit 0; }
@@ -92,10 +99,10 @@ for a in "$@"; do
     -R|--repo|-R*|--repo=*) deny "다른 저장소의 PR 은 검사하지 않음" ;;
     -t|--subject|-b|--body|-F|--body-file|-A|--author-email) skip=1 ;;
     --subject=*|--body=*|--body-file=*|--author-email=*) ;;
-    -s|--squash) sq=1 ;;
+    "$ms"|"--$mm") sq=1 ;;
     -d|--delete-branch) ;;
     # 허용 목록 밖의 플래그는 판정을 무르거나(--admin 은 브랜치 보호를 건너뜀) 판정과 merge 시점을 떼어 놓는다(--auto)
-    -*) deny "허용하지 않는 gh pr merge 플래그: $a (허용: -s -d --match-head-commit -t -b -F -A)" ;;
+    -*) deny "허용하지 않는 gh pr merge 플래그: $a (허용: $ms -d --match-head-commit -t -b -F -A)" ;;
     *)
       [ -z "$n" ] || deny "대상 PR 이 둘 이상임: $n $a"
       case "$a" in
@@ -104,7 +111,7 @@ for a in "$@"; do
       esac ;;
   esac
 done
-[ -n "$sq" ] || deny "squash 가 아닌 merge (--squash 를 붙인다)"
+[ -n "$sq" ] || deny "$mm 가 아닌 merge (--$mm 을 붙인다)"
 [ "$mode" = --parse ] && { echo "${n:--} ${mh:--}"; exit 0; }
 fi
 

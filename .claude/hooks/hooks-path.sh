@@ -15,7 +15,13 @@ case "$hp" in
     own=$(ls "$(git rev-parse --path-format=absolute --git-common-dir)/hooks" 2>/dev/null | grep -v '\.sample$' | tr '\n' ' ')
     [ -z "$own" ] || { echo ".git/hooks 에 기존 hook($own)이 있음 → hook 경로를 바꾸면 꺼진다. 사람이 .githooks 로 옮긴 뒤 core.hooksPath 를 .githooks 로 설정한다" >&2; exit 2; }
     git config core.hooksPath .githooks || exit 2 ;;
-  *) echo "core.hooksPath 가 $hp → .githooks/pre-commit 이 돌지 않음. 사람이 core.hooksPath 를 .githooks 로 되돌린다" >&2; exit 2 ;;
+  *)
+    if [ -z "$(git config --local --get core.hooksPath)" ]; then
+      echo "전역·시스템 설정의 core.hooksPath 가 $hp → .githooks/pre-commit 이 돌지 않음. 사람이 git config --local core.hooksPath .githooks 로 설정하면 이 저장소에서 그 hook 은 꺼진다 → 꺼져도 되는지 사람이 정한다" >&2
+    else
+      echo "core.hooksPath 가 $hp → .githooks/pre-commit 이 돌지 않음. 사람이 core.hooksPath 를 .githooks 로 되돌린다" >&2
+    fi
+    exit 2 ;;
 esac
 [ -f .githooks/pre-commit ] || { echo ".githooks/pre-commit 없음" >&2; exit 2; }
 # 실행 권한이 빠지면 git 이 hook 을 조용히 건너뛴다.
