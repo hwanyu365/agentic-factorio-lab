@@ -12,18 +12,18 @@ function M.name(role, item, kind)
 end
 
 local ITEM_PARAMETER = { type = "virtual", name = "signal-item-parameter" }
-local FUEL_PARAMETER = { type = "virtual", name = "signal-fuel-parameter" }
 local FLUID_PARAMETER = { type = "virtual", name = "signal-fluid-parameter" }
 local UNLOAD_TARGET = ROLE.unload .. " [virtual-signal=signal-item-parameter]"
 local FLUID_TARGET = ROLE.unload .. " [virtual-signal=signal-fluid-parameter]"
 local WAIT_TICKS = 300
 local LOW_FUEL = 5
+M.DEFAULT_FUEL = "coal"
 
 local function not_full(station)
   return { type = "specific_destination_not_full", station = station, compare_type = "and" }
 end
 
-local function full_schedule()
+local function full_schedule(fuel)
   return {
     records = { { station = M.WAIT, wait_conditions = { { type = "time", ticks = WAIT_TICKS } } } },
     interrupts = {
@@ -59,10 +59,18 @@ local function full_schedule()
         conditions = {
           {
             type = "fuel_item_count_any",
-            condition = { first_signal = FUEL_PARAMETER, comparator = "<", constant = LOW_FUEL },
+            condition = { first_signal = { type = "item", name = fuel }, comparator = "<", constant = LOW_FUEL },
           },
         },
-        targets = { { station = M.FUEL, wait_conditions = { { type = "fuel_full" } } } },
+        targets = {
+          {
+            station = M.FUEL,
+            wait_conditions = {
+              { type = "fuel_full" },
+              { type = "inactivity", ticks = WAIT_TICKS, compare_type = "or" },
+            },
+          },
+        },
       },
     },
   }
@@ -79,8 +87,8 @@ local KEEP = {
   item = { empty_to_load = true, cargo_to_unload = true, fluid_to_unload = true, fuel = true },
 }
 
-function M.schedule_data(kind)
-  local data = full_schedule()
+function M.schedule_data(kind, fuel)
+  local data = full_schedule(fuel or M.DEFAULT_FUEL)
   local keep = KEEP[kind or "item"]
   local kept = {}
   for _, i in ipairs(data.interrupts) do
@@ -108,9 +116,14 @@ end
 function M.schedule_action(enabled, current, kind)
   if not enabled then return nil end
   if M.should_apply(enabled, current) then return "apply" end
-  if current.records ~= 1 or same(current.names, names_of(kind)) then return nil end
-  if same(current.names, names_of(nil)) or same(current.names, names_of("fluid")) then return "replace" end
+  if same(current.names, names_of(kind)) then return nil end
+  if M.universal(current) then return "replace" end
   return nil
+end
+
+function M.universal(current)
+  if current.records ~= 1 then return false end
+  return same(current.names, names_of(nil)) or same(current.names, names_of("fluid"))
 end
 
 function M.should_apply(enabled, current)

@@ -120,3 +120,74 @@ TestStation["test TC#187 유체 범용 일정은 빈 열차를 유체 적재로 
   lu.assertEquals(i.targets, { { station = "유체 적재", wait_conditions = { { type = "full" } } } })
   lu.assertNil(interrupt(station.schedule_data(), "empty_fluid_to_load"))
 end
+
+local function fuel_of(data)
+  for _, i in ipairs(data.interrupts) do
+    if i.name == "fuel" then return i end
+  end
+end
+
+TestStation["test TC#406 연료 인터럽트는 설정 연료 품목 신호가 5 미만일 때 걸리고 연료 정거장은 가득 참 또는 무활동 300틱까지 기다린다"] = function()
+  for _, kind in ipairs({ "item", "fluid" }) do
+    for _, case in ipairs({ { "solid-fuel", "solid-fuel" }, { nil, "coal" } }) do
+      local fuel = fuel_of(station.schedule_data(kind, case[1]))
+      lu.assertEquals(fuel.conditions, { {
+        type = "fuel_item_count_any",
+        condition = { first_signal = { type = "item", name = case[2] }, comparator = "<", constant = 5 },
+      } })
+      lu.assertTrue(fuel.inside_interrupt)
+      lu.assertEquals(fuel.targets, { {
+        station = "연료",
+        wait_conditions = {
+          { type = "fuel_full" },
+          { type = "inactivity", ticks = 300, compare_type = "or" },
+        },
+      } })
+    end
+  end
+end
+
+local function read_section(path, section)
+  local out, inside = {}, false
+  for line in io.lines(path) do
+    local head = line:match("^%[(.-)%]$")
+    if head then
+      inside = head == section
+    elseif inside then
+      local k, v = line:match("^([^=]+)=(.*)$")
+      if k then out[k] = v end
+    end
+  end
+  return out
+end
+
+TestStation["test TC#407 범용 일정 판정은 기록 하나와 전체 또는 유체 범용 일정 인터럽트 이름일 때만 참이다"] = function()
+  local full = { "empty_to_load", "cargo_to_unload", "fluid_to_unload", "fuel" }
+  local fluid = { "empty_fluid_to_load", "fluid_to_unload", "fuel" }
+  lu.assertTrue(station.universal({ records = 1, names = full }))
+  lu.assertTrue(station.universal({ records = 1, names = fluid }))
+  lu.assertFalse(station.universal({ records = 2, names = full }))
+  lu.assertFalse(station.universal({ records = 0, names = {} }))
+  lu.assertFalse(station.universal({ records = 1, names = { "empty_to_load", "cargo_to_unload", "fuel" } }))
+  lu.assertFalse(station.universal({ records = 1, names = { "fuel" } }))
+end
+
+TestStation["test TC#407 열차 연료 설정은 허용 값 6개와 기본 석탄으로 정의되고 이름·설명·값 이름이 en·ko 에 있다"] = function()
+  local defs = {}
+  _G.data = { extend = function(_, list) for _, d in ipairs(list) do defs[d.name] = d end end }
+  dofile("mod/settings.lua")
+  _G.data = nil
+  local values = { "coal", "wood", "carbon", "solid-fuel", "rocket-fuel", "nuclear-fuel" }
+  local d = defs["afl-train-fuel"]
+  lu.assertEquals(d.type, "string-setting")
+  lu.assertEquals(d.setting_type, "runtime-global")
+  lu.assertEquals(d.default_value, "coal")
+  lu.assertEquals(d.allowed_values, values)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local path = "mod/locale/" .. lang .. "/locale.cfg"
+    lu.assertNotNil(read_section(path, "mod-setting-name")["afl-train-fuel"], lang)
+    lu.assertNotNil(read_section(path, "mod-setting-description")["afl-train-fuel"], lang)
+    local named = read_section(path, "string-mod-setting")
+    for _, v in ipairs(values) do lu.assertNotNil(named["afl-train-fuel-" .. v], lang .. " " .. v) end
+  end
+end
