@@ -354,3 +354,21 @@ TestGui["test TC#506 메가시티 표 품목·기계 칸은 원형이 있으면 
     { afl_city = "production", name = "iron-gear-wheel", target = 10, icon = "[item=iron-gear-wheel]" })
   lu.assertEquals(cells[25].tags, { afl_city = "mining", name = "iron-ore", target = 20, icon = "[item=iron-ore]" })
 end
+
+TestGui["test TC#518 결과 목록은 결과마다 라벨 하나에 번호·종류·상태·사유를 담아 창 내용 폭에서 감는다"] = function()
+  local _, r, gui, player = open_window()
+  local reasons = { [1] = { "afl-reason.no-block" }, [2] = "" }
+  gui.fill_results(player, {
+    results = { { index = 1, status = "failed" }, { index = 2, status = "ok" } },
+  }, { "place_block", "todo" }, function(res) return reasons[res.index] end)
+  local kids = r.results.children
+  lu.assertEquals(#kids, 2)
+  lu.assertEquals(kids[1].caption,
+    { "", "1. place_block ", { "afl-gui.status-failed" }, ": ", { "afl-reason.no-block" } })
+  lu.assertEquals(kids[2].caption, { "", "2. todo ", { "afl-gui.status-ok" } })
+  for _, label in ipairs(kids) do
+    lu.assertEquals(label.type, "label")
+    lu.assertFalse(label.style.single_line)
+    lu.assertEquals(label.style.maximal_width, 460 - 24)
+  end
+end
