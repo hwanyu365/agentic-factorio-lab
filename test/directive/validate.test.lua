@@ -466,3 +466,21 @@ TestDirectiveValidate["test TC#47 position 의 x·y 가 유한하지 않거나 �
     lu.assertTrue(validate.check(d, ctx()))
   end
 end
+
+TestDirectiveValidate["test TC#387 생산 place_block 은 선택 키 product 를 1~64바이트 문자열로 받고 채굴은 kind-mismatch 다"] = function()
+  local d = directive()
+  d.actions[1].product = "heavy-oil"
+  lu.assertTrue(validate.check(d, ctx()))
+  d.actions[1].product = 7
+  assert_rejected(d, "actions[1].product", "wrong-type")
+  d.actions[1].product = ""
+  assert_rejected(d, "actions[1].product", "out-of-range")
+  d.actions[1].product = string.rep("a", 65)
+  assert_rejected(d, "actions[1].product", "out-of-range")
+  d = directive()
+  d.actions[2].product = "heavy-oil"
+  assert_rejected(d, "actions[2].product", "kind-mismatch")
+  d = directive()
+  d.actions[3].product = "heavy-oil"
+  assert_rejected(d, "actions[3].product", "unknown-key")
+end

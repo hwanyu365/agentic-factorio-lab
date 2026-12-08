@@ -473,6 +473,7 @@ function M.production(force, surface, cfg, request)
   if input.beacon then add_buildings(input, { input.beacon.name }, items) end
   if not fluid_buildings(input, items) and has_fluid(recipe) then return nil, { code = "no_machine" } end
   input.target = request.target
+  input.product = request.product
   input.machine = m
   add_buildings(input, { m.name }, items)
   input.research_prod = r.productivity_bonus

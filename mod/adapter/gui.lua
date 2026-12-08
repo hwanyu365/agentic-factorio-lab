@@ -210,6 +210,8 @@ local function plan_tab(pane, r)
     type = "choose-elem-button", name = "afl-resource", elem_type = "entity",
     elem_filters = { { filter = "type", type = "resource" } },
   })
+  row.add({ type = "label", caption = { "afl-gui.product" } })
+  r.product = row.add({ type = "choose-elem-button", name = "afl-product", elem_type = "fluid" })
   row = line_row(flow)
   row.add({ type = "label", caption = { "afl-gui.target" } })
   r.target = row.add({ type = "textfield", name = "afl-target", text = "60", numeric = true, allow_decimal = true })
@@ -419,6 +421,7 @@ local function restore(r, last)
   r.kind.selected_index = KIND_INDEX[last.kind] or 1
   if last.recipe and prototypes.recipe[last.recipe] then r.recipe.elem_value = last.recipe end
   if last.resource and prototypes.entity[last.resource] then r.resource.elem_value = last.resource end
+  if last.product and prototypes.fluid[last.product] then r.product.elem_value = last.product end
   if last.target then r.target.text = tostring(last.target) end
   r.delivery.selected_index = last.cursor and 2 or 1
 end
@@ -594,6 +597,7 @@ function M.city_fill(player, tags)
   r.kind.selected_index = KIND_INDEX[tags.afl_city]
   r.recipe.elem_value = not mining and tags.name or nil
   r.resource.elem_value = mining and tags.name or nil
+  if alive(r.product) then r.product.elem_value = nil end
   r.target.text = tostring(tags.target)
   r.pane.selected_tab_index = r.plan_tab
   local product = mining and "item" or (prototypes.item[tags.name] and "item" or "fluid")
@@ -661,6 +665,7 @@ function M.request(player)
     kind = kind,
     recipe = picks and r.recipe.elem_value or nil,
     resource = picks and r.resource.elem_value or nil,
+    product = kind == "production" and alive(r.product) and r.product.elem_value or nil,
     target = tonumber(r.target.text),
     cursor = r.delivery.selected_index == 2,
   }

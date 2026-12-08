@@ -33,7 +33,11 @@ local function block_view(entry)
     inputs = { mw = r.target }
   else
     inputs = { per_minute = r.target }
-    if entry.kind == "mining" then inputs.resource = r.resource else inputs.recipe = r.recipe end
+    if entry.kind == "mining" then
+      inputs.resource = r.resource
+    else
+      inputs.recipe, inputs.product = r.recipe, r.product
+    end
   end
   return { kind = entry.kind, inputs = inputs, status = entry.state }
 end

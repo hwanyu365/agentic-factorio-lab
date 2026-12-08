@@ -187,7 +187,7 @@ function Layout:station(role, item, opts)
   end
   local c0 = f.C + (opts.shift or 0)
   local xs = c0 + f.S
-  local north = role == "unload" and not opts.east
+  local north = (role == "unload" or opts.north) and not opts.east
   local track_y = north and 0 or f.L - 2
   local ins_y = north and 2 or f.L - 3
   local belt_y = north and 3 or f.L - 4
@@ -238,11 +238,12 @@ function Layout:station(role, item, opts)
       for _, dx in ipairs(PUMP_AT) do
         -- 남쪽 띠 열차는 북쪽 띠의 거울 위치에 선다 → 펌프 자리도 화차 칸 안에서 거울이다.
         local x = north and s[1] + dx or s[2] - dx
-        local e = put(input.pump.name, x, math.min(ins_y, belt_y), 1, 2, opts.east and "north" or "south")
+        local e = put(input.pump.name, x, math.min(ins_y, belt_y), 1, 2,
+          (opts.east or (north and role == "load")) and "north" or "south")
         bottom, left = math.max(bottom, e.y), math.min(left, e.x)
       end
     end
-    if north then return bottom end
+    if north then return bottom, left end
     return pole_y - 1, left
   end
   local extra = opts.filter and { filter = opts.filter } or nil
@@ -580,7 +581,15 @@ local function refinery_of(input)
   for _, c in ipairs({ chain.x_crack, chain.y_crack }) do
     if not M.fluid_out_corners(c.machine) then return nil end
   end
+  chain.heavy = input.product == chain.x
   return chain
+end
+
+local function product_error(input, chain)
+  if input.product and input.product ~= chain.x and input.product ~= chain.z then
+    return { code = "bad_product", x = "[fluid=" .. chain.x .. "]", z = "[fluid=" .. chain.z .. "]" }
+  end
+  return nil
 end
 
 -- 맞는 유체 기계 후보가 없으면 전체에서 고른다 → 생성기가 유체 모양으로 거부해 사유가 맞는다.
@@ -1498,6 +1507,7 @@ end
 
 -- 정유소당 분당 양이다. 분해 기계 수는 정유소가 내는 원료를 모두 분해하도록 올림한다 (D#81).
 local function refinery_rates(input, chain)
+  local heavy = chain.heavy
   local recipe = input.recipe
   local c = 60 * input.machine.speed / recipe.energy
   local p = 1 + calc.productivity(input.machine, input.research_prod)
@@ -1514,12 +1524,15 @@ local function refinery_rates(input, chain)
   end
   local a, b = crack(chain.x_crack), crack(chain.y_crack)
   local x = made[chain.x]
-  local y = made[chain.y] + x / a.feed * a.out
+  local cracked = heavy and 0 or x
+  local y = made[chain.y] + cracked / a.feed * a.out
+  local z = made[chain.z] + y / b.feed * b.out
   return {
-    z = made[chain.z] + y / b.feed * b.out,
+    z = z,
+    per = heavy and x or z,
     crude = recipe.ingredients[2].amount * c,
-    water = recipe.ingredients[1].amount * c + x / a.feed * a.water + y / b.feed * b.water,
-    x_cracks = function(n) return machines_for(n * x, a.per) end,
+    water = recipe.ingredients[1].amount * c + cracked / a.feed * a.water + y / b.feed * b.water,
+    x_cracks = function(n) return heavy and 0 or machines_for(n * x, a.per) end,
     y_cracks = function(n) return machines_for(n * y, b.per) end,
   }
 end
@@ -1640,6 +1653,13 @@ local function build_refinery(input, f, chain, plan)
     local s = span[l.net]
     span[l.net] = { s and s[1] or y, y }
   end
+  if chain.heavy then
+    local pumps_y, left = lay:station("load", chain.x, { pumps = true, kind = "fluid", north = true })
+    for x = left, cols.x do lay:add(pipe, x, pumps_y + 2, 1, 1) end
+    span.x[1] = pumps_y + 3
+    lay:pole_row(pumps_y + 3, lay:north_pole_span())
+    lay:connect_column(px, pumps_y + 3, C + 1)
+  end
   for _, net in ipairs({ "x", "y" }) do
     for y = span[net][1], span[net][2] do lay:add(pipe, cols[net], y, 1, 1) end
   end
@@ -1676,18 +1696,19 @@ refinery = function(input, f, chain)
   while refinery_plan(f, chain, rates, most + 1) do most = most + 1 end
   if most == 0 then return nil, { code = "does_not_fit", reason = "machine_too_big" } end
   local pump = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
+  local per = rates.per
   local limits = {
-    machine = most * rates.z,
-    input = pump / rates.crude * rates.z,
-    fluid = pump / rates.water * rates.z,
-    output = pump,
+    machine = most * per,
+    input = pump / rates.crude * per,
+    fluid = pump / rates.water * per,
+    output = math.min(pump, pump / rates.z * per),
   }
   local capacity = math.min(limits.machine, limits.input, limits.fluid, limits.output)
   local count = math.ceil(input.target / capacity)
   local too_many = grid.too_many_blocks(count)
   if too_many then return nil, too_many end
-  local full = machines_for(capacity, rates.z)
-  local last = machines_for(input.target - (count - 1) * capacity, rates.z)
+  local full = machines_for(capacity, per)
+  local last = machines_for(input.target - (count - 1) * capacity, per)
   local blocks, shared = {}, nil
   for i = 1, count do
     if i == count then
@@ -1697,16 +1718,17 @@ refinery = function(input, f, chain)
       blocks[i] = shared
     end
   end
-  local runs = input.target / rates.z
+  local runs = input.target / per
   local ingredients = {
     { icon = "[fluid=" .. chain.crude .. "]", rate = runs * rates.crude },
     { icon = "[fluid=" .. chain.water .. "]", rate = runs * rates.water },
   }
   table.sort(ingredients, function(a, b) return a.icon < b.icon end)
   return {
-    capacity = capacity, limits = limits, per_machine = rates.z, machines = (count - 1) * full + last,
+    capacity = capacity, limits = limits, per_machine = per, machines = (count - 1) * full + last,
     blocks_needed = count, blocks = blocks,
     ingredients = ingredients,
+    byproduct = chain.heavy and { icon = "[fluid=" .. chain.z .. "]", rate = runs * rates.z } or nil,
   }
 end
 
@@ -1930,8 +1952,11 @@ local function nuclear(input, f)
 end
 
 local function refinery_needs(input, chain)
-  local needs = { input.recipe.name, input.machine.name, chain.x_crack.recipe.name, chain.y_crack.recipe.name,
-    chain.x_crack.machine.name, chain.y_crack.machine.name, input.pole.name, input.rail, input.stop, input.signal }
+  local cracks = chain.heavy and { chain.y_crack } or { chain.x_crack, chain.y_crack }
+  local needs = { input.recipe.name, input.machine.name }
+  for _, c in ipairs(cracks) do needs[#needs + 1] = c.recipe.name end
+  for _, c in ipairs(cracks) do needs[#needs + 1] = c.machine.name end
+  for _, name in ipairs({ input.pole.name, input.rail, input.stop, input.signal }) do needs[#needs + 1] = name end
   if input.planet == "fulgora" and input.rod then needs[#needs + 1] = input.rod.name end
   needs[#needs + 1] = input.pump.name
   needs[#needs + 1] = input.pipe
@@ -1948,7 +1973,7 @@ end
 
 function M.unlock_error(input)
   local chain = refinery_of(input)
-  if chain then return first_locked(input, refinery_needs(input, chain)) end
+  if chain then return product_error(input, chain) or first_locked(input, refinery_needs(input, chain)) end
   local needs = {}
   if input.kind == "mining" then
     needs[#needs + 1] = input.drill.name
