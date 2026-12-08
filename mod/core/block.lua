@@ -163,6 +163,19 @@ end
 -- 설치본 관측: 유체 화차 한 면의 펌프 자리는 화차 칸 인서터 칸 시작 기준 −1·+2·+4 다.
 local PUMP_AT = { -1, 2, 4 }
 
+-- 차량 수가 짝수면 열차가 정거장 선로를 꽉 채워 첫 화차의 −1 자리가 선로 밖 진입 신호 칸이다 → 그 자리는 펌프를 두지 않는다.
+local function pump_inside(x, xs, run) return x >= xs and x <= xs + run - 1 end
+
+local function station_pumps(f)
+  local run, n = math.ceil(f.T / 2) * 2, 0
+  for _, s in ipairs(wagon_spans(f, 0, run, false)) do
+    for _, dx in ipairs(PUMP_AT) do
+      if pump_inside(s[1] + dx, 0, run) then n = n + 1 end
+    end
+  end
+  return n
+end
+
 function Layout:station(role, item, opts)
   opts = opts or {}
   local f, input = self.f, self.input
@@ -238,9 +251,11 @@ function Layout:station(role, item, opts)
       for _, dx in ipairs(PUMP_AT) do
         -- 남쪽 띠 열차는 북쪽 띠의 거울 위치에 선다 → 펌프 자리도 화차 칸 안에서 거울이다.
         local x = north and s[1] + dx or s[2] - dx
-        local e = put(input.pump.name, x, math.min(ins_y, belt_y), 1, 2,
-          (opts.east or (north and role == "load")) and "north" or "south")
-        bottom, left = math.max(bottom, e.y), math.min(left, e.x)
+        if pump_inside(x, xs, run) then
+          local e = put(input.pump.name, x, math.min(ins_y, belt_y), 1, 2,
+            (opts.east or (north and role == "load")) and "north" or "south")
+          bottom, left = math.max(bottom, e.y), math.min(left, e.x)
+        end
       end
     end
     if north then return bottom, left end
@@ -896,7 +911,7 @@ local function production_limits(input, f, s, per_machine)
   end
   local fluid, pump_rate
   if s.fluid then
-    pump_rate = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
+    pump_rate = station_pumps(f) * input.pump.speed * 60
     fluid = s.fluid.fluid and pump_rate * per_output / s.fluid.fluid.amount
     if s.fluid.second then fluid = math.min(fluid, pump_rate * per_output / s.fluid.second.amount) end
     if s.fluid.fluid2 then fluid = math.min(fluid, pump_rate * per_output / s.fluid.fluid2.amount) end
@@ -1695,7 +1710,7 @@ refinery = function(input, f, chain)
   local most = 0
   while refinery_plan(f, chain, rates, most + 1) do most = most + 1 end
   if most == 0 then return nil, { code = "does_not_fit", reason = "machine_too_big" } end
-  local pump = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
+  local pump = station_pumps(f) * input.pump.speed * 60
   local per = rates.per
   local limits = {
     machine = most * per,
@@ -2008,7 +2023,7 @@ local function fluid_mining(input, f)
   if #all == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
   local sum = 0
   for _, w in ipairs(all) do sum = sum + w.rate end
-  local pump = #PUMP_AT * (f.T / f.gap - 1) * input.pump.speed * 60
+  local pump = station_pumps(f) * input.pump.speed * 60
   local limits = { machine = sum, output = pump }
   local capacity = math.min(sum, pump)
   local want, n, got = math.min(input.target, capacity), 0, 0
