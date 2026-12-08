@@ -120,7 +120,7 @@
 
 | 번호 | id | 이름 | 기술 목표 | 생산 목표(분당) | 도구 (FR#39) | 안내 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 1 | `start` | 기반 마련 | `steam-power`, `electronics` | `iron-plate` 30, `copper-plate` 15 | 초반 배치 | 버너 채굴 드릴을 광맥에 놓고 돌 용광로로 철판·구리판을 자동으로 만든다. 철판 50개를 만들면 증기 전력, 구리판 10개면 전자공학이 열린다 |
+| 1 | `start` | 기반 마련 | `steam-power`, `electronics` | `iron-plate` 30, `copper-plate` 15 | 초반 배치 | 버너 설비는 연료가 있어야 돈다 → 시작 목재로 석탄 광맥 드릴부터 돌려 석탄을 모으고, 그 석탄을 철·구리 광석 드릴과 돌 용광로에 넣는다 (기술 해금 조건은 다음 할 일 안내가 보인다) |
 | 2 | `power` | 전력과 연구 | `automation-science-pack`, `automation` | `automation-science-pack` 5 | 증기 전력 | 해양 펌프·보일러·증기 기관으로 전력을 만들고 연구실을 만들어 놓는다. 조립 기계로 자동화 과학 팩을 만든다 |
 | 3 | `logistics` | 물류 과학과 메인버스 | `logistic-science-pack`, `steel-processing`, `electric-mining-drill` | `automation-science-pack` 30, `logistic-science-pack` 30 | 메인버스 | 철판·구리판·톱니·전자 회로를 메인버스로 깔고 옆으로 생산 라인을 뽑는다. 전기 채굴 드릴로 채굴을 늘린다 |
 | 4 | `oil` | 석유와 화학 과학 | `oil-processing`, `plastics`, `advanced-circuit`, `sulfur-processing`, `chemical-science-pack` | `chemical-science-pack` 30 | 석유 | 원유 채굴(`oil-gathering`)을 연구해 원유를 펌프잭으로 뽑아 정유소·화학 공장으로 플라스틱·황을 만들고 화학 과학 팩을 자동화한다 |
