@@ -1,4 +1,5 @@
 local grid = require("core.grid")
+local rails = require("core.rails")
 local unlock = require("core.unlock")
 local calc = require("core.calc")
 local bus = require("core.bus")
@@ -413,24 +414,32 @@ local function fill_tiles()
   return names
 end
 
+local function tile_layers()
+  local mask = { layers = { water_tile = true, lava_tile = true } }
+  local filter = { { filter = "collision-mask", mask = mask, mask_mode = "contains-any" } }
+  local out = {}
+  for name, p in pairs(prototypes.get_tile_filtered(filter)) do out[name] = p.collision_mask.layers end
+  local deep = prototypes.tile["oil-ocean-deep"]
+  if deep then out[deep.name] = deep.collision_mask.layers end
+  return out
+end
+
 -- 용암도 물 충돌 층을 가져 물로 잡히지만, 지지대는 용암에 놓이지 않고 깊은 원유 바다는 기술 뒤에만 놓인다.
 -- 매립 조건 타일에는 철도를 그냥 놓을 수 있는 얕은 물·습지도 있다 → 물 층으로 막힌 칸만 매립 칸으로 바꾼다.
-function M.rail_tiles(surface, area)
-  local out = M.water_tiles(surface, area, { x = 0, y = 0 })
-  local fill = fill_tiles()
-  if #fill > 0 then
-    for _, t in pairs(surface.find_tiles_filtered({ area = area, name = fill })) do
-      local key = t.position.x .. "," .. t.position.y
-      if out[key] then out[key] = "fill" end
+-- 영역마다 한 번 찾고 타일 이름으로 종류를 가른다 → 찾기 횟수와 타일 객체 수가 종류 수에 비례하지 않는다 (D#174).
+function M.rail_tile_reader()
+  local kinds = rails.tile_kinds(tile_layers(), fill_tiles())
+  local names = {}
+  for name in pairs(kinds) do names[#names + 1] = name end
+  local key = rails.key_maker()
+  return function(surface, area, out)
+    if #names == 0 then return out end
+    for _, t in pairs(surface.find_tiles_filtered({ area = area, name = names })) do
+      local p = t.position
+      out[key(p.x, p.y)] = kinds[t.name]
     end
-  end
-  for _, t in pairs(surface.find_tiles_filtered({ area = area, name = "oil-ocean-deep" })) do
-    out[t.position.x .. "," .. t.position.y] = "deep"
-  end
-  for _, t in pairs(surface.find_tiles_filtered({ area = area, collision_mask = "lava_tile" })) do
-    out[t.position.x .. "," .. t.position.y] = "lava"
-  end
-  return out
+    return out
+  end, key
 end
 
 local RAIL_TYPES = {
