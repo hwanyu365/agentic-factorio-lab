@@ -1,6 +1,6 @@
 std = "lua52"
 -- CI 의 luarocks 설치 step 이 작업 공간 안에 .luarocks/ 를 둔다.
-exclude_files = { "test/vendor/", ".luarocks/" }
+exclude_files = { "test/vendor/", ".luarocks/", ".adk/" }
 
 -- 표준 전역도 허용 목록이다 → 전역 테이블에 닿는 _ENV·package·debug·load 와 업적을 막는 commands·rcon·remote 가 빠진다.
 -- docs/specification.md NFR#2 와 같게 둔다.
