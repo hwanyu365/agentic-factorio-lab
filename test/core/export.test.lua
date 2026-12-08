@@ -79,7 +79,7 @@ TestExport["test TC#333 격자 없이 만든 커서 결과는 스냅이 없고 �
   lu.assertEquals(r.entities, export.blueprint_entities(plan.blocks[1].entities))
 end
 
-TestExport["test TC#334 계획 번호가 주어진 커서 결과는 서로 다른 쪽 목록마다 첫 건물에 표지 태그를 단다"] = function()
+TestExport["test TC#334 계획 번호가 주어진 커서 결과는 서로 다른 쪽 목록마다 표지 건물에 표지 태그를 단다"] = function()
   local plan = assert(block.generate(F.production({ target = 1000 })))
   local cfg = { origin = { x = 0, y = 0 }, pitch = 100 }
   local r = assert(export.cursor_result(plan, "production", cfg, 7))
@@ -91,8 +91,15 @@ TestExport["test TC#334 계획 번호가 주어진 커서 결과는 서로 다�
     lu.assertEquals(page.entities[1].tags.afl_plan, 7)
     lu.assertEquals(page.entities[1].tags.afl_list, page.list)
     lu.assertEquals(page.entities[1].tags.afl_check, export.check(plan.blocks[i].entities))
+    local marked = {}
+    for m, k in ipairs(export.marker_indexes(plan.blocks[i].entities)) do
+      marked[k] = true
+      local t = page.entities[k].tags
+      lu.assertEquals({ t.afl_plan, t.afl_list, t.afl_mark }, { 7, page.list, m })
+      lu.assertEquals(t.afl_check, export.check(plan.blocks[i].entities))
+    end
     for k = 2, #page.entities do
-      lu.assertNil(page.entities[k].tags and page.entities[k].tags.afl_plan, "표지는 첫 건물만")
+      if not marked[k] then lu.assertNil(page.entities[k].tags and page.entities[k].tags.afl_plan, "표지 건물만") end
     end
   end
   lu.assertEquals(#lists, 2)
@@ -100,11 +107,60 @@ TestExport["test TC#334 계획 번호가 주어진 커서 결과는 서로 다�
   local small = assert(block.generate(F.production({ target = 60 })))
   local one = assert(export.cursor_result(small, "production", cfg, 8))
   local check = export.check(small.blocks[1].entities)
-  lu.assertEquals(one.entities[1].tags, { afl_plan = 8, afl_list = 1, afl_check = check })
+  lu.assertEquals(one.entities[1].tags, { afl_plan = 8, afl_list = 1, afl_check = check, afl_mark = 1 })
   local stations = 0
   for _, e in ipairs(one.entities) do if e.tags and e.tags.station then stations = stations + 1 end end
   lu.assertTrue(stations > 0, "정거장 태그 유지")
   lu.assertNil(export.cursor_result(plan, "production", cfg).pages[1].entities[1].tags)
+end
+
+local function at(name, x, y, direction, w)
+  return { name = name, x = x, y = y, w = w or 1, h = w or 1, direction = direction }
+end
+
+TestExport["test TC#508 표지 건물은 첫 건물과 네 귀퉁이에 가장 가까운 벨트·인서터다"] = function()
+  local list = {
+    at("straight-rail", 4, 0, "north", 2),
+    at("small-electric-pole", 0, 0),
+    at("transport-belt", 1, 1, "east"),
+    at("fast-inserter", 9, 0, "south"),
+    at("transport-belt", 9, 1, "north"),
+    at("assembling-machine-2", 0, 7, "north", 3),
+    at("inserter", 3, 9, "west"),
+    at("turbo-transport-belt", 8, 9, "west"),
+    at("bulk-inserter", 7, 9, "east"),
+    at("underground-belt", 9, 9, "north"),
+  }
+  lu.assertEquals(export.marker_indexes(list), { 1, 3, 4, 7, 8 })
+  local tie = {
+    at("medium-electric-pole", 5, 5), at("transport-belt", 0, 1, "east"), at("transport-belt", 1, 0, "east"),
+  }
+  lu.assertEquals(export.marker_indexes(tie), { 1, 2, 3 })
+  local first = { at("transport-belt", 0, 0, "east"), at("transport-belt", 5, 5, "east") }
+  lu.assertEquals(export.marker_indexes(first), { 1, 2 })
+  local solar = {
+    at("substation", 0, 0, "north", 2), at("solar-panel", 2, 0, nil, 3), at("accumulator", 10, 10, nil, 2),
+  }
+  lu.assertEquals(export.marker_indexes(solar), { 1 })
+  lu.assertEquals(export.marker_indexes({}), {})
+end
+
+TestExport["test TC#508 틀의 표지 목록은 표지 건물의 내부 중심 좌표와 방향 번호다"] = function()
+  local list = { at("straight-rail", 4, 0, "north", 2), at("transport-belt", 0, 0, "east"), at("inserter", 9, 9, 6) }
+  local names = { north = 0, east = 4, south = 8, west = 12 }
+  lu.assertEquals(export.markers(list, names), {
+    { x = 5, y = 1, direction = 0 }, { x = 0.5, y = 0.5, direction = 4 }, { x = 9.5, y = 9.5, direction = 6 },
+  })
+  lu.assertEquals(export.markers({ at("substation", 0, 0, nil, 2) }, names), { { x = 1, y = 1, direction = 0 } })
+end
+
+TestExport["test TC#508 청사진 건물로 옮기는 태그는 표지 태그 네 값만이다"] = function()
+  lu.assertEquals(export.marker_tags({ afl_plan = 3, afl_list = 2, afl_check = "C", afl_mark = 4, station = "x" }),
+    { afl_plan = 3, afl_list = 2, afl_check = "C", afl_mark = 4 })
+  lu.assertEquals(export.marker_tags({ afl_plan = 3, afl_list = 1, afl_check = "C" }),
+    { afl_plan = 3, afl_list = 1, afl_check = "C" })
+  lu.assertNil(export.marker_tags({ station = "x" }))
+  lu.assertNil(export.marker_tags(nil))
 end
 
 TestExport["test TC#64 채굴 종류는 커서 결과가 없다"] = function()

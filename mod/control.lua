@@ -58,6 +58,7 @@ local function init()
   storage.consult = storage.consult or {}
   storage.cursor_plans = storage.cursor_plans or {}
   storage.cursor_plan_next = storage.cursor_plan_next or 0
+  storage.claim_notes = storage.claim_notes or {}
   blocks.drop_index(storage.blocks)
   for name, n in pairs(storage.plan_epoch) do storage.plan_epoch[name] = n + 1 end
 end
@@ -1233,7 +1234,15 @@ local function recount_queued(item)
   return counted
 end
 
+local function claim_notices()
+  for _, n in ipairs(blocks.flush_claims(storage.claim_notes, game.tick)) do
+    local player = game.get_player(n.player)
+    if player and player.valid then notify(player, nil, n.notice) end
+  end
+end
+
 script.on_event(defines.events.on_tick, function()
+  if storage.claim_notes[1] then claim_notices() end
   if next(storage.cursor_pending) then give_pending() end
   if storage.city_pending and next(storage.city_pending) then show_city_pending() end
   if next(storage.material_jobs) then step_materials() end
@@ -1291,12 +1300,8 @@ local function claim_placed(e)
   local r = blocks.claim(storage.blocks[surface.index], storage.cursor_plans or {}, cfg, {
     force = entity.force.name, tags = tags, position = entity.position, direction = entity.direction,
   })
-  if not r then return end
-  local player = e.player_index and game.get_player(e.player_index)
-  if r.notice then
-    if player then notify(player, nil, r.notice) end
-    return
-  end
+  if e.player_index then blocks.note_claim(storage.claim_notes, e.player_index, game.tick, r) end
+  if not r or r.notice then return end
   storage.recounts = storage.recounts or blocks.new_queue()
   local items = storage.recounts.items
   items[#items + 1] = { surface = surface.index, bx = r.bx, by = r.by }

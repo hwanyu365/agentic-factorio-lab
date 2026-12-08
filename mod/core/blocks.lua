@@ -131,11 +131,13 @@ function M.claim(map, plans, cfg, ev)
   local p = plans[ev.force]
   local rec = p and p.by_id[tags.afl_plan]
   local item = rec and rec.lists[tags.afl_list]
-  if not (cfg and item and item.check == tags.afl_check and same_grid(rec.grid, cfg))
-    or (ev.direction or 0) ~= (item.marker.direction or 0) then
+  -- 표지 목록·표지 번호가 없는 것은 표지가 첫 건물 하나이던 때의 틀·청사진이다 (D#192).
+  local marker = item and (item.markers or { item.marker })[tags.afl_mark or 1]
+  if not (cfg and marker and item.check == tags.afl_check and same_grid(rec.grid, cfg))
+    or (ev.direction or 0) ~= (marker.direction or 0) then
     return { notice = NOT_REGISTERED }
   end
-  local ox, oy = ev.position.x - item.marker.x, ev.position.y - item.marker.y
+  local ox, oy = ev.position.x - marker.x, ev.position.y - marker.y
   local B = grid.CONST.B
   local bx, by = (ox - B - cfg.origin.x) / cfg.pitch, (oy - B - cfg.origin.y) / cfg.pitch
   if bx ~= math.floor(bx) or by ~= math.floor(by) then return { notice = NOT_REGISTERED } end
@@ -149,6 +151,37 @@ function M.claim(map, plans, cfg, ev)
   entry.force, entry.pending = ev.force, true
   M.put(map, bx, by, entry)
   return { bx = bx, by = by }
+end
+
+-- 한 번 놓기의 표지 유령은 같은 틱에 온다 → 틱이 지난 뒤 놓기마다 안내를 하나로 모은다 (D#193).
+function M.note_claim(notes, player, tick, r)
+  local n
+  for _, x in ipairs(notes) do
+    if x.player == player and x.tick == tick then n = x end
+  end
+  if not n then
+    n = { player = player, tick = tick }
+    notes[#notes + 1] = n
+  end
+  if not (r and r.notice) then
+    n.settled = true
+  elseif not n.notice or r.notice.code == "block_occupied" then
+    n.notice = r.notice
+  end
+end
+
+function M.flush_claims(notes, tick)
+  local out, keep = {}, {}
+  for _, n in ipairs(notes) do
+    if n.tick >= tick then
+      keep[#keep + 1] = n
+    elseif not n.settled and n.notice then
+      out[#out + 1] = { player = n.player, notice = n.notice }
+    end
+  end
+  for i = #notes, 1, -1 do notes[i] = nil end
+  for i, n in ipairs(keep) do notes[i] = n end
+  return out
 end
 
 function M.reserve(map, targets, entry_of)

@@ -38,24 +38,19 @@ function M.bp_entity(i, e)
     b.station = e.tags.station
     b.manual_trains_limit = e.tags.limit
   end
-  if e.tags and e.tags.afl_plan then
-    b.tags = { afl_plan = e.tags.afl_plan, afl_list = e.tags.afl_list, afl_check = e.tags.afl_check }
-  end
+  b.tags = export.marker_tags(e.tags)
   return b
 end
 
--- 표지는 export.cursor_result 가 단 것과 같은 순서(쪽 목록이 처음 나온 순서)의 첫 건물이다.
+-- 쪽 목록 번호는 export.cursor_result 가 단 것과 같은 순서(쪽 목록이 처음 나온 순서)다.
 function M.cursor_record(plan, base, request, force, g)
   local lists, seen = {}, {}
   for _, b in ipairs(plan.blocks) do
     if not seen[b.entities] then
       seen[b.entities] = true
-      local first = b.entities[1]
       lists[#lists + 1] = {
         template = blocks.new_entry(base, request, force, nil, b.entities),
-        marker = {
-          x = first.x + first.w / 2, y = first.y + first.h / 2, direction = export.direction(first.direction, DIR) or 0,
-        },
+        markers = export.markers(b.entities, DIR),
         check = export.check(b.entities),
       }
     end
