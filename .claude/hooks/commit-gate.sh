@@ -3,10 +3,10 @@
 # 검사 본체(비밀 파일·검증 기록)는 pre-commit 에 있다 → 여기서는 그것을 끄는 경로를 옵션 해석으로 막는다. deny 규칙은 문자열 거부 목록이라 묶음 옵션 같은 변형이 통과한다.
 deny() { echo "커밋 차단: $*" | tr -d '\002\003' >&2; exit 2; }
 pass() { exit 0; }
-here=$(cd "$(dirname "$0")" && pwd)
+case $0 in */*) here=${0%/*} ;; *) here=. ;; esac
 . "$here/hook-lib.sh"
 load commit
-xu=$(printf '\002'); xq=$(printf '\003'); xc='[$`]'
+xc='[$`]'
 
 # 짧은 옵션 낱말은 글자를 차례로 읽는다. 값을 받는 글자 뒤의 나머지는 값이고, 나머지가 없으면 다음 낱말이 값이다(want).
 short() {
@@ -98,7 +98,8 @@ while IFS= read -r line; do
       continue ;;
   esac
   # Windows 의 git 은 환경변수 이름의 대소문자를 가리지 않는다 → deny 의 글자 규칙을 지난다.
-  ev=$(printf '%s' "$envs" | LC_ALL=C tr '[:lower:]' '[:upper:]')
+  ev=$envs
+  [ "$ev" = " " ] || ev=$(printf '%s' "$envs" | LC_ALL=C tr '[:lower:]' '[:upper:]')
   case $ev in *" GIT_CONFIG"*) deny "환경변수 GIT_CONFIG* 는 hook 경로나 하위 명령을 바꾼다" ;; esac
   sub=""; alt=""; unk=""
   while [ $# -gt 0 ]; do

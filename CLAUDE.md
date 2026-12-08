@@ -20,7 +20,8 @@ Factorio Space Age 메가시티 설계 도우미 — AI agent와 함께 설계�
 - **비밀값은 커밋하지 않는다.** 값은 로컬 파일(`.gitignore` 대상) 또는 환경변수·CI Secrets 로만 주입한다.
   - 비밀값이 없어도 빌드·테스트는 통과해야 한다 → CI 와 fork PR 이 secret 없이 돈다.
 - **검증 명령은 하나다.** 로컬과 CI 가 같은 명령을 실행해, 로컬 통과가 CI 통과를 뜻하게 한다.
-  - 예외는 로컬 `verify.sh` 의 건너뛰기 하나다 → 마지막 전체 통과 뒤 `.github/verify-skip-paths` 범위 안 파일만 바뀌면 검증 명령을 건너뛴다. CI 는 항상 전체를 돌린다 → 범위에 검증 명령이 읽는 경로가 들어가면 로컬 통과가 CI 통과를 뜻하지 않는다.
+  - 예외는 로컬 `verify.sh` 의 건너뛰기 하나다 → 마지막 전체 통과와 같은 트리이거나 그 뒤 `.github/verify-skip-paths` 범위 안 파일만 바뀌면 검증 명령을 건너뛴다. CI 는 PR 에서 항상 전체를 돌린다 → 범위에 검증 명령이 읽는 경로가 들어가거나, 트리 밖(의존성·도구)이 바뀌었는데 `--full` 없이 건너뛰면 로컬 통과가 CI 통과를 뜻하지 않는다.
+  - 같은 트리를 이미 통과한 개발 브랜치 push·태그는 그 결과를 쓴다 (`.github/ci-reuse.sh`) → 같은 트리를 다시 검증해도 결과는 같고 merge·배포만 늦어진다. 판정하지 못하면 전체를 돈다.
 - **실제 보안 경계(권한 규칙·인증 검사)는 조건마다 테스트를 두고, 조건을 하나씩 지워 테스트가 실패하는지(mutation) 확인한다.** 결과는 PR 본문에 남긴다.
 - **무언가를 막는 장치(hook·검사 스크립트·권한 규칙)는 허용 목록으로 만든다.** 거부 목록은 생각하지 못한 변형이 통과한다.
   - 고칠 때 허용 목록을 거부 목록으로 바꾸거나 "이런 형태는 검사하지 않는다" 는 예외를 넣지 않는다 → 그 예외가 다음 구멍이 된다. 범위를 넓혀야 하면 허용하는 것을 늘린다.
@@ -79,7 +80,9 @@ luacheck . && lua test/run.lua
 ```
 
 - agent 는 `sh .claude/hooks/verify.sh` 로 실행한다 → 같은 명령에 추적성 검사를 더해 돌리고, 통과한 작업 트리를 기록한다.
-  - 마지막 전체 통과 트리 대비 바뀐 파일이 모두 `.github/verify-skip-paths`(한 줄에 pathspec 하나) 범위 안이면 검증 명령을 건너뛰고 작업 트리만 기록한다. 바뀐 파일이 없거나, 범위 파일·`verify.sh` 가 바뀌었거나, 판정하지 못하면 전체를 돌린다.
+  - 전체 실행 시간을 기록하고 직전보다 1.5배를 넘고 30초 이상 늘면 경고한다 (`.claude/hooks/verify-time.sh`) → `/adk:verify` 1 대로 원인을 찾는다.
+  - 마지막 전체 통과 트리와 같거나, 그 뒤 바뀐 파일이 모두 `.github/verify-skip-paths`(한 줄에 pathspec 하나) 범위 안이면 검증 명령을 건너뛰고 작업 트리만 기록한다. `--full` 이거나, 범위 파일·`verify.sh` 가 바뀌었거나, 직전 전체 실행이 실패했거나, 판정하지 못하면 전체를 돌린다.
+    - 의존성·도구처럼 트리 밖이 바뀌었으면 `--full` 로 돌린다.
   - 통과 뒤 작업 트리(미추적 파일 포함)가 바뀌면 커밋 직전 git pre-commit(`.githooks/pre-commit`)이 막는다. stage 범위는 비교하지 않는다 → 일부만 골라 커밋하지 않는다.
   - pre-commit 은 git 이 실제로 커밋하는 작업 트리에서 돈다 → 워크트리·`git -C`·alias 와 무관하게 그 트리의 비밀 파일과 검증 기록을 본다. hook 경로(`core.hooksPath`)는 세션 시작 hook 과 `verify.sh` 가 `.githooks` 로 맞춘다. `.git/hooks` 에 기존 hook 이 있거나 다른 경로면 바꾸지 않고 실패한다 → 사람이 정리한다. 정리될 때까지는 커밋 명령 직전 hook 이 `git commit`·`git … commit` 을 막는다.
     - pre-commit 을 건너뛰는 명령은 `.claude/settings.json` deny 가 막는다: `--no-verify`(약어 포함), `git commit -n`·`git … commit … -n`, `hooksPath`(소문자·대문자 표기), `GIT_CONFIG*`, `commit-tree`, `hash-object`.
@@ -142,6 +145,9 @@ luacheck . && lua test/run.lua
 - 티켓: GitHub Issues. 표기 `GH-{번호}`
 - 브랜치: `{feat|bugfix|chore}/GH-{번호}`, 하위 이슈는 `{feat|bugfix|chore}/GH-{상위}-{하위}`
 - 워크트리: `../agentic-factorio-lab-GH-{번호}`
+- 개발 브랜치: `main` → PR 의 base 이고, 검증·추적성 검사의 비교 기준과 배포 태그가 이 브랜치다
+- 머지 방식: `squash` → `gh pr merge`·`gh stack merge` 는 이 방식의 플래그 하나만 붙이고, merge 게이트가 이 줄을 읽어 다른 방식을 막는다. 자율 범위 `merge` 는 `squash` 다 (리뷰 반영이 새 커밋으로 쌓인다)
+  - 이 줄이 없으면 게이트는 `squash` 로 본다. 값이 `squash`·`rebase`·`merge` 밖이거나 줄이 둘 이상이면 모든 merge 를 막는다
 - 커밋·merge 명령의 변수·명령 치환은 큰따옴표로 감싼다 (`git commit -F "$F"`, `gh pr merge … -b "$BODY"`) → 따옴표 밖 확장은 커밋·merge 게이트가 막는다
 - 커밋 메시지
 
@@ -171,11 +177,11 @@ luacheck . && lua test/run.lua
   - `gh pr merge`·`gh stack merge` 직전 hook(`.claude/hooks/merge-gate.sh`)이 CI 통과, 현재 head 의 리뷰 요약, Blocking 0건을 확인하고(`gh pr merge` 는 `--match-head-commit` 도) 아니면 막는다.
     - gh 명령에 merge 글자가 보이면 `gh pr merge`·`gh stack merge` 이거나 허용 하위 명령이어야 한다. 그 밖의 명령(허용 명령 `git`·`echo`·`grep` 등 제외)은 낱말 `merge` 또는 `gh…merge` 가 보이면 막는다. gh 하위 명령 자리의 확장과, 명령에 gh 가 보이는 해석 실패도 막는다 (hook 입력의 `cwd`·`transcript_path` 는 보지 않는다).
     - Dependabot PR(작성자 `app/dependabot`)은 리뷰 방식과 관계없이 세션 gh 계정의 요약도 인정한다. 대신 모든 커밋이 Dependabot 작성이고 GitHub(`web-flow`)가 서명한 커밋이며 모든 업데이트가 patch·minor 여야 한다 → 세션이 그 브랜치에 더한 코드를 스스로 승인하지 못한다.
-    - `gh pr merge` 의 플래그는 허용 목록(`-s`·`-d`·`--match-head-commit`·`-t`·`-b`·`-F`·`-A`)만 받고 `--squash` 가 있어야 한다 → `--admin`(브랜치 보호 우회)·`--auto`(판정 뒤 다른 시점에 merge)·짧은 옵션 묶음 등은 막는다.
+    - `gh pr merge` 의 플래그는 허용 목록(`-d`·`--match-head-commit`·`-t`·`-b`·`-F`·`-A`)과 머지 방식의 플래그(`squash` 는 `-s`·`--squash`, `rebase` 는 `-r`·`--rebase`, `merge` 는 `-m`·`--merge`)만 받고, 머지 방식의 플래그가 있어야 한다 → `--admin`(브랜치 보호 우회)·`--auto`(판정 뒤 다른 시점에 merge)·짧은 옵션 묶음 등은 막는다.
     - `gh pr merge` 인자의 따옴표 밖 확장(`-b $X`)은 쪼개져 플래그가 될 수 있어 막는다. 값 자리의 따옴표 안 확장(`-b "$BODY"`)은 통과한다. 앞에서 확장 낱말을 `export` 한 뒤의 merge 도 막는다 (`export $V` 가 `GH_REPO` 를 정할 수 있다).
-    - 스택 PR 은 `gh stack merge <PR 또는 스택 번호> --squash` 만 받는다(`--merge-method squash`·`-y`·`--yes` 허용) → 번호 없는 형태·다른 merge 방식·허용 밖 플래그는 막는다. 대상은 GitHub 에서 정한다: PR 번호면 그 스택의 아래부터 그 PR 까지, 스택 번호면 스택 전부. merge 될 PR 마다 CI 통과, 현재 head 요약, Blocking 0건을 확인하고, 닫힌 PR·스택에 없는 PR·Dependabot PR 이 대상이면 막는다.
-      - 막지 못하는 범위: `gh stack merge` 는 검사한 head 를 고정하지 못한다 → 검사 뒤 끼어든 push 는 통과한다. 커밋 메시지를 지정할 수 없어 squash 메시지는 GitHub 기본값이다.
-    - 막지 못하는 범위: 스크립트 파일·gh alias 안의 merge, 글자를 감춘 merge, REST API 직접 호출(`curl … /pulls/N/merge` 등), REST API 로 Dependabot 브랜치에 만든 커밋(GitHub 가 `web-flow` 로 서명하고 작성자는 요청이 정한다). 브랜치 보호(CI 필수)가 있으면 그것이 최종 경계이고, 없는 저장소는 이 게이트가 유일한 경계다.
+    - 스택 PR 은 `gh stack merge <PR 또는 스택 번호> --<머지 방식>` 만 받는다(`--merge-method <머지 방식>`·`-y`·`--yes` 허용) → 번호 없는 형태·다른 merge 방식·허용 밖 플래그는 막는다. 대상은 GitHub 에서 정한다: PR 번호면 그 스택의 아래부터 그 PR 까지, 스택 번호면 스택 전부. merge 될 PR 마다 CI 통과, 현재 head 요약, Blocking 0건을 확인하고, 닫힌 PR·스택에 없는 PR·Dependabot PR 이 대상이면 막는다.
+      - 막지 못하는 범위: `gh stack merge` 는 검사한 head 를 고정하지 못한다 → 검사 뒤 끼어든 push 는 통과한다. 커밋 메시지를 지정할 수 없어 squash·merge commit 의 메시지는 GitHub 기본값이다.
+    - 막지 못하는 범위: 머지 방식은 작업 트리의 `CLAUDE.md` 줄에서 읽는다 → 커밋 전에 그 줄을 고친 작업 트리에서는 다른 방식이 게이트를 통과한다(allow 는 `--squash` 만이라 그 밖은 승인·분류기 판정). 스크립트 파일·gh alias 안의 merge, 글자를 감춘 merge, REST API 직접 호출(`curl … /pulls/N/merge` 등), REST API 로 Dependabot 브랜치에 만든 커밋(GitHub 가 `web-flow` 로 서명하고 작성자는 요청이 정한다). 브랜치 보호(CI 필수)가 있으면 그것이 최종 경계이고, 없는 저장소는 이 게이트가 유일한 경계다.
 - **코드 변경은 세션이 직접 커밋한다. `@claude` 에게 맡기지 않는다.**
   - `claude-code-action` 의 push 는 actor 가 bot 으로 기록된다 → 워크플로가 승인 대기가 되고 리뷰는 bot actor 로 거부된다. 저장소 Actions 승인 정책을 느슨하게 해도 그대로다.
   - 커밋 author 는 `claude[bot]` 으로 찍히지만 그 주소의 ID 는 bot 계정의 것이다 → author 로 actor 를 짐작할 수 없다.
