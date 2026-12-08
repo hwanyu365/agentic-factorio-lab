@@ -22,7 +22,8 @@ end
 
 local function num(v)
   if v == math.floor(v) then return string.format("%d", v) end
-  local s = string.format("%.2f", v):gsub("0+$", ""):gsub("%.$", "")
+  -- %.2f 의 반올림은 C 라이브러리마다 달라 경계값(0.125)이 플랫폼마다 다르게 나온다 → 먼저 반올림한다.
+  local s = string.format("%.2f", math.floor(v * 100 + 0.5) / 100):gsub("0+$", ""):gsub("%.$", "")
   if s == "-0" then return "0" end
   return s
 end
