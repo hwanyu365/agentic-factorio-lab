@@ -221,3 +221,18 @@ TestCursor["test TC#334 변환 틱은 결과에 실린 계획 번호를 변환�
   cursor.deliver({ plan = "p", kind = "production", grid = {}, id = 5 }, convert, noop, noop, noop)
   lu.assertEquals(seen, 5)
 end
+
+TestCursor["test TC#497 offer 는 결과를 대기열에 넣고 계산 결과 아래에 강제 놓기 안내를 붙인 결과 줄을 돌려준다"] = function()
+  local pending = {}
+  local view = { "afl-steam.result", 1, 2, 3, 4, 5, 6, 7 }
+  lu.assertEquals(cursor.offer(pending, 1, 10, "r1", view),
+    { "", view, "\n", { "afl-notice.cursor_force_place" } })
+  lu.assertEquals(cursor.due(pending, 10), {})
+  lu.assertEquals(cursor.due(pending, 11), { { player_index = 1, result = "r1" } })
+end
+
+TestCursor["test TC#497 offer 는 계산 결과가 없으면 강제 놓기 안내만 돌려준다"] = function()
+  local pending = {}
+  lu.assertEquals(cursor.offer(pending, 2, 10, "r2"), { "afl-notice.cursor_force_place" })
+  lu.assertEquals(cursor.due(pending, 11), { { player_index = 2, result = "r2" } })
+end

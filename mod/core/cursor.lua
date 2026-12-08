@@ -1,3 +1,5 @@
+local notice = require("core.notice")
+
 local M = {}
 
 M.PAGES_PER_TICK = 6
@@ -40,6 +42,13 @@ end
 
 function M.defer(pending, player_index, tick, result)
   pending[player_index] = { tick = tick, result = result }
+end
+
+function M.offer(pending, player_index, tick, result, view)
+  M.defer(pending, player_index, tick, result)
+  local hint = notice.localise("cursor_force_place")
+  if not view then return hint end
+  return { "", view, "\n", hint }
 end
 
 function M.cancel(pending, player_index)

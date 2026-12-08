@@ -23,6 +23,7 @@ local PARAMS = {
   not_enough_capacity = { "target", "total", "skipped" },
   too_many_blocks = { "needed", "max" },
   no_cursor_for_mining = {},
+  cursor_force_place = {},
   locked = { "tech" },
   unsupported_planet = { "planet" },
   blocked_tiles = { "tiles" },

@@ -182,3 +182,13 @@ TestLocale["test TC#491 재료 줄 문구는 라벨 뒤에 목록을 두고 재�
     for key, text in pairs(texts) do lu.assertEquals(entries[key], text, lang .. " " .. key) end
   end
 end
+
+TestLocale["test TC#498 강제 놓기 안내는 en·ko 모두 강제 놓기 조작 매크로를 담고 매개변수가 없다"] = function()
+  for _, lang in ipairs({ "en", "ko" }) do
+    local text = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-notice").cursor_force_place
+    lu.assertNotNil(text, lang)
+    lu.assertStrContains(text, "__CONTROL__build-ghost__")
+    lu.assertNil(text:find("__%d+__"), lang)
+  end
+  lu.assertEquals(notice.localise("cursor_force_place"), { "afl-notice.cursor_force_place" })
+end

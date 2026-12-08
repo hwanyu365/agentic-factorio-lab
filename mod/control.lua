@@ -271,9 +271,9 @@ local function place_button(player)
   storage.cursor_plans = storage.cursor_plans or {}
   local record = place.cursor_record(plan, base, request, player.force.name, g)
   blocks.remember(storage.cursor_plans, player.force.name, id, record)
-  cursor.defer(storage.cursor_pending, player.index, game.tick, {
+  gui.message(player, "plan_msg", cursor.offer(storage.cursor_pending, player.index, game.tick, {
     plan = plan, kind = request.kind, grid = g, id = id,
-  })
+  }))
 end
 
 local function give_pending()
@@ -849,8 +849,8 @@ local function early_give(player)
   local have = player.character and {
     drills = player.get_item_count(r.drills.name), receivers = r.receivers and player.get_item_count(r.receivers.name),
   }
-  gui.message(player, "early_msg", early.view(r, have))
-  cursor.defer(storage.cursor_pending, player.index, game.tick, early.cursor_result(r))
+  gui.message(player, "early_msg", cursor.offer(storage.cursor_pending, player.index, game.tick,
+    early.cursor_result(r), early.view(r, have)))
 end
 
 local function steam_protos()
@@ -899,8 +899,8 @@ local function steam_give(player)
   end
   local r, err = steam.generate(steam.inputs(gui.steam_input(player), researched, steam_protos()))
   if not r then return notify(player, "steam_msg", err) end
-  gui.message(player, "steam_msg", steam.view(r))
-  cursor.defer(storage.cursor_pending, player.index, game.tick, steam.cursor_result(r))
+  gui.message(player, "steam_msg", cursor.offer(storage.cursor_pending, player.index, game.tick,
+    steam.cursor_result(r), steam.view(r)))
 end
 
 local function robots_protos()
