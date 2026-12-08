@@ -1557,6 +1557,11 @@ local function refinery_rates(input, chain)
   }
 end
 
+function M.refinery_feed(input, chain)
+  local rates = refinery_rates(input, chain)
+  return { [chain.crude] = rates.crude / rates.per, [chain.water] = rates.water / rates.per }
+end
+
 -- 정유소 행은 북향(A)·남향(B)을 번갈아 두고, 한 쌍이 출력 구역 7행·A 5행·입력 구역 5행·B 5행을 쓴다.
 local function refinery_plan(f, chain, rates, n)
   local L, C = f.L, f.C

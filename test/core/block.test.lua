@@ -5472,3 +5472,16 @@ TestBlock["test TC#403 대기·연료 블록 해금 검사는 선로·정거장�
   end
   lu.assertNotNil(block.generate(F.depot(with_locked({ "transport-belt", "inserter", "small-electric-pole" }))))
 end
+
+TestBlock["test TC#410 정유 재료 비에 목표를 곱하면 정유 블록 생성 결과의 원유·물 분당 양과 같다"] = function()
+  for _, prod in ipairs({ 0, 0.3 }) do
+    local input = F.oil({ research_prod = prod, target = 12345 })
+    local plan = assert(block.generate(input))
+    local chain = block.refinery_chain(input.recipe, input.cracking)
+    local feed = block.refinery_feed(input, chain)
+    local rates = {}
+    for _, l in ipairs(plan.ingredients) do rates[l.icon] = l.rate end
+    lu.assertAlmostEquals(feed["crude-oil"] * input.target, rates["[fluid=crude-oil]"], 1e-6)
+    lu.assertAlmostEquals(feed.water * input.target, rates["[fluid=water]"], 1e-6)
+  end
+end

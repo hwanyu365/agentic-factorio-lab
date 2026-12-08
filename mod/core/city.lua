@@ -44,16 +44,33 @@ function M.view(r, resource, trains, refinery)
       trains = trains and trains(e.item, e.kind, e.rate),
     }
   end
-  for _, e in ipairs(r.raw) do
+  local entries, index = {}, {}
+  local function entry(item, kind, rate)
+    local x = { item = item, kind = kind, rate = rate, mine = resource(item) }
+    if not x.mine and kind == "fluid" and refinery then x.refinery = refinery(item) end
+    entries[#entries + 1] = x
+    index[item] = x
+    return x
+  end
+  for _, e in ipairs(r.raw) do entry(e.item, e.kind, e.rate) end
+  for i = 1, #entries do
+    local feed = entries[i].refinery and entries[i].refinery.feed or {}
+    local names = {}
+    for name in pairs(feed) do names[#names + 1] = name end
+    table.sort(names)
+    for _, name in ipairs(names) do
+      local x = index[name] or entry(name, "fluid", 0)
+      x.rate = x.rate + entries[i].rate * feed[name]
+    end
+  end
+  for _, x in ipairs(entries) do
     local line = {
-      kind = e.kind, item = e.item, rate = bus.round(e.rate), trains = trains and trains(e.item, e.kind, e.rate),
+      kind = x.kind, item = x.item, rate = bus.round(x.rate), trains = trains and trains(x.item, x.kind, x.rate),
     }
-    local name = resource(e.item)
-    if name then
-      line.action = { kind = "mining", name = name, target = up(e.rate) }
-    elseif e.kind == "fluid" and refinery then
-      local recipe = refinery(e.item)
-      if recipe then line.action = { kind = "production", name = recipe, target = up(e.rate) } end
+    if x.mine then
+      line.action = { kind = "mining", name = x.mine, target = up(x.rate) }
+    elseif x.refinery then
+      line.action = { kind = "production", name = x.refinery.recipe, target = up(x.rate) }
     end
     raw[#raw + 1] = line
   end
@@ -77,7 +94,7 @@ function M.refinery(fluid, candidates, cracking)
   for _, t in ipairs(shaped) do
     local chain = block.refinery_chain(t, cracking(t))
     if chain and chain.z == fluid and chain.x_crack.enabled ~= false and chain.y_crack.enabled ~= false then
-      return t.name
+      return t.name, chain
     end
   end
   return nil
