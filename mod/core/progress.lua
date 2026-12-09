@@ -200,6 +200,14 @@ function M.mark(dirty, surface_name, forces)
   for _, name in ipairs(forces) do dirty[name] = true end
 end
 
+function M.take(dirty)
+  local out = {}
+  for name in pairs(dirty) do out[#out + 1] = name end
+  table.sort(out)
+  for _, name in ipairs(out) do dirty[name] = nil end
+  return out
+end
+
 local HUD = "afl-hud"
 
 function M.hud_part(name, parent_name)

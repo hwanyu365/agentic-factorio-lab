@@ -399,6 +399,7 @@ local function upgrade_block(player, surface, bx, by)
   if refused then return nil, refused end
   local marks = unlock.approve(entry, candidates, is_built_on(surface, entry.force))
   local marked, ghosts, failed = apply_marks(player, surface, entry, marks)
+  progress.mark(storage.progress_dirty, surface.name, { entry.force })
   render.cell(surface.index, cfg, bx, by)
   return { code = "upgrade_ordered", marked = marked, ghosts = ghosts, failed = failed }
 end
@@ -805,13 +806,13 @@ local function check_stage(force)
 end
 
 local function refresh_progress()
-  for name, force in pairs(game.forces) do
-    if storage.progress_dirty[name] then
+  for _, name in ipairs(progress.take(storage.progress_dirty)) do
+    local force = game.forces[name]
+    if force then
       update_huds(force.players)
       check_stage(force)
     end
   end
-  storage.progress_dirty = {}
 end
 
 local function export_consult(player)
@@ -1255,6 +1256,7 @@ function RUN.clear(player, surface, _, list)
     return false
   end
   for _, b in ipairs(removed) do render.cell(surface.index, cfg, b.bx, b.by) end
+  progress.mark(storage.progress_dirty, surface.name, force_names())
   notify(player, "plan_msg", { code = "blocks_cleared", count = #removed })
   return true
 end
@@ -1382,6 +1384,7 @@ local function claim_placed(e)
   end
   if e.player_index then blocks.note_claim(storage.claim_notes, e.player_index, game.tick, r) end
   if not r or r.notice then return end
+  progress.mark(storage.progress_dirty, surface.name, { entity.force.name })
   storage.recounts = storage.recounts or blocks.new_queue()
   local items = storage.recounts.items
   items[#items + 1] = { surface = surface.index, bx = r.bx, by = r.by }

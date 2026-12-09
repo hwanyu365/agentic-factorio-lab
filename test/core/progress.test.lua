@@ -558,3 +558,11 @@ TestProgress["test TC#592 갱신 표시는 나우비스 표면의 세력만 표�
   progress.mark(dirty, "platform-1", { "player" })
   lu.assertEquals(dirty, {})
 end
+
+TestProgress["test TC#593 갱신 대상 꺼내기는 표시된 세력을 한 번씩 이름순으로 내고 표시를 비운다"] = function()
+  local dirty = {}
+  progress.mark(dirty, "nauvis", { "player", "enemy", "player" })
+  lu.assertEquals(progress.take(dirty), { "enemy", "player" })
+  lu.assertEquals(dirty, {})
+  lu.assertEquals(progress.take(dirty), {})
+end

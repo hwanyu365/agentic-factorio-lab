@@ -164,16 +164,21 @@ local function has_line(lines, text)
   return false
 end
 
-TestControl["test TC#593 격자 저장·블록 상태 변경은 진행 갱신을 표시하고 틱 처리가 세력마다 갱신한다"] = function()
-  lu.assertTrue(has_line(body_of("local function save_grid(player)"),
-    "  progress.mark(storage.progress_dirty, surface.name, force_names())"))
-  lu.assertTrue(has_line(body_of("local function recount_queued(item)"),
-    "  if changed then progress.mark(storage.progress_dirty, surface.name, { entry.force }) end"))
-  local flush = body_of("local function refresh_progress()")
-  lu.assertTrue(has_line(flush, "    if storage.progress_dirty[name] then"))
-  lu.assertTrue(has_line(flush, "      update_huds(force.players)"))
-  lu.assertTrue(has_line(flush, "      check_stage(force)"))
-  lu.assertTrue(has_line(flush, "  storage.progress_dirty = {}"))
+TestControl["test TC#593 블록 항목·상태를 바꾸는 자리마다 진행 갱신을 표시하고 틱이 꺼내 갱신한다"] = function()
+  local mark = "progress.mark(storage.progress_dirty, surface.name, "
+  local sites = {
+    { "local function save_grid(player)", "  " .. mark .. "force_names())" },
+    { "local function recount_queued(item)", "  if changed then " .. mark .. "{ entry.force }) end" },
+    { "local function upgrade_block(player, surface, bx, by)", "  " .. mark .. "{ entry.force })" },
+    { "function RUN.clear(player, surface, _, list)", "  " .. mark .. "force_names())" },
+    { "local function claim_placed(e)", "  " .. mark .. "{ entity.force.name })" },
+  }
+  for _, site in ipairs(sites) do lu.assertTrue(has_line(body_of(site[1]), site[2]), site[1]) end
+  local place = {}
+  for line in io.lines("mod/adapter/place.lua") do place[#place + 1] = line end
+  lu.assertTrue(has_line(place, "  " .. mark .. "{ player.force.name })"))
+  lu.assertTrue(has_line(body_of("local function refresh_progress()"),
+    "  for _, name in ipairs(progress.take(storage.progress_dirty)) do"))
   lu.assertTrue(has_line(body_of("script.on_event(defines.events.on_tick, function()"),
     "  if next(storage.progress_dirty) then refresh_progress() end"))
 end
