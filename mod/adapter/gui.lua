@@ -711,11 +711,17 @@ function M.set_consulted(player, tick, path)
   say(r.consulted, tick and { "afl-gui.exported", tick, path })
 end
 
+-- 행성 표면은 게임이 surface.localised_name 을 무시할 수 있어 행성 원형 이름을 먼저 쓴다.
+local function surface_name(surface)
+  local planet = surface.planet
+  return planet and planet.prototype.localised_name or surface.localised_name or surface.name
+end
+
 function M.refresh(player)
   local r, p = refs(player.index)
   if not alive(r.surface) then return end
   local surface = player.surface
-  r.surface.caption = { "afl-gui.surface", surface.name }
+  r.surface.caption = { "afl-gui.surface", surface_name(surface) }
   local cfg = storage.grids[surface.index]
   local origin = p.origin_pending or (cfg and cfg.origin)
   if origin then

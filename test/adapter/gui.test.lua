@@ -444,3 +444,17 @@ TestGui["test TC#524 종류를 바꾸면 블록 계획 메시지 줄을 비운�
   lu.assertEquals(r.plan_msg.caption, "")
   lu.assertFalse(r.plan_msg.visible)
 end
+
+TestGui["test TC#526 격자 탭 표면 줄은 행성 로캘 이름, 행성이 아니면 표면 로캘 이름, 둘 다 없으면 내부 이름이다"] = function()
+  local _, r, gui, player = open_window()
+  local planet_name = { "space-location-name.nauvis" }
+  player.surface = { name = "nauvis", index = 1, planet = { prototype = { localised_name = planet_name } } }
+  gui.refresh(player)
+  lu.assertEquals(r.surface.caption, { "afl-gui.surface", planet_name })
+  player.surface = { name = "custom", index = 2, localised_name = "My surface" }
+  gui.refresh(player)
+  lu.assertEquals(r.surface.caption, { "afl-gui.surface", "My surface" })
+  player.surface = { name = "custom", index = 2 }
+  gui.refresh(player)
+  lu.assertEquals(r.surface.caption, { "afl-gui.surface", "custom" })
+end
