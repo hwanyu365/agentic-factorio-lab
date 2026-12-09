@@ -5508,4 +5508,5 @@ TestBlock["test TC#538 블록 용량 한도는 값이 가장 작은 키이고 �
   lu.assertEquals(block.limiting({ machine = 900, output = 450, input = 450 }), "input")
   lu.assertEquals(block.limiting({ machine = 900, output = 450 }), "output")
   lu.assertEquals(block.limiting({ machine = 900, output = 900, fluid = 100 }), "fluid")
+  lu.assertEquals(block.limiting({ machine = 900, inserter = 600.0000000001, input = 600 }), "inserter")
 end
