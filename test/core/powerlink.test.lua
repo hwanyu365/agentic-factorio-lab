@@ -31,7 +31,7 @@ local function tiles_of(p)
   local size = p.big and 2 or 1
   local x0, y0 = p.x - size / 2, p.y - size / 2
   local out = {}
-  for x = x0, x0 + size - 1 do for y = y0, y0 + size - 1 do out[#out + 1] = x .. "," .. y end end
+  for x = x0, x0 + size - 1 do for y = y0, y0 + size - 1 do out[#out + 1] = powerlink.tile(x, y) end end
   return out
 end
 
@@ -49,10 +49,10 @@ end
 
 TestPowerlink["test TC#599 블록 안쪽 전주까지 건물 자리를 피한 중형 사슬로 잇는다"] = function()
   local used = {}
-  for y = 10, 99 do used["80," .. y] = y ~= 70 end
+  for y = 10, 99 do used[powerlink.tile(80, y)] = y ~= 70 end
   local a = side(10, 10, { pole(60.5, 40.5) }, used)
   local b_used = {}
-  for x = 10, 99 do b_used[x .. ",125"] = x ~= 30 end
+  for x = 10, 99 do b_used[powerlink.tile(x, 125)] = x ~= 30 end
   local b = side(10, 110, { pole(40.5, 150.5) }, b_used)
   local chain = assert(powerlink.plan(a, b, "south", SMALL, BIG))
   local bigs = 0
@@ -79,7 +79,7 @@ TestPowerlink["test TC#600 한쪽에 전주가 없거나 가장자리 대형 자
   local a = side(10, 10, { pole(97.5, 40.5) })
   lu.assertNil(powerlink.plan(a, side(110, 10, {}), "east", SMALL, BIG))
   local used = {}
-  for x = 110, 113 do for y = 10, 99 do used[x .. "," .. y] = true end end
+  for x = 110, 113 do for y = 10, 99 do used[powerlink.tile(x, y)] = true end end
   lu.assertNil(powerlink.plan(a, side(110, 10, { pole(130.5, 40.5) }, used), "east", SMALL, BIG))
 end
 
@@ -111,9 +111,9 @@ TestPowerlink["test TC#601 블록 항목 전주와 건물 자리는 절대 좌�
   }
   local s = powerlink.side_of(entry, 90, function(name) return name == "medium-electric-pole" and 9 or nil end)
   lu.assertEquals(s.poles, { { x = 119.5, y = 15.5, reach = 9 } })
-  lu.assertTrue(s.used["117,17"])
-  lu.assertTrue(s.used["119,15"])
-  lu.assertNil(s.used["118,15"])
+  lu.assertTrue(s.used[powerlink.tile(117, 17)])
+  lu.assertTrue(s.used[powerlink.tile(119, 15)])
+  lu.assertNil(s.used[powerlink.tile(118, 15)])
   lu.assertEquals(s.rect, { x0 = 110, y0 = 10, x1 = 200, y1 = 100 })
 end
 
@@ -141,13 +141,16 @@ TestPowerlink["test TC#599 앞 쌍이 놓은 전주 칸은 다음 쌍 후보에�
   local first = { { name = BIG.name, x = 97, y = 41, big = true }, { name = SMALL.name, x = 90.5, y = 40.5 } }
   local taken = {}
   for _, t in ipairs(powerlink.tiles(first)) do taken[t] = true end
-  lu.assertEquals(taken, { ["96,40"] = true, ["97,40"] = true, ["96,41"] = true, ["97,41"] = true, ["90,40"] = true })
+  local T = powerlink.tile
+  lu.assertEquals(taken, {
+    [T(96, 40)] = true, [T(97, 40)] = true, [T(96, 41)] = true, [T(97, 41)] = true, [T(90, 40)] = true,
+  })
   local entry = {
     origin = { x = 10, y = 10 }, entities = { { name = "medium-electric-pole", x = 87, y = 30, w = 1, h = 1 } },
   }
   local a = powerlink.side_of(entry, 90, function() return 9 end, taken)
-  lu.assertTrue(a.used["96,40"])
-  lu.assertTrue(a.used["97,40"])
+  lu.assertTrue(a.used[powerlink.tile(96, 40)])
+  lu.assertTrue(a.used[powerlink.tile(97, 40)])
   local b = side(110, 10, { pole(112.5, 40.5) })
   local chain = assert(powerlink.plan(a, b, "east", SMALL, BIG))
   for _, p in ipairs(chain) do
@@ -172,4 +175,66 @@ TestPowerlink["test TC#604 작업은 한 걸음에 한 쌍을 처리해 결과�
   lu.assertEquals({ job.linked, job.failed }, { 1, 1 })
   lu.assertEquals(job.taken, { p1 = true, p2 = true, p3 = true })
   lu.assertTrue(powerlink.step(powerlink.new_job({}), run))
+  local waiting = powerlink.new_job({ "p1" })
+  lu.assertFalse(powerlink.step(waiting, function() return nil end))
+  lu.assertEquals({ waiting.next, waiting.linked, waiting.failed }, { 1, 0, 0 })
+end
+
+local function work_io(entries, linked)
+  return {
+    L = 90, small = SMALL, big = BIG, taken = {},
+    reach_of = function(name) return name:find("pole") and 9 or nil end,
+    entry = function(c) return entries[c.bx .. "," .. c.by] end,
+    linked = function() return linked end,
+  }
+end
+
+local function pole_entry(ox, oy, px, py)
+  return { origin = { x = ox, y = oy }, entities = { { name = "medium-electric-pole", x = px, y = py, w = 1, h = 1 } } }
+end
+
+local function run_work(cur, io)
+  local calls, outcome, chain = 0
+  repeat
+    calls = calls + 1
+    outcome, chain = powerlink.work(cur, io)
+  until outcome or calls > 10000
+  return outcome, chain, calls
+end
+
+TestPowerlink["test TC#604 쌍 작업은 여러 번에 나뉘어 plan 과 같은 사슬을 낸다"] = function()
+  local entries = { ["0,0"] = pole_entry(10, 10, 50, 30), ["1,0"] = pole_entry(110, 10, 40, 60) }
+  local io = work_io(entries, false)
+  local pr = { a = { bx = 0, by = 0 }, b = { bx = 1, by = 0 }, side = "east" }
+  local saved = powerlink.BUDGET
+  powerlink.BUDGET = 5
+  local outcome, chain, calls = run_work({ pr = pr }, io)
+  powerlink.BUDGET = saved
+  lu.assertEquals(outcome, "plan")
+  lu.assertTrue(calls > 5)
+  local a = powerlink.side_of(entries["0,0"], 90, io.reach_of)
+  local b = powerlink.side_of(entries["1,0"], 90, io.reach_of)
+  lu.assertEquals(chain, powerlink.plan(a, b, "east", SMALL, BIG))
+end
+
+TestPowerlink["test TC#604 쌍 작업은 항목이 없거나 이미 이었으면 건너뛰고 못 찾으면 실패다"] = function()
+  local pr = { a = { bx = 0, by = 0 }, b = { bx = 1, by = 0 }, side = "east" }
+  local both = { ["0,0"] = pole_entry(10, 10, 50, 30), ["1,0"] = pole_entry(110, 10, 40, 60) }
+  lu.assertEquals(run_work({ pr = pr }, work_io({ ["0,0"] = both["0,0"] }, false)), "skip")
+  lu.assertEquals(run_work({ pr = pr }, work_io(both, true)), "skip")
+  local bare = { ["0,0"] = both["0,0"], ["1,0"] = { origin = { x = 110, y = 10 }, entities = {} } }
+  lu.assertEquals(run_work({ pr = pr }, work_io(bare, false)), "failed")
+end
+
+TestPowerlink["test TC#601 칸 열쇠는 맵 좌표 범위에서 서로 다르다"] = function()
+  local seen = {}
+  local points = {
+    { 0, 0 }, { 1, 0 }, { 0, 1 }, { -1, 0 }, { 0, -1 }, { 3, 0 }, { 0, 3 },
+    { -1000000, 1000000 }, { 1000000, -1000000 }, { 1000000, 1000000 }, { -1000000, -1000000 },
+  }
+  for _, xy in ipairs(points) do
+    local k = powerlink.tile(xy[1], xy[2])
+    lu.assertNil(seen[k])
+    seen[k] = true
+  end
 end
