@@ -27,6 +27,7 @@ data:extend({
     type = "shortcut",
     name = WINDOW,
     action = "lua",
+    associated_control_input = WINDOW,
     icon = "__base__/graphics/icons/train-stop.png",
     icon_size = 64,
     small_icon = "__base__/graphics/icons/train-stop.png",
