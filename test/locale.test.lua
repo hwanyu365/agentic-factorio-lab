@@ -328,3 +328,15 @@ TestLocale["test TC#551 모드 아이템마다 en·ko 이름과 설명이 있다
     end
   end
 end
+
+TestLocale["test TC#554 선택 도구 버튼 툴팁 키가 en·ko 에 있고 창 코드가 단다"] = function()
+  local keys = { "pick-origin-tip", "pick-rails-tip", "place-ghost-tip", "place-cursor-tip", "pick-clear-tip" }
+  for _, lang in ipairs({ "en", "ko" }) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-gui")
+    for _, k in ipairs(keys) do lu.assertNotNil(entries[k], lang .. " " .. k) end
+  end
+  local f = assert(io.open("mod/adapter/gui.lua", "r"))
+  local code = f:read("*a")
+  f:close()
+  for _, k in ipairs(keys) do lu.assertStrContains(code, '"afl-gui.' .. k .. '"') end
+end
