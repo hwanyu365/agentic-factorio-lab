@@ -546,3 +546,12 @@ TestGui["test TC#581 진행 탭 열림 조회는 창이 열려 있을 때만 참
   gui.toggle(player)
   lu.assertFalse(gui.progress_open(player))
 end
+
+TestGui["test TC#586 창 열림 조회는 창이 열려 있을 때만 참이다"] = function()
+  local _, _, gui, player = open_window()
+  lu.assertTrue(gui.window_open(player))
+  gui.toggle(player)
+  lu.assertFalse(gui.window_open(player))
+  gui.toggle(player)
+  lu.assertTrue(gui.window_open(player))
+end

@@ -105,3 +105,18 @@ TestControl["test TC#582 패널 다시 판정은 진행 탭이 열린 플레이�
   end
   lu.assertTrue(found)
 end
+
+TestControl["test TC#587 창 여닫기는 단축 버튼 켜짐을 창 열림 조회로 맞춘다"] = function()
+  local inside, toggled, found = false, false, false
+  for line in io.lines("mod/control.lua") do
+    if line:find("^local function toggle%(e%)") then inside = true end
+    if inside and line == "  gui.toggle(player)" then toggled = true end
+    if inside and line:find("set_shortcut_toggled", 1, true) then
+      lu.assertEquals(line, "  player.set_shortcut_toggled(WINDOW, gui.window_open(player))")
+      lu.assertTrue(toggled, "set_shortcut_toggled must come after gui.toggle")
+      found = true
+    end
+    if inside and line == "end" then break end
+  end
+  lu.assertTrue(found)
+end

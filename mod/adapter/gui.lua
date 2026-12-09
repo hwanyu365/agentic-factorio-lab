@@ -531,6 +531,10 @@ function M.window_closed(element)
   return element ~= nil and element.valid and element.name == M.WINDOW
 end
 
+function M.window_open(player)
+  return player.gui.screen[M.WINDOW] ~= nil
+end
+
 function M.toggle(player)
   local screen = player.gui.screen
   if screen[M.WINDOW] then

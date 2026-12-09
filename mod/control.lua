@@ -1091,6 +1091,7 @@ end)
 local function toggle(e)
   local player = game.get_player(e.player_index)
   gui.toggle(player)
+  player.set_shortcut_toggled(WINDOW, gui.window_open(player))
   show_progress(player)
   local p = storage.players[player.index]
   if p and p.guide then guide_status(player, p.guide) end
