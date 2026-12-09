@@ -1307,6 +1307,12 @@ local function claim_placed(e)
   local r = blocks.claim(storage.blocks[surface.index], storage.cursor_plans or {}, cfg, {
     force = entity.force.name, tags = tags, position = entity.position, direction = entity.direction,
   })
+  if r and r.bx then
+    local entry = blocks.get(storage.blocks[surface.index], r.bx, r.by)
+    local tiles = input.water_tiles(surface, input.block_area(cfg, r.bx, r.by), entry.origin)
+    local hit = block.check_blocked({ blocked_tiles = tiles }, { entry })
+    r.tiles = hit and hit.tiles
+  end
   if e.player_index then blocks.note_claim(storage.claim_notes, e.player_index, game.tick, r) end
   if not r or r.notice then return end
   storage.recounts = storage.recounts or blocks.new_queue()

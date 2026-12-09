@@ -731,6 +731,28 @@ TestBlocks["test TC#510 그 틱에 등록·넘어감이 하나라도 있으면 �
   lu.assertEquals(notes, {})
 end
 
+TestBlocks["test TC#541 등록한 블록이 물 칸에 걸리면 등록이 있어도 blocked_tiles 를 안내한다"] = function()
+  local notes = {}
+  blocks.note_claim(notes, 1, 10, { bx = 0, by = 0, tiles = { "3,4", "5,6" } })
+  blocks.note_claim(notes, 1, 10, nil)
+  blocks.note_claim(notes, 2, 10, { bx = 1, by = 0 })
+  lu.assertEquals(blocks.flush_claims(notes, 11), {
+    { player = 1, notice = { code = "blocked_tiles", tiles = { "3,4", "5,6" } } },
+  })
+end
+
+TestBlocks["test TC#542 같은 틱 물 칸은 합쳐 한 번 안내하고 거부 안내 규칙은 그대로다"] = function()
+  local notes = {}
+  blocks.note_claim(notes, 1, 10, { bx = 0, by = 0, tiles = { "5,6", "3,4" } })
+  blocks.note_claim(notes, 1, 10, { bx = 1, by = 0, tiles = { "3,4", "1,2" } })
+  blocks.note_claim(notes, 1, 10, { notice = OCCUPIED })
+  blocks.note_claim(notes, 2, 10, NOT_REGISTERED)
+  lu.assertEquals(blocks.flush_claims(notes, 11), {
+    { player = 1, notice = { code = "blocked_tiles", tiles = { "1,2", "3,4", "5,6" } } },
+    { player = 2, notice = { code = "block_not_registered" } },
+  })
+end
+
 TestBlocks["test TC#404 대기·연료 블록 항목에는 해금 수준이 없다"] = function()
   local base = { kind = "depot", belt = { name = "transport-belt" }, inserter = "inserter",
     pole = { name = "small-electric-pole" }, splitter = "splitter" }
