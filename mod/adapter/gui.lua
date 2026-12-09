@@ -210,7 +210,11 @@ end
 
 local function place_caption(r)
   if not (alive(r.place) and alive(r.kind) and alive(r.delivery)) then return end
-  local cursor = form.place_cursor(KINDS[r.kind.selected_index], r.delivery.selected_index == 2)
+  local kind = KINDS[r.kind.selected_index]
+  local enabled = form.delivery_enabled(kind)
+  r.delivery.enabled = enabled
+  r.delivery.tooltip = not enabled and { "afl-gui.delivery-mining" } or ""
+  local cursor = form.place_cursor(kind, r.delivery.selected_index == 2)
   r.place.caption = cursor and { "afl-gui.place-cursor" } or { "afl-gui.place-ghost" }
 end
 

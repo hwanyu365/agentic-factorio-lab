@@ -124,3 +124,10 @@ TestForm["test TC#547 주 버튼은 커서이고 채굴이 아닐 때만 커서 
   lu.assertFalse(form.place_cursor("production", false))
   lu.assertFalse(form.place_cursor("mining", false))
 end
+
+TestForm["test TC#548 결과 제공 드롭다운은 채굴에서만 꺼진다"] = function()
+  lu.assertFalse(form.delivery_enabled("mining"))
+  for _, kind in ipairs({ "production", "power", "nuclear", "depot" }) do
+    lu.assertTrue(form.delivery_enabled(kind))
+  end
+end
