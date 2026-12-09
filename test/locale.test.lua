@@ -464,3 +464,16 @@ TestLocale["test TC#566 진행 패널과 두 줄에 툴팁이 달린다"] = func
   lu.assertStrContains(body, 'frame.next.tooltip = tip')
   lu.assertStrContains(body, 'local tip = { "afl-gui.hud-tip" }')
 end
+
+TestLocale["test TC#568 진행 탭 새로 고침 버튼에 툴팁이 달린다"] = function()
+  button_tooltip("afl-progress-refresh", "progress-refresh")
+end
+
+TestLocale["test TC#569 재료 탭 새로 고침 버튼에 툴팁이 달린다"] = function()
+  button_tooltip("afl-materials-refresh", "materials-refresh")
+end
+
+TestLocale["test TC#570 지시서 승인 체크에 툴팁이 달린다"] = function()
+  tip_keys({ "approve-tip" })
+  lu.assertStrContains(call_with('caption = { "afl-gui.approve" }'), 'tooltip = { "afl-gui.approve-tip" }')
+end

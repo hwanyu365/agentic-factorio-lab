@@ -94,7 +94,10 @@ local function progress_tab(pane, r)
     type = "drop-down", name = "afl-progress-stage", items = stages, selected_index = 1,
     tooltip = { "afl-gui.progress-stage" },
   })
-  row.add({ type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" } })
+  row.add({
+    type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" },
+    tooltip = { "afl-gui.progress-refresh-tip" },
+  })
   row.add({
     type = "button", name = "afl-consult-export", caption = { "afl-gui.consult-export" },
     tooltip = { "afl-gui.consult-export-tip" },
@@ -280,7 +283,10 @@ end
 local function materials_tab(pane, r)
   local flow = content(pane, { "afl-gui.tab-materials" })
   local buttons = line_row(flow)
-  buttons.add({ type = "button", name = "afl-materials-refresh", caption = { "afl-gui.materials-refresh" } })
+  buttons.add({
+    type = "button", name = "afl-materials-refresh", caption = { "afl-gui.materials-refresh" },
+    tooltip = { "afl-gui.materials-refresh-tip" },
+  })
   r.guide = buttons.add({
     type = "button", name = "afl-guide-toggle", caption = { "afl-gui.guide-on" }, tooltip = { "afl-gui.guide-tip" },
   })
@@ -398,7 +404,8 @@ function M.fill_preview(player, preview, seq)
     wrap(r.preview.add({ type = "label", caption = form.directive_item(item) }), WIDTH - 140)
     if item.approval == "item" then
       r.preview.add({
-        type = "checkbox", state = false, caption = { "afl-gui.approve" }, tags = { afl_approve = item.index },
+        type = "checkbox", state = false, caption = { "afl-gui.approve" }, tooltip = { "afl-gui.approve-tip" },
+        tags = { afl_approve = item.index },
       })
     else
       r.preview.add({ type = "empty-widget" })
