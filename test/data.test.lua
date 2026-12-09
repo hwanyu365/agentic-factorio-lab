@@ -78,3 +78,11 @@ TestData["test TC#553 lua 동작 단축 버튼은 같은 이름의 단축키를 
   end
   lu.assertTrue(n > 0)
 end
+
+TestData["test TC#587 창 단축 버튼은 켜고 끄는 버튼이고 선택 도구 단축 버튼은 아니다"] = function()
+  local toggleable = {}
+  for _, p in ipairs(load_prototypes()) do
+    if p.type == "shortcut" then toggleable[p.name] = p.toggleable == true end
+  end
+  lu.assertEquals(toggleable, { ["afl-toggle-window"] = true, ["afl-block-selector"] = false })
+end
