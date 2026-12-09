@@ -418,36 +418,48 @@ local function place_chain(surface, force, chain)
   return true
 end
 
-function M.link_power(surface, cfg, force, small, cells)
-  local map = storage.blocks[surface.index] or {}
-  local function own(bx, by)
-    local e = blocks.get(map, bx, by)
-    return powerlink.own(e, force.name) and e or nil
-  end
-  local list = powerlink.pairs(cells, function(bx, by) return own(bx, by) ~= nil end)
+local function own_entry(surface, force_name, bx, by)
+  local e = blocks.get(storage.blocks[surface.index] or {}, bx, by)
+  return powerlink.own(e, force_name) and e or nil
+end
+
+function M.link_power(player, surface, force, small, cells)
+  local list = powerlink.pairs(cells, function(bx, by) return own_entry(surface, force.name, bx, by) ~= nil end)
   if #list == 0 or not small then return nil end
-  local big = input.big_pole(force)
-  if not big then return { code = "power_link_locked" } end
+  if not input.big_pole(force) then return { code = "power_link_locked" } end
+  local queue = storage.power_links
+  queue[#queue + 1] = powerlink.new_job(list, {
+    player = player.index, surface = surface.index, force = force.name,
+    small = { name = small.name, reach = small.wire },
+  })
+  return nil
+end
+
+function M.link_power_step(job)
+  local surface = game.get_surface(job.surface)
+  local force = game.forces[job.force]
+  local cfg = surface and storage.grids[surface.index]
+  local big = force and input.big_pole(force)
+  if not (cfg and big) then
+    job.next = #job.pairs + 1
+    return true
+  end
   local reach = input.pole_reaches()
   local function reach_of(name) return reach[name] end
   local L = cfg.pitch - grid.CONST.B
-  local linked, failed, taken = 0, 0, {}
-  for _, pr in ipairs(list) do
-    local ea, eb = own(pr.a.bx, pr.a.by), own(pr.b.bx, pr.b.by)
+  return powerlink.step(job, function(pr, taken)
+    local ea, eb = own_entry(surface, job.force, pr.a.bx, pr.a.by), own_entry(surface, job.force, pr.b.bx, pr.b.by)
+    if not (ea and eb) then return "skip" end
     local a, b = powerlink.side_of(ea, L, reach_of, taken), powerlink.side_of(eb, L, reach_of, taken)
-    local done = powerlink.linked_already(big_count(surface, force, a.rect, pr.side, big.name),
-      big_count(surface, force, b.rect, powerlink.BACK[pr.side], big.name))
-    if not done then
-      local chain = powerlink.plan(a, b, pr.side, { name = small.name, reach = small.wire }, big)
-      if chain and place_chain(surface, force, chain) then
-        linked = linked + 1
-        for _, t in ipairs(powerlink.tiles(chain)) do taken[t] = true end
-      else
-        failed = failed + 1
-      end
+    if powerlink.linked_already(big_count(surface, force, a.rect, pr.side, big.name),
+        big_count(surface, force, b.rect, powerlink.BACK[pr.side], big.name)) then
+      return "skip"
     end
-  end
-  return powerlink.result(linked, failed)
+    local chain = powerlink.plan(a, b, pr.side, job.small, big)
+    if not (chain and place_chain(surface, force, chain)) then return "failed" end
+    for _, t in ipairs(powerlink.tiles(chain)) do taken[t] = true end
+    return "linked"
+  end)
 end
 
 function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
@@ -488,7 +500,7 @@ function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
     cells[k] = { bx = t.bx, by = t.by }
   end
   enqueue(jobs.from_parts(parts, game.tick), "blocks", player, surface, cells)
-  local linked = M.link_power(surface, cfg, player.force, base.pole, cells)
+  local linked = M.link_power(player, surface, player.force, base.pole, cells)
   return cells, nil, skipped, waiting, linked
 end
 

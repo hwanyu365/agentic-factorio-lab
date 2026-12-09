@@ -62,6 +62,23 @@ function M.tiles(chain)
   return out
 end
 
+function M.new_job(pairs_, extra)
+  local job = { pairs = pairs_, next = 1, linked = 0, failed = 0, taken = {} }
+  for k, v in pairs(extra or {}) do job[k] = v end
+  return job
+end
+
+function M.step(job, run)
+  local pr = job.pairs[job.next]
+  if pr then
+    local outcome = run(pr, job.taken)
+    if outcome == "linked" then job.linked = job.linked + 1 end
+    if outcome == "failed" then job.failed = job.failed + 1 end
+    job.next = job.next + 1
+  end
+  return job.next > #job.pairs
+end
+
 function M.result(linked, failed)
   if failed > 0 then return { code = "power_link_failed", count = failed, linked = linked } end
   if linked > 0 then return { code = "power_linked", count = linked } end

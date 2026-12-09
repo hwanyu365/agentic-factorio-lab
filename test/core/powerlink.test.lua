@@ -154,3 +154,22 @@ TestPowerlink["test TC#599 앞 쌍이 놓은 전주 칸은 다음 쌍 후보에�
     for _, t in ipairs(tiles_of(p)) do lu.assertNil(taken[t] and t or nil) end
   end
 end
+
+TestPowerlink["test TC#604 작업은 한 걸음에 한 쌍을 처리해 결과를 세고 마지막 쌍 뒤 끝난다"] = function()
+  local job = powerlink.new_job({ "p1", "p2", "p3" }, { player = 1 })
+  lu.assertEquals(job.player, 1)
+  local outcomes = { p1 = "linked", p2 = "skip", p3 = "failed" }
+  local seen = {}
+  local function run(pr, taken)
+    seen[#seen + 1] = pr
+    taken[pr] = true
+    return outcomes[pr]
+  end
+  lu.assertFalse(powerlink.step(job, run))
+  lu.assertFalse(powerlink.step(job, run))
+  lu.assertTrue(powerlink.step(job, run))
+  lu.assertEquals(seen, { "p1", "p2", "p3" })
+  lu.assertEquals({ job.linked, job.failed }, { 1, 1 })
+  lu.assertEquals(job.taken, { p1 = true, p2 = true, p3 = true })
+  lu.assertTrue(powerlink.step(powerlink.new_job({}), run))
+end
