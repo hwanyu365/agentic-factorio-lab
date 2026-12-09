@@ -131,3 +131,11 @@ TestForm["test TC#548 결과 제공 드롭다운은 채굴에서만 꺼진다"] 
     lu.assertTrue(form.delivery_enabled(kind))
   end
 end
+
+TestForm["test TC#549 목표 칸 단위는 종류마다 하나다"] = function()
+  lu.assertEquals(form.target_unit("production"), "rate")
+  lu.assertEquals(form.target_unit("mining"), "rate")
+  lu.assertEquals(form.target_unit("power"), "mw")
+  lu.assertEquals(form.target_unit("nuclear"), "mw")
+  lu.assertEquals(form.target_unit("depot"), "trains")
+end
