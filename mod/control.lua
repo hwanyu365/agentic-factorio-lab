@@ -1121,7 +1121,7 @@ script.on_event({
   defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed,
 }, function(e) gui.fit(game.get_player(e.player_index)) end)
 script.on_event(defines.events.on_lua_shortcut, function(e)
-  if e.prototype_name == WINDOW then return end
+  if e.prototype_name == WINDOW then toggle(e) end
 end)
 
 local function preview_step(e, ev)
