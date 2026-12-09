@@ -208,12 +208,19 @@ local function pick(row, r, key, spec)
   return box.add(spec)
 end
 
+local function place_caption(r)
+  if not (alive(r.place) and alive(r.kind) and alive(r.delivery)) then return end
+  local cursor = form.place_cursor(KINDS[r.kind.selected_index], r.delivery.selected_index == 2)
+  r.place.caption = cursor and { "afl-gui.place-cursor" } or { "afl-gui.place-ghost" }
+end
+
 local function show_picks(r)
   if not (alive(r.kind) and r.picks) then return end
   local inputs = form.inputs(KINDS[r.kind.selected_index])
   for key, box in pairs(r.picks) do
     if alive(box) then box.visible = inputs[key] == true end
   end
+  place_caption(r)
 end
 
 local function plan_tab(pane, r)
@@ -747,10 +754,7 @@ function M.refresh(player)
 end
 
 function M.update_place(player)
-  local r = refs(player.index)
-  if not alive(r.place) then return end
-  local cursor = r.delivery.selected_index == 2
-  r.place.caption = cursor and { "afl-gui.place-cursor" } or { "afl-gui.place-ghost" }
+  place_caption(refs(player.index))
 end
 
 function M.message(player, where, text)

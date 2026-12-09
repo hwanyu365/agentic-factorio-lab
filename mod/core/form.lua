@@ -11,6 +11,11 @@ function M.inputs(kind)
   return out
 end
 
+-- 채굴은 결과 제공이 유령뿐이라 커서여도 배치 블록 선택 도구를 준다.
+function M.place_cursor(kind, cursor)
+  return cursor and kind ~= "mining"
+end
+
 function M.directive_hint(text, results)
   return not results and not (text or ""):find("%S")
 end
