@@ -1146,52 +1146,72 @@ function RUN.origin(player, _, area)
   storage.players[player.index].origin_pending = o
   notify(player, "grid_msg", { code = "origin_set", x = o.x, y = o.y })
   gui.refresh(player)
+  return true
 end
 
 function RUN.rails(player, surface, _, list)
   local count, skipped, filled = place.rails(player, surface, storage.grids[surface.index], list)
-  if not count then return notify(player, "grid_msg", skipped) end
+  if not count then
+    notify(player, "grid_msg", skipped)
+    return false
+  end
   notify(player, "grid_msg", { code = "rails_placed", count = count })
   if filled > 0 then notify(player, nil, { code = "rails_landfill", count = filled }) end
   if #skipped > 0 then
     notify(player, nil, { code = "rails_skipped", count = #skipped })
     for _, s in ipairs(skipped) do notify(player, nil, { code = s.reason, edge = s.edge, node = s.node }) end
   end
+  return true
 end
 
 function RUN.place(player, surface, _, list)
   local cfg = storage.grids[surface.index]
   local request = (storage.players[player.index] or {}).request
-  if not request then return notify(player, "plan_msg", "choose-purpose") end
+  if not request then
+    notify(player, "plan_msg", "choose-purpose")
+    return false
+  end
   local base, err = base_input(player, request)
-  if not base then return notify(player, "plan_msg", err) end
+  if not base then
+    notify(player, "plan_msg", err)
+    return false
+  end
   local p = storage.players[player.index]
   local cells
   local confirmed = placement.confirmed(p.territory, surface.index, cfg)
   local plan
   if base.kind ~= "mining" then
     plan, err = production_plan(player, request, base)
-    if not plan then return notify(player, "plan_msg", err) end
+    if not plan then
+      notify(player, "plan_msg", err)
+      return false
+    end
   end
   local skipped, waiting
   cells, err, skipped, waiting = place.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   p.territory = placement.settle(p.territory, surface.index, cfg, err)
   if not cells then
     for _, box in ipairs(err.boxes or {}) do render.marker(surface.index, box) end
-    return notify(player, "plan_msg", err)
+    notify(player, "plan_msg", err)
+    return false
   end
   for _, c in ipairs(cells) do render.cell(surface.index, cfg, c.bx, c.by) end
   notify(player, "plan_msg", { code = "blocks_queued", count = #cells })
   if (skipped or 0) > 0 then notify(player, nil, { code = "blocks_skipped", count = skipped }) end
   if waiting > 0 then notify(player, nil, { code = "blocks_ungenerated", count = waiting }) end
+  return true
 end
 
 function RUN.clear(player, surface, _, list)
   local cfg = storage.grids[surface.index]
   local removed, err = blocks.clear(storage.blocks[surface.index] or {}, list, place.busy(surface.index))
-  if not removed then return notify(player, "plan_msg", err) end
+  if not removed then
+    notify(player, "plan_msg", err)
+    return false
+  end
   for _, b in ipairs(removed) do render.cell(surface.index, cfg, b.bx, b.by) end
   notify(player, "plan_msg", { code = "blocks_cleared", count = #removed })
+  return true
 end
 
 script.on_event(defines.events.on_player_start_selected_area, function(e) preview_area(e, "start") end)
@@ -1210,7 +1230,7 @@ script.on_event(defines.events.on_player_selected_area, function(e)
   local list = cfg and grid.blocks_in_area(cfg, e.area) or {}
   local r = purpose.selected(storage.players, player.index, { has_grid = cfg ~= nil, blocks = list })
   if r.notice then return notify(player, nil, r.notice) end
-  RUN[r.run](player, surface, e.area, list)
+  purpose.finish(storage.players, player.index, RUN[r.run](player, surface, e.area, list))
 end)
 
 script.on_event(defines.events.on_player_alt_selected_area, function(e)
