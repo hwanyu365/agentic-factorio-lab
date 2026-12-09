@@ -123,14 +123,14 @@ local function progress_tab(pane, r)
   r.early_resource = early.add({ type = "drop-down", name = "afl-early-resource", items = items, selected_index = 1 })
   early.add({ type = "label", caption = { "afl-gui.early-target" } })
   r.early_target = number(early, "afl-early-target", "30")
-  primary(early, "afl-early-give", { "afl-gui.early-give" })
+  primary(early, "afl-early-give", { "afl-gui.early-give" }, { "afl-gui.early-give-tip" })
   r.early_msg = message(flow)
   flow = tool("steam")
   heading(flow, { "afl-gui.steam-title" })
   local steam = line_row(flow)
   steam.add({ type = "label", caption = { "afl-gui.steam-target" } })
   r.steam_target = number(steam, "afl-steam-target", "3")
-  primary(steam, "afl-steam-give", { "afl-gui.steam-give" })
+  primary(steam, "afl-steam-give", { "afl-gui.steam-give" }, { "afl-gui.steam-give-tip" })
   r.steam_msg = message(flow)
   flow = tool("bus")
   heading(flow, { "afl-gui.bus-title" })
@@ -160,6 +160,7 @@ local function progress_tab(pane, r)
   r.city_fuel = rail.add({
     type = "choose-elem-button", name = "afl-city-fuel", elem_type = "item",
     elem_filters = { { filter = "fuel-category", ["fuel-category"] = "chemical" } },
+    tooltip = { "afl-gui.city-fuel-tip" },
   })
   r.city_fuel.elem_value = prototypes.item["solid-fuel"] and "solid-fuel" or nil
   r.city_msg = message(flow)
@@ -223,7 +224,7 @@ local function place_caption(r)
   if alive(r.target_label) then r.target_label.caption = { "afl-gui.target-" .. form.target_unit(kind) } end
   local enabled = form.delivery_enabled(kind)
   r.delivery.enabled = enabled
-  r.delivery.tooltip = not enabled and { "afl-gui.delivery-mining" } or ""
+  r.delivery.tooltip = { form.delivery_tip(kind) }
   local caption, tip = form.place_keys(kind, r.delivery.selected_index == 2)
   r.place.caption = { caption }
   r.place.tooltip = { tip }

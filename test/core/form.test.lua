@@ -132,6 +132,13 @@ TestForm["test TC#548 결과 제공 드롭다운은 채굴에서만 꺼진다"] 
   end
 end
 
+TestForm["test TC#561 결과 제공 툴팁은 채굴이면 이유, 그 밖이면 두 값의 차이다"] = function()
+  lu.assertEquals(form.delivery_tip("mining"), "afl-gui.delivery-mining")
+  for _, kind in ipairs({ "production", "power", "nuclear", "depot" }) do
+    lu.assertEquals(form.delivery_tip(kind), "afl-gui.delivery-tip")
+  end
+end
+
 TestForm["test TC#549 목표 칸 단위는 종류마다 하나다"] = function()
   lu.assertEquals(form.target_unit("production"), "rate")
   lu.assertEquals(form.target_unit("mining"), "rate")
