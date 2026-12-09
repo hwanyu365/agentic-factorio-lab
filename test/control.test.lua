@@ -120,3 +120,16 @@ TestControl["test TC#587 창 여닫기는 단축 버튼 켜짐을 창 열림 조
   end
   lu.assertTrue(found)
 end
+
+TestControl["test TC#589 모드 추가·변경 때 플레이어마다 단축 버튼 켜짐을 창 열림으로 맞춘다"] = function()
+  local inside, found = false, false
+  for line in io.lines("mod/control.lua") do
+    if line:find("^local function start%(%)") then inside = true end
+    if inside and line:find("set_shortcut_toggled", 1, true) then
+      lu.assertStrContains(line, "player.set_shortcut_toggled(WINDOW, gui.window_open(player))")
+      found = true
+    end
+    if inside and line == "end" then break end
+  end
+  lu.assertTrue(found)
+end

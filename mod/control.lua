@@ -76,7 +76,10 @@ local update_hud
 
 local function start()
   init()
-  for _, player in pairs(game.players) do update_hud(player) end
+  for _, player in pairs(game.players) do
+    update_hud(player)
+    player.set_shortcut_toggled(WINDOW, gui.window_open(player))
+  end
 end
 
 local function train_fuel()
