@@ -399,20 +399,10 @@ local function resolve_targets(surface, cfg, base, list, plan)
   return out, nil, skipped
 end
 
-local function linked_already(surface, force, a, b, side, big)
-  local function strip(r, s)
-    local e = powerlink.EDGE
-    if s == "east" then return { { r.x1 - e, r.y0 }, { r.x1, r.y1 } } end
-    if s == "west" then return { { r.x0, r.y0 }, { r.x0 + e, r.y1 } } end
-    if s == "south" then return { { r.x0, r.y1 - e }, { r.x1, r.y1 } } end
-    return { { r.x0, r.y0 }, { r.x1, r.y0 + e } }
-  end
-  local function has(r, s)
-    local area = strip(r, s)
-    return surface.count_entities_filtered({ area = area, name = big, force = force }) > 0
-      or surface.count_entities_filtered({ area = area, ghost_name = big, force = force }) > 0
-  end
-  return has(a.rect, side) and has(b.rect, powerlink.BACK[side])
+local function big_count(surface, force, rect, side, big)
+  local area = powerlink.strip(rect, side)
+  return surface.count_entities_filtered({ area = area, name = big, force = force })
+    + surface.count_entities_filtered({ area = area, ghost_name = big, force = force })
 end
 
 local function place_chain(surface, force, chain)
@@ -432,7 +422,7 @@ function M.link_power(surface, cfg, force, small, cells)
   local map = storage.blocks[surface.index] or {}
   local function own(bx, by)
     local e = blocks.get(map, bx, by)
-    return e ~= nil and e.force == force.name and e or nil
+    return powerlink.own(e, force.name) and e or nil
   end
   local list = powerlink.pairs(cells, function(bx, by) return own(bx, by) ~= nil end)
   if #list == 0 or not small then return nil end
@@ -441,22 +431,23 @@ function M.link_power(surface, cfg, force, small, cells)
   local reach = input.pole_reaches()
   local function reach_of(name) return reach[name] end
   local L = cfg.pitch - grid.CONST.B
-  local linked, failed = 0, 0
+  local linked, failed, taken = 0, 0, {}
   for _, pr in ipairs(list) do
     local ea, eb = own(pr.a.bx, pr.a.by), own(pr.b.bx, pr.b.by)
-    local a, b = powerlink.side_of(ea, L, reach_of), powerlink.side_of(eb, L, reach_of)
-    if not linked_already(surface, force, a, b, pr.side, big.name) then
+    local a, b = powerlink.side_of(ea, L, reach_of, taken), powerlink.side_of(eb, L, reach_of, taken)
+    local done = powerlink.linked_already(big_count(surface, force, a.rect, pr.side, big.name),
+      big_count(surface, force, b.rect, powerlink.BACK[pr.side], big.name))
+    if not done then
       local chain = powerlink.plan(a, b, pr.side, { name = small.name, reach = small.wire }, big)
       if chain and place_chain(surface, force, chain) then
         linked = linked + 1
+        for _, t in ipairs(powerlink.tiles(chain)) do taken[t] = true end
       else
         failed = failed + 1
       end
     end
   end
-  if failed > 0 then return { code = "power_link_failed", count = failed, linked = linked } end
-  if linked > 0 then return { code = "power_linked", count = linked } end
-  return nil
+  return powerlink.result(linked, failed)
 end
 
 function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)

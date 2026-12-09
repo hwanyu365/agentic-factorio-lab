@@ -51,13 +51,18 @@ TestPowerlink["test TC#599 블록 안쪽 전주까지 건물 자리를 피한 �
   local used = {}
   for y = 10, 99 do used["80," .. y] = y ~= 70 end
   local a = side(10, 10, { pole(60.5, 40.5) }, used)
-  local b = side(10, 110, { pole(40.5, 150.5) })
+  local b_used = {}
+  for x = 10, 99 do b_used[x .. ",125"] = x ~= 30 end
+  local b = side(10, 110, { pole(40.5, 150.5) }, b_used)
   local chain = assert(powerlink.plan(a, b, "south", SMALL, BIG))
   local bigs = 0
   for _, p in ipairs(chain) do
     if p.big then bigs = bigs + 1 end
     lu.assertEquals(p.name, p.big and BIG.name or SMALL.name)
-    for _, t in ipairs(tiles_of(p)) do lu.assertNil(a.used[t] and t or nil) end
+    for _, t in ipairs(tiles_of(p)) do
+      lu.assertNil(a.used[t] and t or nil)
+      lu.assertNil(b.used[t] and t or nil)
+    end
   end
   lu.assertEquals(bigs, 2)
   check_chain(a, b, chain)
@@ -110,4 +115,42 @@ TestPowerlink["test TC#601 블록 항목 전주와 건물 자리는 절대 좌�
   lu.assertTrue(s.used["119,15"])
   lu.assertNil(s.used["118,15"])
   lu.assertEquals(s.rect, { x0 = 110, y0 = 10, x1 = 200, y1 = 100 })
+end
+
+TestPowerlink["test TC#602 같은 세력 블록만 잇고 양쪽 가장자리에 대형 전주가 있으면 이은 쌍으로 본다"] = function()
+  lu.assertTrue(powerlink.own({ force = "player" }, "player"))
+  lu.assertFalse(powerlink.own({ force = "enemy" }, "player"))
+  lu.assertFalse(powerlink.own(nil, "player"))
+  lu.assertTrue(powerlink.linked_already(1, 2))
+  lu.assertFalse(powerlink.linked_already(1, 0))
+  lu.assertFalse(powerlink.linked_already(0, 1))
+  local r = { x0 = 10, y0 = 10, x1 = 100, y1 = 100 }
+  lu.assertEquals(powerlink.strip(r, "east"), { { 96, 10 }, { 100, 100 } })
+  lu.assertEquals(powerlink.strip(r, "west"), { { 10, 10 }, { 14, 100 } })
+  lu.assertEquals(powerlink.strip(r, "south"), { { 10, 96 }, { 100, 100 } })
+  lu.assertEquals(powerlink.strip(r, "north"), { { 10, 10 }, { 100, 14 } })
+end
+
+TestPowerlink["test TC#602 안내는 못 이은 쌍이 있으면 실패 수와 이은 수, 아니면 이은 수, 둘 다 0 이면 없음이다"] = function()
+  lu.assertEquals(powerlink.result(2, 1), { code = "power_link_failed", count = 1, linked = 2 })
+  lu.assertEquals(powerlink.result(2, 0), { code = "power_linked", count = 2 })
+  lu.assertNil(powerlink.result(0, 0))
+end
+
+TestPowerlink["test TC#599 앞 쌍이 놓은 전주 칸은 다음 쌍 후보에서 빠진다"] = function()
+  local first = { { name = BIG.name, x = 97, y = 41, big = true }, { name = SMALL.name, x = 90.5, y = 40.5 } }
+  local taken = {}
+  for _, t in ipairs(powerlink.tiles(first)) do taken[t] = true end
+  lu.assertEquals(taken, { ["96,40"] = true, ["97,40"] = true, ["96,41"] = true, ["97,41"] = true, ["90,40"] = true })
+  local entry = {
+    origin = { x = 10, y = 10 }, entities = { { name = "medium-electric-pole", x = 87, y = 30, w = 1, h = 1 } },
+  }
+  local a = powerlink.side_of(entry, 90, function() return 9 end, taken)
+  lu.assertTrue(a.used["96,40"])
+  lu.assertTrue(a.used["97,40"])
+  local b = side(110, 10, { pole(112.5, 40.5) })
+  local chain = assert(powerlink.plan(a, b, "east", SMALL, BIG))
+  for _, p in ipairs(chain) do
+    for _, t in ipairs(tiles_of(p)) do lu.assertNil(taken[t] and t or nil) end
+  end
 end

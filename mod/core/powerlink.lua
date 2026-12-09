@@ -34,9 +34,44 @@ function M.pairs(cells, has_entry)
   return out
 end
 
-function M.side_of(entry, L, reach_of)
+function M.own(entry, force)
+  return entry ~= nil and entry.force == force
+end
+
+function M.strip(rect, side)
+  local e = M.EDGE
+  if side == "east" then return { { rect.x1 - e, rect.y0 }, { rect.x1, rect.y1 } } end
+  if side == "west" then return { { rect.x0, rect.y0 }, { rect.x0 + e, rect.y1 } } end
+  if side == "south" then return { { rect.x0, rect.y1 - e }, { rect.x1, rect.y1 } } end
+  return { { rect.x0, rect.y0 }, { rect.x1, rect.y0 + e } }
+end
+
+function M.linked_already(a_count, b_count)
+  return a_count > 0 and b_count > 0
+end
+
+function M.tiles(chain)
+  local out = {}
+  for _, p in ipairs(chain) do
+    local size = p.big and 2 or 1
+    local x0, y0 = math.floor(p.x - size / 2), math.floor(p.y - size / 2)
+    for x = x0, x0 + size - 1 do
+      for y = y0, y0 + size - 1 do out[#out + 1] = x .. "," .. y end
+    end
+  end
+  return out
+end
+
+function M.result(linked, failed)
+  if failed > 0 then return { code = "power_link_failed", count = failed, linked = linked } end
+  if linked > 0 then return { code = "power_linked", count = linked } end
+  return nil
+end
+
+function M.side_of(entry, L, reach_of, taken)
   local o = entry.origin
   local used, poles = {}, {}
+  for k in pairs(taken or {}) do used[k] = true end
   for _, e in ipairs(entry.entities) do
     for x = e.x, e.x + e.w - 1 do
       for y = e.y, e.y + e.h - 1 do used[(o.x + x) .. "," .. (o.y + y)] = true end
