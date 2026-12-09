@@ -306,6 +306,11 @@ local function force_names()
   return out
 end
 
+local function cell_changed(surface, cfg, bx, by)
+  render.cell(surface.index, cfg, bx, by)
+  progress.mark(storage.progress_dirty, surface.name, force_names())
+end
+
 local function save_grid(player)
   local surface = player.surface
   local p = storage.players[player.index] or {}
@@ -399,8 +404,7 @@ local function upgrade_block(player, surface, bx, by)
   if refused then return nil, refused end
   local marks = unlock.approve(entry, candidates, is_built_on(surface, entry.force))
   local marked, ghosts, failed = apply_marks(player, surface, entry, marks)
-  progress.mark(storage.progress_dirty, surface.name, { entry.force })
-  render.cell(surface.index, cfg, bx, by)
+  cell_changed(surface, cfg, bx, by)
   return { code = "upgrade_ordered", marked = marked, ghosts = ghosts, failed = failed }
 end
 
@@ -514,7 +518,7 @@ local function directive_handlers(player)
         for _, box in ipairs(type(err) == "table" and err.boxes or {}) do render.marker(surface.index, box) end
         return false, as_notice(err)
       end
-      for _, c in ipairs(cells) do render.cell(surface.index, cfg, c.bx, c.by) end
+      for _, c in ipairs(cells) do cell_changed(surface, cfg, c.bx, c.by) end
       return true
     end,
     place_rails = function(a)
@@ -1241,7 +1245,7 @@ function RUN.place(player, surface, _, list)
     notify(player, "plan_msg", err)
     return false
   end
-  for _, c in ipairs(cells) do render.cell(surface.index, cfg, c.bx, c.by) end
+  for _, c in ipairs(cells) do cell_changed(surface, cfg, c.bx, c.by) end
   notify(player, "plan_msg", { code = "blocks_queued", count = #cells })
   if (skipped or 0) > 0 then notify(player, nil, { code = "blocks_skipped", count = skipped }) end
   if waiting > 0 then notify(player, nil, { code = "blocks_ungenerated", count = waiting }) end
@@ -1255,8 +1259,7 @@ function RUN.clear(player, surface, _, list)
     notify(player, "plan_msg", err)
     return false
   end
-  for _, b in ipairs(removed) do render.cell(surface.index, cfg, b.bx, b.by) end
-  progress.mark(storage.progress_dirty, surface.name, force_names())
+  for _, b in ipairs(removed) do cell_changed(surface, cfg, b.bx, b.by) end
   notify(player, "plan_msg", { code = "blocks_cleared", count = #removed })
   return true
 end
@@ -1304,8 +1307,7 @@ local function recount_queued(item)
   local entry = blocks.get(map, item.bx, item.by)
   if not entry then return false end
   local counted, changed = blocks.recount(map, item.bx, item.by, is_built_on(surface, entry.force))
-  if changed then render.cell(item.surface, cfg, changed.bx, changed.by) end
-  if changed then progress.mark(storage.progress_dirty, surface.name, { entry.force }) end
+  if changed then cell_changed(surface, cfg, changed.bx, changed.by) end
   return counted
 end
 
@@ -1355,7 +1357,7 @@ local function refresh_state(entity, removed)
   storage.recounts = storage.recounts or blocks.new_queue()
   local ctx = { rq = storage.recounts, tick = game.tick, surface = surface.index }
   local changed = blocks.refresh(map, cfg, ev, is_built_on(surface, force), ctx)
-  if changed then render.cell(surface.index, cfg, changed.bx, changed.by) end
+  if changed then cell_changed(surface, cfg, changed.bx, changed.by) end
 end
 
 local BUILT = {
@@ -1384,11 +1386,10 @@ local function claim_placed(e)
   end
   if e.player_index then blocks.note_claim(storage.claim_notes, e.player_index, game.tick, r) end
   if not r or r.notice then return end
-  progress.mark(storage.progress_dirty, surface.name, { entity.force.name })
   storage.recounts = storage.recounts or blocks.new_queue()
   local items = storage.recounts.items
   items[#items + 1] = { surface = surface.index, bx = r.bx, by = r.by }
-  render.cell(surface.index, cfg, r.bx, r.by)
+  cell_changed(surface, cfg, r.bx, r.by)
 end
 
 script.on_event(BUILT, function(e)

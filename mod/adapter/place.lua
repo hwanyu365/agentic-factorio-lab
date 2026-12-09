@@ -9,7 +9,6 @@ local jobs = require("core.jobs")
 local placement = require("core.placement")
 local cursor = require("core.cursor")
 local input = require("adapter.input")
-local progress = require("core.progress")
 
 local M = {}
 
@@ -431,7 +430,6 @@ function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   blocks.reserve(map, targets, function(t)
     return blocks.new_entry(base, request, player.force.name, t.origin, t.entities)
   end)
-  progress.mark(storage.progress_dirty, surface.name, { player.force.name })
   local parts, cells = {}, {}
   for k, t in ipairs(targets) do
     parts[k] = { entities = t.entities, origin = t.origin, skip = results[k].skip }
