@@ -133,3 +133,16 @@ TestControl["test TC#589 모드 추가·변경 때 플레이어마다 단축 버
   end
   lu.assertTrue(found)
 end
+
+TestControl["test TC#590 시티블록 줄 버튼 클릭은 탭 바꾸기를 부른다"] = function()
+  local found = {}
+  for line in io.lines("mod/control.lua") do
+    for _, name in ipairs({ "afl-rail-grid", "afl-rail-plan" }) do
+      if line:find('["' .. name .. '"]', 1, true) then
+        lu.assertStrContains(line, 'gui.go_tab(player, "' .. name .. '")')
+        found[name] = true
+      end
+    end
+  end
+  lu.assertEquals(found, { ["afl-rail-grid"] = true, ["afl-rail-plan"] = true })
+end

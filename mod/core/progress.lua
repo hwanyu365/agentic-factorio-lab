@@ -38,7 +38,10 @@ M.STAGES = {
     id = "robots", tool = "robots", how = true,
     techs = { "construction-robotics", "solar-energy", "electric-energy-accumulators" }, items = {},
   },
-  { id = "rail", how = true, techs = { "railway", "automated-rail-transportation" }, items = {}, city = 3 },
+  {
+    id = "rail", tool = "rail", how = true,
+    techs = { "railway", "automated-rail-transportation" }, items = {}, city = 3,
+  },
   {
     id = "science", tool = "city", how = true, techs = { "production-science-pack", "utility-science-pack" },
     items = each_science(60),
