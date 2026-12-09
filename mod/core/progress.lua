@@ -38,7 +38,7 @@ M.STAGES = {
     id = "robots", tool = "robots", how = true,
     techs = { "construction-robotics", "solar-energy", "electric-energy-accumulators" }, items = {},
   },
-  { id = "rail", how = true, techs = { "railway", "automated-rail-transportation" }, items = {} },
+  { id = "rail", how = true, techs = { "railway", "automated-rail-transportation" }, items = {}, city = 3 },
   {
     id = "science", tool = "city", how = true, techs = { "production-science-pack", "utility-science-pack" },
     items = each_science(60),
@@ -46,7 +46,9 @@ M.STAGES = {
   { id = "megabase", tool = "city", techs = {}, items = each_science(1000) },
 }
 
-local function goals_of(stage, researched, production)
+local NO_BLOCKS = { grid = false, done = 0 }
+
+local function goals_of(stage, researched, production, built)
   local goals, all = {}, true
   for _, name in ipairs(stage.techs) do
     local done = researched[name] == true
@@ -59,6 +61,15 @@ local function goals_of(stage, researched, production)
     goals[#goals + 1] = { kind = "item", name = g.name, target = g.target, current = current, done = done }
     all = all and done
   end
+  if stage.city then
+    built = built or NO_BLOCKS
+    goals[#goals + 1] = { kind = "grid", name = "grid", done = built.grid == true }
+    local blocks_done = built.done >= stage.city
+    goals[#goals + 1] = {
+      kind = "blocks", name = "blocks", target = stage.city, current = built.done, done = blocks_done,
+    }
+    all = all and built.grid == true and blocks_done
+  end
   return goals, all
 end
 
@@ -68,16 +79,16 @@ local function first_todo(goals)
   end
 end
 
-function M.goals_at(i, researched, production)
+function M.goals_at(i, researched, production, built)
   local stage = M.STAGES[i]
-  local goals, all = goals_of(stage, researched, production)
+  local goals, all = goals_of(stage, researched, production, built)
   return { stage = stage.id, goals = goals, complete = all, next = first_todo(goals) }
 end
 
-function M.evaluate(researched, production)
+function M.evaluate(researched, production, built)
   local count = #M.STAGES
   for i in ipairs(M.STAGES) do
-    local r = M.goals_at(i, researched, production)
+    local r = M.goals_at(i, researched, production, built)
     if not r.complete or i == count then
       r.index, r.count = i, count
       return r
@@ -108,6 +119,10 @@ function M.view(result, shown)
   for i, g in ipairs(shown.goals) do
     if g.kind == "tech" then
       goals[i] = { "afl-progress.goal-tech", mark(g.done), names.tech(g.name) }
+    elseif g.kind == "grid" then
+      goals[i] = { "afl-progress.goal-grid", mark(g.done) }
+    elseif g.kind == "blocks" then
+      goals[i] = { "afl-progress.goal-blocks", mark(g.done), g.current, g.target }
     else
       goals[i] = { "afl-progress.goal-item", mark(g.done), { "item-name." .. g.name }, math.floor(g.current), g.target }
       average = { "afl-progress.average" }
@@ -162,6 +177,12 @@ function M.production(flow)
     end
   end
   return out
+end
+
+function M.built(summary, has_grid)
+  local done = 0
+  for _, states in pairs(summary or {}) do done = done + (states.done or 0) end
+  return { grid = has_grid == true, done = done }
 end
 
 local HUD = "afl-hud"
