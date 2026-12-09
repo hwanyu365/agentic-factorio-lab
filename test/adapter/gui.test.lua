@@ -355,6 +355,24 @@ TestGui["test TC#506 메가시티 표 품목·기계 칸은 원형이 있으면 
   lu.assertEquals(cells[25].tags, { afl_city = "mining", name = "iron-ore", target = 20, icon = "[item=iron-ore]" })
 end
 
+TestGui["test TC#529 메가시티 표 레시피 줄 기계 칸은 놓은 수가 있으면 놓음/필요로 보인다"] = function()
+  local _, r, gui, player = open_window()
+  local gear = city_line("iron-gear-wheel", { kind = "production", name = "iron-gear-wheel", target = 10 })
+  gear.machines, gear.placed = 39, 12
+  local rail = city_line("rail", { kind = "production", name = "rail", target = 10 })
+  gui.city_show(player, { rows = { gear, rail }, raw = {} })
+  local cells = rawget(r.city_table, "children")
+  lu.assertEquals(cells[8].caption, { "afl-bus.city-machine-placed", "[item=assembling-machine-2]", 12, 39 })
+  lu.assertEquals(cells[13].caption, { "afl-bus.city-machine", "[item=assembling-machine-2]", 1 })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local found = false
+    for line in io.lines("mod/locale/" .. lang .. "/locale.cfg") do
+      if line:match("^city%-machine%-placed=.*__2__.*__3__") then found = true end
+    end
+    lu.assertTrue(found, lang)
+  end
+end
+
 TestGui["test TC#518 결과 목록은 결과마다 라벨 하나에 번호·종류·상태·사유를 담아 창 내용 폭에서 감는다"] = function()
   local _, r, gui, player = open_window()
   local reasons = { [1] = { "afl-reason.no-block" }, [2] = "" }

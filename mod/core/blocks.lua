@@ -85,6 +85,16 @@ function M.machine_count(entities, name, recipe)
   return n
 end
 
+-- 레시피를 단 건물은 그 레시피로, 레시피 없는 기계 역할 건물(용광로)은 블록 레시피로 센다.
+function M.recipe_machines(entities, name, recipe)
+  local out = {}
+  for _, e in ipairs(entities) do
+    local r = e.recipe or (e.name == name and recipe)
+    if r then out[r] = (out[r] or 0) + 1 end
+  end
+  return out
+end
+
 function M.new_entry(base, request, force, origin, entities)
   local level = level_of(base)
   if base.splitter and M.machine_count(entities, base.splitter) > 0 then level.splitter = base.splitter end
@@ -95,6 +105,7 @@ function M.new_entry(base, request, force, origin, entities)
     kind = base.kind, request = request, state = "planned", force = force, origin = origin,
     entities = entities, total = #entities, built = 0,
     machines = M.machine_count(entities, level.machine, request.recipe),
+    recipe_machines = base.kind == "production" and M.recipe_machines(entities, level.machine, request.recipe) or nil,
     level = level,
   }
 end

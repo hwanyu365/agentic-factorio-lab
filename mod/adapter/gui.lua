@@ -635,7 +635,9 @@ local function city_line(t, line)
   t.add({ type = "label", caption = { "afl-bus.city-rate", line.rate } })
   t.add({
     type = "label",
-    caption = line.machine and { "afl-bus.city-machine", "[item=" .. line.machine .. "]", line.machines } or "",
+    caption = line.machine and (line.placed
+      and { "afl-bus.city-machine-placed", "[item=" .. line.machine .. "]", line.placed, line.machines }
+      or { "afl-bus.city-machine", "[item=" .. line.machine .. "]", line.machines }) or "",
     elem_tooltip = line.machine and form.elem_tip("entity", line.machine, prototypes),
   })
   t.add({

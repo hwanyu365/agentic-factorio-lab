@@ -976,7 +976,9 @@ local function city_calc(player)
   end
   local trains, terr = city_trains(player.force, distance, fuel)
   if trains then gui.message(player, "city_msg", nil) else notify(player, "city_msg", terr) end
-  city.defer_show(storage.city_pending, player.index, game.tick, city.view(r, input.resource, trains, protos.refinery))
+  local placed = city.placed(storage.blocks[player.surface.index], player.force.name)
+  city.defer_show(storage.city_pending, player.index, game.tick,
+    city.view(r, input.resource, trains, protos.refinery, placed))
 end
 
 local function show_city_pending()

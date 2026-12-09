@@ -451,3 +451,57 @@ TestCity["test TC#487 표 줄 구성은 머리 줄, 레시피 줄, 원료 줄이
     lu.assertTrue(keys["afl-bus.city-head-raw"], lang .. " city-head-raw")
   end
 end
+
+TestCity["test TC#527 놓은 기계는 그 세력의 생산 블록 항목만 레시피별 기계 수를 더하고 중간재 기계는 중간재 레시피로 센다"] = function()
+  local function e(kind, force, recipe, counts, state)
+    return { kind = kind, force = force, request = { kind = kind, recipe = recipe }, recipe_machines = counts,
+      state = state }
+  end
+  local blocks = require("core.blocks")
+  local two_stage = {
+    { name = "assembling-machine-2", recipe = "electronic-circuit" },
+    { name = "assembling-machine-2", recipe = "electronic-circuit" },
+    { name = "assembling-machine-2", recipe = "copper-cable" },
+    { name = "inserter" },
+  }
+  local furnaces = { { name = "electric-furnace" }, { name = "electric-furnace" }, { name = "inserter" } }
+  local map = {
+    [0] = {
+      [0] = e("production", "player", "iron-gear-wheel", { ["iron-gear-wheel"] = 12 }, "planned"),
+      [1] = e("production", "player", "electronic-circuit",
+        blocks.recipe_machines(two_stage, "assembling-machine-2", "electronic-circuit"), "built"),
+    },
+    [1] = {
+      [0] = e("production", "player", "iron-gear-wheel", { ["iron-gear-wheel"] = 3 }, "building"),
+      [1] = e("production", "enemy", "iron-gear-wheel", { ["iron-gear-wheel"] = 50 }),
+      [2] = e("mining", "player", nil, nil),
+      [3] = { kind = "depot", force = "player", request = { kind = "depot", target = 3 } },
+      [4] = { kind = "power", force = "player", request = { kind = "power", target = 60 } },
+      [5] = { kind = "nuclear", force = "player", request = { kind = "nuclear", target = 160 } },
+      [6] = { kind = "production", force = "player", request = { kind = "production", recipe = "iron-plate" },
+        entities = furnaces, level = { machine = "electric-furnace" }, machines = 2 },
+    },
+  }
+  lu.assertEquals(city.placed(map, "player"), {
+    ["iron-gear-wheel"] = 15, ["electronic-circuit"] = 2, ["copper-cable"] = 1, ["iron-plate"] = 2,
+  })
+  lu.assertEquals(city.placed(nil, "player"), {})
+end
+
+TestCity["test TC#528 보기는 놓은 기계 표를 받으면 레시피 줄에만 놓은 수를 담고 없으면 담지 않는다"] = function()
+  local r = {
+    rows = {
+      { item = "rail", kind = "item", rate = 600, machines = 3, machine = "assembling-machine-3" },
+      { item = "sulfuric-acid", kind = "fluid", rate = 1000, machines = 2, machine = "chemical-plant" },
+    },
+    raw = { { item = "iron-ore", kind = "item", rate = 10 } },
+  }
+  local none = function() return nil end
+  local v = city.view(r, none, nil, nil, { rail = 2, ["iron-ore"] = 9 })
+  lu.assertEquals(v.rows[1].placed, 2)
+  lu.assertEquals(v.rows[2].placed, 0)
+  lu.assertNil(v.raw[1].placed)
+  v = city.view(r, none)
+  lu.assertNil(v.rows[1].placed)
+  lu.assertNil(v.rows[2].placed)
+end
