@@ -503,6 +503,7 @@ function M.fill_upgrades(player, surface_index, rows)
     wrap(r.upgrades.add({ type = "label", caption = row_caption(row) }), WIDTH - 140)
     r.upgrades.add({
       type = "button", name = "afl-upgrade-" .. row.bx .. "_" .. row.by, caption = { "afl-gui.upgrade-approve" },
+      tooltip = { "afl-gui.upgrade-approve-tip" },
       tags = { afl_upgrade = true, surface = surface_index, bx = row.bx, by = row.by },
     })
   end
@@ -690,6 +691,7 @@ local function city_line(t, line)
     local a = line.action
     local b = t.add({
       type = "button", caption = a.kind == "mining" and { "afl-gui.city-mine" } or { "afl-gui.city-block" },
+      tooltip = a.kind == "mining" and { "afl-gui.city-mine-tip" } or { "afl-gui.city-block-tip" },
       tags = {
         afl_city = a.kind, name = a.name, target = a.target, icon = "[" .. line.kind .. "=" .. line.item .. "]",
         product = a.product,

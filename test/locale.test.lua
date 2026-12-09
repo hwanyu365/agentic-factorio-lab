@@ -398,3 +398,35 @@ TestLocale["test TC#558 지시서 검사·실행·할 일 비우기 버튼에 �
   button_tooltip("afl-run", "run")
   button_tooltip("afl-todo-clear", "todo-clear")
 end
+
+local function call_with(marker)
+  local f = assert(io.open("mod/adapter/gui.lua", "r"))
+  local code = f:read("*a")
+  f:close()
+  local found = {}
+  for call in code:gmatch("%.add(%b())") do
+    if call:find(marker, 1, true) then found[#found + 1] = call end
+  end
+  lu.assertEquals(#found, 1, marker)
+  return found[1]
+end
+
+local function tip_keys(keys)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-gui")
+    for _, key in ipairs(keys) do lu.assertNotNil(entries[key], lang .. " " .. key) end
+  end
+end
+
+TestLocale["test TC#559 메가시티 표 블록·채굴 버튼에 툴팁이 달린다"] = function()
+  tip_keys({ "city-block-tip", "city-mine-tip" })
+  local call = call_with("afl_city = a.kind")
+  local tip = 'tooltip = a.kind == "mining" and { "afl-gui.city-mine-tip" } or { "afl-gui.city-block-tip" }'
+  lu.assertStrContains(call, tip)
+end
+
+TestLocale["test TC#560 업그레이드 승인 버튼에 툴팁이 달린다"] = function()
+  tip_keys({ "upgrade-approve-tip" })
+  local call = call_with('caption = { "afl-gui.upgrade-approve" }')
+  lu.assertStrContains(call, 'tooltip = { "afl-gui.upgrade-approve-tip" }')
+end
