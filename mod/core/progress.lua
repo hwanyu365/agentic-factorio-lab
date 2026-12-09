@@ -164,4 +164,10 @@ function M.production(flow)
   return out
 end
 
+local HUD = "afl-hud"
+
+function M.hud_part(name, parent_name)
+  return name == HUD or parent_name == HUD
+end
+
 return M
