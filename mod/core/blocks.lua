@@ -136,6 +136,16 @@ end
 
 local KEEP = 20
 
+function M.load_stops(entities)
+  local out = {}
+  for _, e in ipairs(entities) do
+    if e.tags and e.tags.unload then
+      out[#out + 1] = { name = e.name, position = { x = e.x + e.w / 2, y = e.y + e.h / 2 }, unload = e.tags.unload }
+    end
+  end
+  return out
+end
+
 function M.remember(plans, force, id, record)
   local p = plans[force] or { order = {}, by_id = {} }
   plans[force] = p

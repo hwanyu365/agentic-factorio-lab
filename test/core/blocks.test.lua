@@ -820,3 +820,19 @@ TestBlocks["test TC#608 채굴 대상은 고른 블록의 건물 목록과 용�
   local production = { kind = "production", recipe = "iron-gear-wheel", target = 60 }
   lu.assertIs(blocks.target_request(production, { bx = 0, by = 0, entities = {} }), production)
 end
+
+TestBlocks["test TC#612 블록 항목의 적재 정거장 목록은 unload 태그가 있는 정거장이다"] = function()
+  local entities = {
+    {
+      name = "train-stop", x = 10, y = 20, w = 2, h = 2,
+      tags = { station = "적재", limit = 1, unload = "하역 [item=iron-plate]" },
+    },
+    { name = "train-stop", x = 1, y = 2, w = 2, h = 2, tags = { station = "하역 [item=iron-ore]", limit = 1 } },
+    { name = "train-stop", x = 5, y = 6, w = 2, h = 2, tags = { station = "대기", limit = 1 } },
+    { name = "inserter", x = 0, y = 0, w = 1, h = 1 },
+  }
+  lu.assertEquals(blocks.load_stops(entities), {
+    { name = "train-stop", position = { x = 11, y = 21 }, unload = "하역 [item=iron-plate]" },
+  })
+  lu.assertEquals(blocks.load_stops({}), {})
+end

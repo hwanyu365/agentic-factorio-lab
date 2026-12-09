@@ -11,7 +11,7 @@ local GLOBALS = {
 local MEMBERS = {
   game = {
     get_player = true, get_surface = true, players = true, surfaces = true, forces = true, tick = true,
-    create_inventory = true,
+    create_inventory = true, train_manager = true,
   },
   helpers = { write_file = true, recv_udp = true, json_to_table = true, table_to_json = true, create_profiler = true },
 }
