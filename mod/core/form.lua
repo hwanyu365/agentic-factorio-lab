@@ -12,6 +12,10 @@ function M.inputs(kind)
 end
 
 -- 채굴은 결과 제공이 유령뿐이라 커서여도 배치 블록 선택 도구를 준다.
+function M.delivery_enabled(kind)
+  return kind ~= "mining"
+end
+
 function M.place_cursor(kind, cursor)
   return cursor and kind ~= "mining"
 end
