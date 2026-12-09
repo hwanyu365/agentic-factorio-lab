@@ -211,6 +211,7 @@ end
 local function place_caption(r)
   if not (alive(r.place) and alive(r.kind) and alive(r.delivery)) then return end
   local kind = KINDS[r.kind.selected_index]
+  if alive(r.target_label) then r.target_label.caption = { "afl-gui.target-" .. form.target_unit(kind) } end
   local enabled = form.delivery_enabled(kind)
   r.delivery.enabled = enabled
   r.delivery.tooltip = not enabled and { "afl-gui.delivery-mining" } or ""
@@ -248,7 +249,7 @@ local function plan_tab(pane, r)
   })
   r.product = pick(row, r, "product", { type = "choose-elem-button", name = "afl-product", elem_type = "fluid" })
   row = line_row(flow)
-  row.add({ type = "label", caption = { "afl-gui.target" } })
+  r.target_label = row.add({ type = "label", caption = { "afl-gui.target-rate" } })
   r.target = row.add({ type = "textfield", name = "afl-target", text = "60", numeric = true, allow_decimal = true })
   r.target.style.width = 80
   r.delivery = row.add({

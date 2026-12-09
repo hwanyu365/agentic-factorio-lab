@@ -11,6 +11,12 @@ function M.inputs(kind)
   return out
 end
 
+local UNITS = { power = "mw", nuclear = "mw", depot = "trains" }
+
+function M.target_unit(kind)
+  return UNITS[kind] or "rate"
+end
+
 function M.delivery_enabled(kind)
   return kind ~= "mining"
 end
