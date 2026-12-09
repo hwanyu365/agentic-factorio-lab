@@ -514,12 +514,15 @@ local function directive_handlers(player)
       local base, err = base_input(player, request, surface)
       if not base then return false, as_notice(err) end
       local cells
-      cells, err = place.blocks(player, surface, cfg, base, request, { { bx = a.bx, by = a.by } }, {})
+      local placed = { place.blocks(player, surface, cfg, base, request, { { bx = a.bx, by = a.by } }, {}) }
+      local linked
+      cells, err, linked = placed[1], placed[2], placed[5]
       if not cells then
         for _, box in ipairs(type(err) == "table" and err.boxes or {}) do render.marker(surface.index, box) end
         return false, as_notice(err)
       end
       for _, c in ipairs(cells) do cell_changed(surface, cfg, c.bx, c.by) end
+      if linked then notify(player, nil, linked) end
       return true
     end,
     place_rails = function(a)
@@ -1272,8 +1275,8 @@ function RUN.place(player, surface, _, list)
       return false
     end
   end
-  local skipped, waiting
-  cells, err, skipped, waiting = place.blocks(player, surface, cfg, base, request, list, confirmed, plan)
+  local skipped, waiting, linked
+  cells, err, skipped, waiting, linked = place.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   p.territory = placement.settle(p.territory, surface.index, cfg, err)
   if not cells then
     for _, box in ipairs(err.boxes or {}) do render.marker(surface.index, box) end
@@ -1284,6 +1287,7 @@ function RUN.place(player, surface, _, list)
   notify(player, "plan_msg", { code = "blocks_queued", count = #cells })
   if (skipped or 0) > 0 then notify(player, nil, { code = "blocks_skipped", count = skipped }) end
   if waiting > 0 then notify(player, nil, { code = "blocks_ungenerated", count = waiting }) end
+  if linked then notify(player, nil, linked) end
   return true
 end
 

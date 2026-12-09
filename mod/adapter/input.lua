@@ -847,6 +847,28 @@ function M.recipe_flags(force)
   return out
 end
 
+function M.pole_reaches()
+  local out = {}
+  for name, p in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "electric-pole" } })) do
+    out[name] = p.get_max_wire_distance()
+  end
+  return out
+end
+
+function M.big_pole(force)
+  local items = placeable_items(force)
+  local chosen
+  for name, p in pairs(prototypes.get_entity_filtered({ { filter = "type", type = "electric-pole" } })) do
+    if p.tile_width == 2 and p.tile_height == 2 and unlocked(p, items) then
+      local reach = p.get_max_wire_distance()
+      if not chosen or reach > chosen.reach or (reach == chosen.reach and name < chosen.name) then
+        chosen = { name = name, reach = reach }
+      end
+    end
+  end
+  return chosen
+end
+
 function M.unlocked_entities(research)
   local out = {}
   for _, e in pairs(research.prototype.effects or {}) do
