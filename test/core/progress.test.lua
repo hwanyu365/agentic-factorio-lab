@@ -245,11 +245,11 @@ TestProgress["test TC#276 어댑터 변환은 연구 완료 기술만, 생산 �
   lu.assertEquals(zero["iron-plate"], 0)
 end
 
-TestProgress["test TC#337 단계 도구는 §4.1 대로이고 science·megabase 는 메가시티, rail 은 없다"] = function()
+TestProgress["test TC#337 단계 도구는 §4.1 대로이고 science·megabase 는 메가시티, rail 은 시티블록이다"] = function()
   local tools = {}
   for _, s in ipairs(progress.STAGES) do tools[s.id] = s.tool or false end
   lu.assertEquals(tools, {
-    start = "early", power = "steam", logistics = "bus", oil = "oil", rail = false, robots = "robots",
+    start = "early", power = "steam", logistics = "bus", oil = "oil", rail = "rail", robots = "robots",
     science = "city", megabase = "city",
   })
 end
@@ -299,7 +299,7 @@ TestProgress["test TC#339 보기는 보이는 단계 제목·다음 할 일 순�
   lu.assertNil(progress.view(result, megabase).how)
   local rail = progress.goals_at(6, researched, {})
   rail.index = 6
-  lu.assertNil(progress.view(result, rail).tool)
+  lu.assertEquals(progress.view(result, rail).tool, "rail")
   v = progress.view(progress.evaluate(all_done()))
   lu.assertNil(v.next)
   lu.assertNil(v.how)
