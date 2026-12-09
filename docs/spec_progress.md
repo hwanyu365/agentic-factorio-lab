@@ -181,7 +181,7 @@
 
 ### 4.2 판정 입력·출력 [FR#25, NFR#10]
 
-- 입력: `researched`(기술 이름 → true), `production`(품목 이름 → 분당 생산량, 없으면 0), `built`(`grid` 나우비스 격자 유무, `done` 그 세력의 나우비스 다 지은 블록 수, `building` 다 짓지 않은 블록 수, 없으면 격자 없음·0·0)
+- 입력: `researched`(기술 이름 → true), `production`(품목 이름 → 분당 생산량, 없으면 0), `built`(`grid` 나우비스 격자 유무, `done` 그 세력의 나우비스 다 지은 블록 수, `building` 계획·짓는 중(`planned`·`building`) 블록 수, 빈 블록 제외, 없으면 격자 없음·0·0)
 - 출력: `index`(현재 단계 번호), `stage`(id), `count`(단계 수), `complete`(모든 단계 달성), `goals`(현재 단계 목표 목록)
   - 기술 목표: `{ kind = "tech", name, done }`
   - 생산 목표: `{ kind = "item", name, target, current, done }`
