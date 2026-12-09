@@ -441,3 +441,12 @@ TestProgress["test TC#494 목표 입력은 모드가 마지막으로 넣은 글�
   lu.assertEquals({ progress.city_text("", "60", 1000) }, { "", "60" })
   lu.assertEquals({ progress.city_text("60", nil, 1000) }, { "60", nil })
 end
+
+TestProgress["test TC#565 패널 클릭 판정은 패널과 그 두 줄만 참이다"] = function()
+  lu.assertTrue(progress.hud_part("afl-hud", "left"))
+  lu.assertTrue(progress.hud_part("title", "afl-hud"))
+  lu.assertTrue(progress.hud_part("next", "afl-hud"))
+  lu.assertFalse(progress.hud_part("title", "afl-window"))
+  lu.assertFalse(progress.hud_part("afl-open", "mod_gui_button_flow"))
+  lu.assertFalse(progress.hud_part("", nil))
+end

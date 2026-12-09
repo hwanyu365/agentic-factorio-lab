@@ -1022,11 +1022,17 @@ local CLICKS = {
   ["afl-city-calc"] = city_calc,
 }
 
+local open_progress
+
 script.on_event(defines.events.on_gui_click, function(e)
   if not e.element.valid then return end
   local player = game.get_player(e.player_index)
   if e.element.tags.afl_upgrade then return approve_upgrade(player, e.element) end
   if e.element.tags.afl_city then return city_fill(player, e.element) end
+  local parent = e.element.parent
+  if e.element.get_mod() == script.mod_name and progress.hud_part(e.element.name, parent and parent.name) then
+    return open_progress(player)
+  end
   local handler = CLICKS[e.element.name]
   if handler then handler(player, e.element) end
 end)
@@ -1087,6 +1093,12 @@ local function toggle(e)
 end
 
 CLICKS["afl-open"] = function(player) toggle({ player_index = player.index }) end
+
+function open_progress(player)
+  if not player.gui.screen[gui.WINDOW] then toggle({ player_index = player.index }) end
+  gui.open_progress(player)
+  show_progress(player)
+end
 CLICKS["afl-window-close"] = CLICKS["afl-open"]
 
 script.on_event({ defines.events.on_player_created, defines.events.on_player_joined_game }, function(e)

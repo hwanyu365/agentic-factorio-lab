@@ -451,3 +451,16 @@ end
 TestLocale["test TC#564 증기 전력 커서에 쥐기 버튼에 툴팁이 달린다"] = function()
   button_tooltip("afl-steam-give", "steam-give")
 end
+
+TestLocale["test TC#566 진행 패널과 두 줄에 툴팁이 달린다"] = function()
+  tip_keys({ "hud-tip" })
+  local f = assert(io.open("mod/adapter/gui.lua", "r"))
+  local code = f:read("*a")
+  f:close()
+  local body = code:match("function M%.show_hud%(player, hud%)(.-)\nend\n")
+  lu.assertNotNil(body)
+  lu.assertStrContains(body, 'frame.tooltip = tip')
+  lu.assertStrContains(body, 'frame.title.tooltip = tip')
+  lu.assertStrContains(body, 'frame.next.tooltip = tip')
+  lu.assertStrContains(body, 'local tip = { "afl-gui.hud-tip" }')
+end

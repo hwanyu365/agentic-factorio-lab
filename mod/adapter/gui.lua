@@ -629,9 +629,18 @@ function M.show_hud(player, hud)
     local next_line = frame.add({ type = "label", name = "next" })
     next_line.style.single_line = false
   end
+  local tip = { "afl-gui.hud-tip" }
+  frame.tooltip = tip
+  frame.title.tooltip = tip
+  frame.next.tooltip = tip
   frame.title.caption = hud.title
   frame.next.caption = hud.next or ""
   frame.next.visible = hud.next ~= nil
+end
+
+function M.open_progress(player)
+  local r = refs(player.index)
+  if alive(r.pane) then r.pane.selected_tab_index = 1 end
 end
 
 function M.progress_shown(player)
