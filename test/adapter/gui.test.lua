@@ -19,7 +19,10 @@ function element(spec)
   e.add = function(s) return child(e, s) end
   e.add_tab = function(tab, content) e.tabs[#e.tabs + 1] = { tab = tab, content = content } end
   e.clear = function() e.children = {} end
-  e.destroy = function() e.valid = false end
+  e.destroy = function()
+    e.valid = false
+    for _, c in ipairs(rawget(e, "children")) do c.destroy() end
+  end
   return setmetatable(e, {
     __index = function(self, name)
       for _, c in ipairs(rawget(self, "children")) do
@@ -521,4 +524,25 @@ TestGui["test TC#571 닫기 알림 판정은 유효한 메가시티 창만 참�
   lu.assertFalse(gui.window_closed(nil))
   lu.assertFalse(gui.window_closed({ valid = true, name = "other" }))
   lu.assertFalse(gui.window_closed({ valid = false, name = gui.WINDOW }))
+end
+
+TestGui["test TC#580 보던 단계 조회는 직전 보기의 현재 단계를 보던 중이면 없다"] = function()
+  local _, r, gui, player = open_window()
+  local function show(index, current)
+    gui.show_progress(player, { title = "", goals = {}, shown = index, current = current })
+  end
+  show(6, 6)
+  lu.assertNil(gui.progress_shown(player))
+  show(4, 6)
+  lu.assertEquals(gui.progress_shown(player), 4)
+  show(6, 6)
+  r.stage_pick.selected_index = 3
+  lu.assertEquals(gui.progress_shown(player), 3)
+end
+
+TestGui["test TC#581 진행 탭 열림 조회는 창이 열려 있을 때만 참이다"] = function()
+  local _, _, gui, player = open_window()
+  lu.assertTrue(gui.progress_open(player))
+  gui.toggle(player)
+  lu.assertFalse(gui.progress_open(player))
 end

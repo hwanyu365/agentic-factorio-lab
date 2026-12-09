@@ -778,7 +778,10 @@ end
 
 local function update_huds(players)
   for _, player in pairs(players) do
-    if player.connected then update_hud(player) end
+    if player.connected then
+      update_hud(player)
+      if gui.progress_open(player) then show_progress(player, true) end
+    end
   end
 end
 

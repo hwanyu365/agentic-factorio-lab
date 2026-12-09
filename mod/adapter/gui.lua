@@ -610,6 +610,7 @@ function M.show_progress(player, view)
   say(r.stage_how, view.how)
   say(r.stage_hint, view.hint)
   if alive(r.stage_pick) then r.stage_pick.selected_index = view.shown end
+  r.stage_current = view.current
   if alive(r.city_target) and view.city_target then
     r.city_target.text, r.city_auto = progress.city_text(r.city_target.text, r.city_auto, view.city_target)
   end
@@ -657,7 +658,14 @@ end
 
 function M.progress_shown(player)
   local r = refs(player.index)
-  return alive(r.stage_pick) and r.stage_pick.selected_index or nil
+  if not alive(r.stage_pick) then return nil end
+  local index = r.stage_pick.selected_index
+  if index == r.stage_current then return nil end
+  return index
+end
+
+function M.progress_open(player)
+  return alive(refs(player.index).stage_title) == true
 end
 
 function M.early_input(player)
