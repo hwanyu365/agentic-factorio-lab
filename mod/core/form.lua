@@ -11,7 +11,13 @@ function M.inputs(kind)
   return out
 end
 
-local UNITS = { power = "mw", nuclear = "mw", depot = "trains" }
+local UNITS = { mining = "mining-rate", power = "mw", nuclear = "mw", depot = "trains" }
+
+function M.target_error(kind, target)
+  if target == nil and kind == "mining" then return nil end
+  if not target or target <= 0 then return { code = "bad_target" } end
+  return nil
+end
 
 function M.target_unit(kind)
   return UNITS[kind] or "rate"

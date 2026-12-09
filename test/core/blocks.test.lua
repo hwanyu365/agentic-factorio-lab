@@ -778,3 +778,45 @@ TestBlocks["test TC#576 블록 요약은 그 세력 블록만 종류 → 상태 
   lu.assertEquals(blocks.summary(map, "player"), { production = { done = 2 }, mining = { planned = 1 } })
   lu.assertEquals(blocks.summary(nil, "player"), {})
 end
+
+TestBlocks["test TC#605 목표가 없으면 자원 있는 후보 블록을 모두 각 블록 용량으로 고른다"] = function()
+  local generate, calls = mining_gen({ ["0,0"] = 1800, ["2,0"] = 900 })
+  local picked, skipped = blocks.pick_mining({}, list({ 0, 0 }, { 1, 0 }, { 2, 0 }), nil, generate)
+  lu.assertEquals(#picked, 2)
+  lu.assertEquals({ picked[1].bx, picked[2].bx }, { 0, 2 })
+  lu.assertEquals(skipped, 1)
+  for _, c in ipairs(calls) do lu.assertNil(c.target) end
+end
+
+TestBlocks["test TC#605 목표가 없고 자원 있는 후보가 없으면 건너뛴 수와 함께 거부된다"] = function()
+  local generate = mining_gen({})
+  local picked, err = blocks.pick_mining({}, list({ 0, 0 }, { 1, 0 }), nil, generate)
+  lu.assertNil(picked)
+  lu.assertEquals(err, { code = "no_mining_capacity", skipped = 2 })
+end
+
+TestBlocks["test TC#608 빈 목표로 놓은 채굴 블록 항목의 목표는 그 블록 용량이다"] = function()
+  local request = { kind = "mining", resource = "iron-ore" }
+  lu.assertEquals(blocks.entry_request(request, 1800), { kind = "mining", resource = "iron-ore", target = 1800 })
+  lu.assertNil(request.target)
+  local fixed = { kind = "mining", resource = "iron-ore", target = 600 }
+  lu.assertIs(blocks.entry_request(fixed, 1800), fixed)
+end
+
+TestBlocks["test TC#608 채굴 대상은 고른 블록의 건물 목록과 용량을 담고 항목 목표는 빈 목표일 때만 그 용량이다"] = function()
+  local picked = {
+    { bx = 0, by = 0, plan = { capacity = 1500, blocks = { { entities = { "a" } } } } },
+    { bx = 2, by = 0, plan = { capacity = 900, blocks = { { entities = { "b" } } } } },
+  }
+  local targets = blocks.mining_targets(picked)
+  lu.assertEquals(targets, {
+    { bx = 0, by = 0, entities = { "a" }, capacity = 1500 },
+    { bx = 2, by = 0, entities = { "b" }, capacity = 900 },
+  })
+  local empty = { kind = "mining", resource = "iron-ore" }
+  lu.assertEquals(blocks.target_request(empty, targets[2]).target, 900)
+  local fixed = { kind = "mining", resource = "iron-ore", target = 600 }
+  lu.assertIs(blocks.target_request(fixed, targets[1]), fixed)
+  local production = { kind = "production", recipe = "iron-gear-wheel", target = 60 }
+  lu.assertIs(blocks.target_request(production, { bx = 0, by = 0, entities = {} }), production)
+end

@@ -55,17 +55,41 @@ local BLOCK_ERRORS = { no_resource = true, blocked_tiles = true }
 function M.pick_mining(map, list, target, generate)
   local out, total, skipped = {}, 0, 0
   for _, b in ipairs(sorted_free(map, list)) do
-    local plan, err = generate(b, target - total)
+    local plan, err = generate(b, target and target - total)
     if not plan and not BLOCK_ERRORS[err.code == "does_not_fit" and err.reason or err.code] then return nil, err end
     if plan then
       out[#out + 1] = { bx = b.bx, by = b.by, plan = plan }
       total = total + plan.capacity
-      if total >= target then return out, skipped end
+      if target and total >= target then return out, skipped end
     else
       skipped = skipped + 1
     end
   end
+  if not target then
+    if #out > 0 then return out, skipped end
+    return nil, { code = "no_mining_capacity", skipped = skipped }
+  end
   return nil, { code = "not_enough_capacity", target = target, total = total, skipped = skipped }
+end
+
+function M.mining_targets(picked)
+  local out = {}
+  for k, p in ipairs(picked) do
+    out[k] = { bx = p.bx, by = p.by, entities = p.plan.blocks[1].entities, capacity = p.plan.capacity }
+  end
+  return out
+end
+
+function M.target_request(request, target)
+  return target.capacity and M.entry_request(request, target.capacity) or request
+end
+
+function M.entry_request(request, capacity)
+  if request.target then return request end
+  local out = {}
+  for k, v in pairs(request) do out[k] = v end
+  out.target = capacity
+  return out
 end
 
 local function level_of(base)

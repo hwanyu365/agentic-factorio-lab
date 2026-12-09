@@ -477,6 +477,31 @@ TestGui["test TC#522 종류를 바꾸면 기본값인 목표만 새 종류의 �
   lu.assertEquals(r.target.text, "25")
 end
 
+TestGui["test TC#606 채굴 기본 목표는 빈 값이고 종류를 바꾸면 기본값끼리 바뀐다"] = function()
+  local _, r, gui, player = open_window()
+  r.kind.selected_index = 2
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "")
+  r.kind.selected_index = 5
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "3")
+  r.kind.selected_index = 2
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "")
+  r.kind.selected_index = 1
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "60")
+  r.target.text = "900"
+  r.kind.selected_index = 2
+  gui.kind_changed(player)
+  lu.assertEquals(r.target.text, "900")
+  local function opened(last)
+    local _, o = open_window(function(env) env.storage.players[1] = { last_input = last } end)
+    return o.target.text
+  end
+  lu.assertEquals(opened({ kind = "mining" }), "")
+end
+
 TestGui["test TC#523 마지막 입력에 목표가 없으면 저장된 종류의 기본 목표로 연다"] = function()
   local function opened(last)
     local _, r = open_window(function(env) env.storage.players[1] = { last_input = last } end)

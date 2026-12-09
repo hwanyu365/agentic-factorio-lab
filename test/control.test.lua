@@ -210,3 +210,12 @@ TestControl["test TC#604 틱마다 전력 잇기 대기열 앞 작업을 한 쌍
   lu.assertTrue(has_line(step, "  if not place.link_power_step(job) then return end"))
   lu.assertTrue(has_line(step, "  local n = powerlink.result(job.linked, job.failed)"))
 end
+
+TestControl["test TC#608 채굴 배치는 고른 블록을 채굴 대상으로 바꾸고 항목 요청을 대상마다 정한다"] = function()
+  local place = {}
+  for line in io.lines("mod/adapter/place.lua") do place[#place + 1] = line end
+  lu.assertTrue(has_line(place, "      i.target = remaining or math.huge"))
+  lu.assertTrue(has_line(place, "    return blocks.mining_targets(picked), nil, skipped"))
+  lu.assertTrue(has_line(place,
+    "    return blocks.new_entry(base, blocks.target_request(request, t), player.force.name, t.origin, t.entities)"))
+end

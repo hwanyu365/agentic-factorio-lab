@@ -376,13 +376,11 @@ local function resolve_targets(surface, cfg, base, list, plan)
   if base.kind == "mining" then
     local picked, skipped = blocks.pick_mining(map, list, base.target, function(b, remaining)
       local i = input.for_block(base, surface, cfg, b.bx, b.by)
-      i.target = remaining
+      i.target = remaining or math.huge
       return block.generate(i)
     end)
     if not picked then return nil, skipped end
-    local out = {}
-    for k, p in ipairs(picked) do out[k] = { bx = p.bx, by = p.by, entities = p.plan.blocks[1].entities } end
-    return out, nil, skipped
+    return blocks.mining_targets(picked), nil, skipped
   end
   local err
   if not plan then
@@ -500,7 +498,7 @@ function M.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   if #blocking > 0 then return nil, { code = "overlap", count = #blocking, boxes = blocking } end
   local map = storage.blocks[surface.index]
   blocks.reserve(map, targets, function(t)
-    return blocks.new_entry(base, request, player.force.name, t.origin, t.entities)
+    return blocks.new_entry(base, blocks.target_request(request, t), player.force.name, t.origin, t.entities)
   end)
   local parts, cells = {}, {}
   for k, t in ipairs(targets) do

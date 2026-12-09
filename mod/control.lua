@@ -25,6 +25,7 @@ local udp = require("directive.udp")
 local bind = require("directive.bind")
 local progress = require("core.progress")
 local tech_queue = require("core.research")
+local form = require("core.form")
 local powerlink = require("core.powerlink")
 local consult = require("core.consult")
 local early = require("core.early")
@@ -174,7 +175,8 @@ local function base_input(player, request, surface)
   surface = surface or player.surface
   local cfg = storage.grids[surface.index]
   if not cfg then return nil, "no-grid" end
-  if not request.target or request.target <= 0 then return nil, { code = "bad_target" } end
+  local bad = form.target_error(request.kind, request.target)
+  if bad then return nil, bad end
   local force = player.force
   local key = memo.plan_key(request, surface.index, force.name, storage.plan_epoch[force.name] or 0, cfg)
   return memo.get(input_cache, key, function() return read_input(force, surface, cfg, request) end)
