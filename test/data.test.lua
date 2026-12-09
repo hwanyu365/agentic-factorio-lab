@@ -62,3 +62,19 @@ TestData["test TC#468 선택 도구는 끌기 중 이벤트를 켜고 일반·Sh
   end
   lu.assertEquals(tools, 1)
 end
+
+TestData["test TC#553 lua 동작 단축 버튼은 같은 이름의 단축키를 툴팁 키로 가리킨다"] = function()
+  local inputs, n = {}, 0
+  local defined = load_prototypes()
+  for _, p in ipairs(defined) do
+    if p.type == "custom-input" then inputs[p.name] = true end
+  end
+  for _, p in ipairs(defined) do
+    if p.type == "shortcut" and p.action == "lua" then
+      n = n + 1
+      lu.assertEquals(p.associated_control_input, p.name)
+      lu.assertTrue(inputs[p.name], p.name)
+    end
+  end
+  lu.assertTrue(n > 0)
+end
