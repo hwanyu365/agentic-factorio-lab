@@ -95,7 +95,10 @@ local function progress_tab(pane, r)
     tooltip = { "afl-gui.progress-stage" },
   })
   row.add({ type = "button", name = "afl-progress-refresh", caption = { "afl-gui.progress-refresh" } })
-  row.add({ type = "button", name = "afl-consult-export", caption = { "afl-gui.consult-export" } })
+  row.add({
+    type = "button", name = "afl-consult-export", caption = { "afl-gui.consult-export" },
+    tooltip = { "afl-gui.consult-export-tip" },
+  })
   r.consulted = message(flow)
   r.stage_title = flow.add({ type = "label", style = "caption_label" })
   r.stage_goals = flow.add({ type = "flow", direction = "vertical" })
@@ -341,7 +344,7 @@ end
 local function directive_tab(pane, r)
   local scroll = content(pane, { "afl-gui.tab-directive" })
   local row = line_row(scroll)
-  row.add({ type = "button", name = "afl-export", caption = { "afl-gui.export" } })
+  row.add({ type = "button", name = "afl-export", caption = { "afl-gui.export" }, tooltip = { "afl-gui.export-tip" } })
   r.exported = message(row)
   r.directive_hint = message(scroll)
   r.directive_hint.caption = {

@@ -353,3 +353,30 @@ TestLocale["test TC#554 선택 도구 버튼 툴팁 키가 en·ko 에 있고 같
   end
   lu.assertEquals(found, 3)
 end
+
+local function button_tooltip(name, base)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-gui")
+    lu.assertNotNil(entries[base .. "-tip"], lang .. " " .. base .. "-tip")
+  end
+  local f = assert(io.open("mod/adapter/gui.lua", "r"))
+  local code = f:read("*a")
+  f:close()
+  local found = 0
+  for call in code:gmatch("%.add(%b())") do
+    if call:match('name%s*=%s*"([^"]+)"') == name then
+      found = found + 1
+      lu.assertStrContains(call, 'caption = { "afl-gui.' .. base .. '" }')
+      lu.assertStrContains(call, 'tooltip = { "afl-gui.' .. base .. '-tip" }')
+    end
+  end
+  lu.assertEquals(found, 1)
+end
+
+TestLocale["test TC#555 상담용 내보내기 버튼에 툴팁이 달린다"] = function()
+  button_tooltip("afl-consult-export", "consult-export")
+end
+
+TestLocale["test TC#556 상태 내보내기 버튼에 툴팁이 달린다"] = function()
+  button_tooltip("afl-export", "export")
+end
