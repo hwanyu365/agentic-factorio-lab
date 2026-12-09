@@ -86,6 +86,7 @@
 - `NFR#3` 대상 버전 — Factorio 2.1.25 + Space Age(`space-age`, `quality`, `elevated-rails`) 를 대상으로 한다 [요구사항]
   - 근거: 저장소 소유자의 설치본이 2.1.25(build 88022, win64, steam, space-age)다. API 확인은 그 설치본에 들어 있는 `doc-html/runtime-api.json`·`prototype-api.json`(application_version 2.1.25)으로 한다.
   - `mod/info.json` 의 `factorio_version` 은 `2.1`, 의존성은 `space-age` 다.
+  - 모드 목록의 이름·설명은 en·ko `[mod-name]`·`[mod-description]` 로 두고, `info.json` 의 `title`·`description` 은 en 값과 같다 → 로캘이 없는 언어는 info.json 값을 보인다 (TC#552).
 - `NFR#18` 게임 이름 — 한국어 화면 문구의 설비·품목·유체 이름은 지역화 참조(`__ENTITY__`·`__ITEM__`·`__FLUID__`)로 쓰고, 기술 이름은 작은따옴표 안에 게임 기술 이름 그대로 쓴다 [요구사항]
   - 근거: 글자로 쓴 이름은 게임 이름과 어긋난다(`연구실` ↔ 게임 `연구소`). 참조는 게임이 언어마다 채운다. 기술 이름에는 참조 매크로가 없다.
   - 검사: 게임 2.1.25 ko 이름 목록(`test/fixtures/game_names_ko.lua`, 설치본 `data/*/locale/ko/*.cfg` 에서 뽑음)과 대조한다. 참조 매크로와 작은따옴표 안을 뺀 글자에 설비·품목·유체 이름이 없어야 하고, 작은따옴표 안은 기술 이름이나 참조 하나여야 한다.
