@@ -217,6 +217,7 @@ function M.clear(map, list, busy)
       hit[#hit + 1] = { bx = b.bx, by = b.by }
     end
   end
+  if #hit == 0 then return nil, { code = "nothing_to_clear" } end
   for _, b in ipairs(hit) do map[b.bx][b.by] = nil end
   return hit
 end
