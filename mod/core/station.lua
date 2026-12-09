@@ -126,6 +126,11 @@ function M.universal(current)
   return same(current.names, names_of(nil)) or same(current.names, names_of("fluid"))
 end
 
+function M.has_unload(enabled, names, unload)
+  if not enabled then return true end
+  return names[unload] == true
+end
+
 -- 닫은 뒤 플레이어가 바꾼 열차 제한은 플레이어 값이다 → 하역 정거장이 생겨도 닫음 표시만 지운다.
 function M.load_limit(has_unload, closed, limit, circuit)
   if circuit then return nil, closed end

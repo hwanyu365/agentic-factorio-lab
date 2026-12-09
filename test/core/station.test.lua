@@ -230,3 +230,12 @@ TestStation["test TC#611 적재 정거장 태그는 실을 품목의 하역 정�
   lu.assertEquals(load_tags(F.fluid({ recipe = F.lubricant() })), { "유체 적재 하역 [fluid=lubricant]" })
   lu.assertEquals(load_tags(F.depot()), { "대기 nil", "대기 nil", "대기 nil" })
 end
+
+TestStation["test TC#610 범용 일정 설정이 꺼져 있으면 하역 정거장이 모두 있는 것으로 본다"] = function()
+  local names = { ["하역 [item=iron-ore]"] = true }
+  lu.assertTrue(station.has_unload(true, names, "하역 [item=iron-ore]"))
+  lu.assertFalse(station.has_unload(true, names, "하역 [item=iron-plate]"))
+  lu.assertTrue(station.has_unload(false, names, "하역 [item=iron-plate]"))
+  lu.assertTrue(station.has_unload(false, {}, "하역 [item=iron-ore]"))
+  lu.assertFalse(station.has_unload(true, {}, "하역 [item=iron-ore]"))
+end

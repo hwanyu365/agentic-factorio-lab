@@ -1193,19 +1193,17 @@ local function unload_names(surface, force)
   return out
 end
 
-local function check_load(surface, entry, l, have)
+local function check_load(surface, entry, l, has_unload)
   local pos = { x = entry.origin.x + l.position.x, y = entry.origin.y + l.position.y }
   local stop = surface.find_entities_filtered({ position = pos, name = l.name, force = entry.force, limit = 1 })[1]
   if not stop then return end
   local cb = stop.get_control_behavior()
   local id = stop.unit_number
-  local limit, closed = station.load_limit(have[l.unload] or false, storage.closed_loads[id] or false,
+  local limit, closed = station.load_limit(has_unload, storage.closed_loads[id] or false,
     stop.trains_limit, cb and cb.set_trains_limit)
   if limit then stop.trains_limit = limit end
   storage.closed_loads[id] = closed or nil
 end
-
-local ALL_UNLOADS = setmetatable({}, { __index = function() return true end })
 
 local function check_loads(index)
   storage.loads_dirty[index] = nil
@@ -1219,12 +1217,11 @@ local function check_loads(index)
       if entry.origin and entry.entities then
         entry.loads = entry.loads or blocks.load_stops(entry.entities)
         if entry.loads[1] then
-          local have = enabled and names[entry.force] or ALL_UNLOADS
-          if enabled and not names[entry.force] then
-            have = unload_names(surface, entry.force)
-            names[entry.force] = have
+          if enabled and not names[entry.force] then names[entry.force] = unload_names(surface, entry.force) end
+          local have = names[entry.force] or {}
+          for _, l in ipairs(entry.loads) do
+            check_load(surface, entry, l, station.has_unload(enabled, have, l.unload))
           end
-          for _, l in ipairs(entry.loads) do check_load(surface, entry, l, have) end
         end
       end
     end
@@ -1497,12 +1494,20 @@ local function mark_loads(entity)
   if entity.valid and entity.type == "train-stop" then storage.loads_dirty[entity.surface.index] = true end
 end
 
+local function forget_load(entity)
+  if entity.valid and entity.type == "train-stop" then storage.closed_loads[entity.unit_number] = nil end
+end
+
 script.on_event(BUILT, function(e)
   if e.name == defines.events.on_built_entity then claim_placed(e) end
   refresh_state(e.entity, false)
   mark_loads(e.entity)
 end)
-script.on_event(GONE, function(e) refresh_state(e.entity, true); mark_loads(e.entity) end)
+script.on_event(GONE, function(e)
+  refresh_state(e.entity, true)
+  mark_loads(e.entity)
+  forget_load(e.entity)
+end)
 
 script.on_event(defines.events.on_train_created, function(e)
   local train = e.train

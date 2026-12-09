@@ -224,15 +224,17 @@ TestControl["test TC#613 정거장 건설·제거는 표면을 1초 판정에 �
   local mark = body_of("local function mark_loads(entity)")
   lu.assertTrue(has_line(mark,
     "  if entity.valid and entity.type == \"train-stop\" then storage.loads_dirty[entity.surface.index] = true end"))
-  local built, gone, every, second = false, false, false, false
+  local forget = body_of("local function forget_load(entity)")
+  lu.assertTrue(has_line(forget,
+    "  if entity.valid and entity.type == \"train-stop\" then storage.closed_loads[entity.unit_number] = nil end"))
+  local marks, gone, every, second = 0, false, false, false
   for line in io.lines("mod/control.lua") do
-    if line == "  mark_loads(e.entity)" then built = true end
-    local gone_line = "script.on_event(GONE, function(e) refresh_state(e.entity, true); mark_loads(e.entity) end)"
-    if line == gone_line then gone = true end
+    if line == "  mark_loads(e.entity)" then marks = marks + 1 end
+    if line == "  forget_load(e.entity)" then gone = true end
     if line == "  for index in pairs(storage.blocks) do check_loads(index) end" then every = true end
     if line == "  for index in pairs(storage.loads_dirty) do check_loads(index) end" then second = true end
   end
-  lu.assertTrue(built)
+  lu.assertEquals(marks, 2)
   lu.assertTrue(gone)
   lu.assertTrue(every)
   lu.assertTrue(second)
