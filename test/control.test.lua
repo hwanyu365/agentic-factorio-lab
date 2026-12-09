@@ -34,3 +34,26 @@ TestControl["test TC#519 지시서 실행 함수는 대기 지시서를 꺼낸 �
   lu.assertNotNil(run)
   lu.assertTrue(take < clear and clear < run)
 end
+
+TestControl["test TC#533 지시서 검사 함수는 거부 분기에서 메시지 전에 대기 지시서를 버리고 창 미리보기를 비운다"] = function()
+  local body, inside = {}, false
+  for line in io.lines("mod/control.lua") do
+    if line:find("^local function inspect_directive%(") then inside = true end
+    if inside then
+      body[#body + 1] = line
+      if line == "end" then break end
+    end
+  end
+  local function at(text)
+    for i, line in ipairs(body) do
+      if line:find(text, 1, true) then return i end
+    end
+  end
+  local fail, drop, reject = at("if not result.ok then"), at("bind.drop("), at("gui.reject(")
+  local msg, pend = at('gui.message(player, "directive_msg", msg)'), at("bind.pend(")
+  lu.assertNotNil(fail)
+  lu.assertNotNil(drop)
+  lu.assertNotNil(reject)
+  lu.assertNotNil(msg)
+  lu.assertTrue(fail < drop and drop < msg and fail < reject and reject < msg and msg < pend)
+end

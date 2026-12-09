@@ -144,6 +144,16 @@ TestDirectiveBind["test TC#105 실행은 화면에 그려진 미리보기 번호
   lu.assertNil(bind.take(p, nil))
 end
 
+TestDirectiveBind["test TC#532 대기 지시서를 버리면 그 전 미리보기 번호로 꺼낼 수 없다"] = function()
+  local p = {}
+  local seq = bind.pend(p, { id = "a" }, { { index = 1 } }, "paste")
+  bind.drop(p)
+  lu.assertNil(p.directive)
+  lu.assertNil(bind.take(p, seq))
+  bind.drop(p)
+  lu.assertNil(p.directive)
+end
+
 TestDirectiveBind["test TC#107 UDP 패킷은 받은 플레이어가 있고 수신을 켰을 때만 그 플레이어에게 간다"] = function()
   local players = {
     [0] = { valid = true, on = true },
