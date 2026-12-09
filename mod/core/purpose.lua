@@ -17,13 +17,19 @@ local function take(players, player_index)
 end
 
 function M.selected(players, player_index, ctx)
-  local name = take(players, player_index)
+  local p = players[player_index]
+  local name = p and p.purpose
   if not name then return { notice = "choose-purpose" } end
   if name ~= "origin" then
     if not ctx.has_grid then return { notice = "no-grid" } end
     if #ctx.blocks == 0 then return { notice = "no-blocks" } end
   end
   return { run = name }
+end
+
+-- 거부된 끌기는 상태를 바꾸지 않으므로 용도를 남겨도 두 번 처리되지 않는다 (D#209).
+function M.finish(players, player_index, done)
+  if done then take(players, player_index) end
 end
 
 function M.alt_selected(players, player_index)
