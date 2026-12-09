@@ -146,3 +146,34 @@ TestControl["test TC#590 시티블록 줄 버튼 클릭은 탭 바꾸기를 부�
   end
   lu.assertEquals(found, { ["afl-rail-grid"] = true, ["afl-rail-plan"] = true })
 end
+
+local function body_of(header)
+  local lines, inside = {}, false
+  for line in io.lines("mod/control.lua") do
+    if line:find(header, 1, true) == 1 then inside = true end
+    if inside then lines[#lines + 1] = line end
+    if inside and line == "end" then break end
+  end
+  return lines
+end
+
+local function has_line(lines, text)
+  for _, line in ipairs(lines) do
+    if line == text then return true end
+  end
+  return false
+end
+
+TestControl["test TC#593 격자 저장·블록 상태 변경은 진행 갱신을 표시하고 틱 처리가 세력마다 갱신한다"] = function()
+  lu.assertTrue(has_line(body_of("local function save_grid(player)"),
+    "  progress.mark(storage.progress_dirty, surface.name, force_names())"))
+  lu.assertTrue(has_line(body_of("local function recount_queued(item)"),
+    "  if changed then progress.mark(storage.progress_dirty, surface.name, { entry.force }) end"))
+  local flush = body_of("local function refresh_progress()")
+  lu.assertTrue(has_line(flush, "    if storage.progress_dirty[name] then"))
+  lu.assertTrue(has_line(flush, "      update_huds(force.players)"))
+  lu.assertTrue(has_line(flush, "      check_stage(force)"))
+  lu.assertTrue(has_line(flush, "  storage.progress_dirty = {}"))
+  lu.assertTrue(has_line(body_of("script.on_event(defines.events.on_tick, function()"),
+    "  if next(storage.progress_dirty) then refresh_progress() end"))
+end

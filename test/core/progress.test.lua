@@ -547,3 +547,14 @@ TestProgress["test TC#585 블록 목표 줄은 짓는 중이 있으면 그 수�
     lu.assertTrue(locale_keys(lang)["afl-progress.goal-blocks-building"], lang)
   end
 end
+
+TestProgress["test TC#592 갱신 표시는 나우비스 표면의 세력만 표시한다"] = function()
+  local dirty = {}
+  progress.mark(dirty, "nauvis", { "player", "enemy" })
+  lu.assertEquals(dirty, { player = true, enemy = true })
+  dirty = {}
+  progress.mark(dirty, "vulcanus", { "player" })
+  lu.assertEquals(dirty, {})
+  progress.mark(dirty, "platform-1", { "player" })
+  lu.assertEquals(dirty, {})
+end

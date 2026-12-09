@@ -59,6 +59,7 @@ local function init()
   storage.cursor_plans = storage.cursor_plans or {}
   storage.cursor_plan_next = storage.cursor_plan_next or 0
   storage.claim_notes = storage.claim_notes or {}
+  storage.progress_dirty = storage.progress_dirty or {}
   blocks.drop_index(storage.blocks)
   for name, n in pairs(storage.plan_epoch) do storage.plan_epoch[name] = n + 1 end
 end
@@ -299,6 +300,12 @@ local function give_pending()
   end)
 end
 
+local function force_names()
+  local out = {}
+  for name in pairs(game.forces) do out[#out + 1] = name end
+  return out
+end
+
 local function save_grid(player)
   local surface = player.surface
   local p = storage.players[player.index] or {}
@@ -312,6 +319,7 @@ local function save_grid(player)
   if grid.changed(current, cfg) then storage.rail_boxes[surface.index] = nil end
   p.origin_pending = nil
   render.grid(surface.index, storage.grids[surface.index])
+  progress.mark(storage.progress_dirty, surface.name, force_names())
   notify(player, "grid_msg", { code = "grid_saved" })
   gui.refresh(player)
 end
@@ -794,6 +802,16 @@ local function check_stage(force)
   local message, best = progress.advance(storage.stage_best[force.name], result)
   storage.stage_best[force.name] = best
   if message then force.print(message) end
+end
+
+local function refresh_progress()
+  for name, force in pairs(game.forces) do
+    if storage.progress_dirty[name] then
+      update_huds(force.players)
+      check_stage(force)
+    end
+  end
+  storage.progress_dirty = {}
 end
 
 local function export_consult(player)
@@ -1285,6 +1303,7 @@ local function recount_queued(item)
   if not entry then return false end
   local counted, changed = blocks.recount(map, item.bx, item.by, is_built_on(surface, entry.force))
   if changed then render.cell(item.surface, cfg, changed.bx, changed.by) end
+  if changed then progress.mark(storage.progress_dirty, surface.name, { entry.force }) end
   return counted
 end
 
@@ -1301,6 +1320,7 @@ script.on_event(defines.events.on_tick, function()
   if storage.city_pending and next(storage.city_pending) then show_city_pending() end
   if next(storage.material_jobs) then step_materials() end
   if storage.recounts.items[1] then blocks.drain(storage.recounts, game.tick, recount_queued) end
+  if next(storage.progress_dirty) then refresh_progress() end
   jobs.gc_step(storage.jobs, collectgarbage)
   local job, done = place.step(game.tick)
   if not job then return end
