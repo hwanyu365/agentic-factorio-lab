@@ -334,4 +334,9 @@ TestBus["test TC#536 결과 줄은 정한 항목 개수마다 쉼표 뒤에서 �
     for i = 2, #t do check(t[i]) end
   end
   check(v[6][2])
+  local cracking = {}
+  for i = 1, 3 do cracking[i] = { recipe = "c" .. i, machine = "cp", machines = 1 } end
+  local o = require("core.oil").view({ bus = {}, lines = {}, raw = {},
+    oil = { recipe = "r", machine = "m", refineries = 1, cracking = cracking, crude = 1, yield = 1 } })
+  lu.assertEquals(breaks({ nil, o[#o][2] }), 1)
 end
