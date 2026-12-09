@@ -515,3 +515,12 @@ TestProgress["test TC#578 격자·블록 목표 로캘 키"] = function()
     end
   end
 end
+
+TestProgress["test TC#580 보기의 current 는 판정의 현재 단계다"] = function()
+  local result = progress.evaluate({ ["steam-power"] = true }, {})
+  lu.assertEquals(progress.view(result).current, 1)
+  local shown = progress.goals_at(4, {}, {})
+  shown.index = 4
+  local v = progress.view(result, shown)
+  lu.assertEquals({ v.shown, v.current }, { 4, 1 })
+end

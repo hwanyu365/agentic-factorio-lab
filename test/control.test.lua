@@ -92,3 +92,16 @@ TestControl["test TC#577 진행 판정 호출 자리는 모두 시티블록 상�
   end
   lu.assertEquals(n, 5)
 end
+
+TestControl["test TC#582 패널 다시 판정은 진행 탭이 열린 플레이어의 진행 탭도 다시 판정한다"] = function()
+  local inside, found = false, false
+  for line in io.lines("mod/control.lua") do
+    if line:find("^local function update_huds") then inside = true end
+    if inside and line:find("gui.progress_open(player)", 1, true) then
+      lu.assertStrContains(line, "then show_progress(player, true) end")
+      found = true
+    end
+    if inside and line == "end" then break end
+  end
+  lu.assertTrue(found)
+end

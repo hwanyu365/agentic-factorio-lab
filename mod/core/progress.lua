@@ -143,6 +143,7 @@ function M.view(result, shown)
   return {
     title = title, goals = goals, average = average, next = shown.next, how = how,
     hint = { "afl-progress.hint-" .. id }, tool = M.STAGES[shown.index].tool, shown = shown.index,
+    current = result.index,
     city_target = M.city_target(shown.index),
   }
 end
