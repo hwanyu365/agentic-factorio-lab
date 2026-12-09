@@ -174,6 +174,10 @@ function M.note_claim(notes, player, tick, r)
     n = { player = player, tick = tick }
     notes[#notes + 1] = n
   end
+  if r and r.tiles then
+    n.tiles = n.tiles or {}
+    for _, k in ipairs(r.tiles) do n.tiles[k] = true end
+  end
   if not (r and r.notice) then
     n.settled = true
   elseif not n.notice or r.notice.code == "block_occupied" then
@@ -186,8 +190,14 @@ function M.flush_claims(notes, tick)
   for _, n in ipairs(notes) do
     if n.tick >= tick then
       keep[#keep + 1] = n
-    elseif not n.settled and n.notice then
-      out[#out + 1] = { player = n.player, notice = n.notice }
+    else
+      if n.tiles then
+        local tiles = {}
+        for k in pairs(n.tiles) do tiles[#tiles + 1] = k end
+        table.sort(tiles)
+        out[#out + 1] = { player = n.player, notice = { code = "blocked_tiles", tiles = tiles } }
+      end
+      if not n.settled and n.notice then out[#out + 1] = { player = n.player, notice = n.notice } end
     end
   end
   for i = #notes, 1, -1 do notes[i] = nil end
