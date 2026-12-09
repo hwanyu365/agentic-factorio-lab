@@ -1,3 +1,5 @@
+local block_map = require("core.blocks")
+
 local M = {}
 
 M.SCHEMA = "afl.consult/1"
@@ -55,16 +57,7 @@ local function progress(p)
 end
 
 local function blocks(map, force, has_grid)
-  local kinds = {}
-  for _, column in pairs(map or {}) do
-    for _, e in pairs(column) do
-      if e.force == force then
-        kinds[e.kind] = kinds[e.kind] or {}
-        kinds[e.kind][e.state] = (kinds[e.kind][e.state] or 0) + 1
-      end
-    end
-  end
-  return { grid = has_grid == true, kinds = kinds }
+  return { grid = has_grid == true, kinds = block_map.summary(map, force) }
 end
 
 function M.build(a)

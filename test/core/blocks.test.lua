@@ -767,3 +767,14 @@ TestBlocks["test TC#404 대기·연료 블록 항목에는 해금 수준이 없�
     pole = { name = "small-electric-pole" }, splitter = "splitter" }
   lu.assertEquals(blocks.new_entry(base, { kind = "depot", target = 6 }, "player", ORIGIN, PLANNED).level, {})
 end
+
+TestBlocks["test TC#576 블록 요약은 그 세력 블록만 종류 → 상태 → 수로 센다"] = function()
+  local map = {
+    [1] = { [1] = { force = "player", kind = "production", state = "done" },
+            [2] = { force = "player", kind = "production", state = "done" } },
+    [2] = { [1] = { force = "player", kind = "mining", state = "planned" },
+            [5] = { force = "enemy", kind = "mining", state = "done" } },
+  }
+  lu.assertEquals(blocks.summary(map, "player"), { production = { done = 2 }, mining = { planned = 1 } })
+  lu.assertEquals(blocks.summary(nil, "player"), {})
+end

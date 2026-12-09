@@ -77,7 +77,7 @@
 | `progress` | object | `spec_progress.md` §4.2 판정 출력(`index`, `stage`, `count`, `complete`, `goals`). 생산 목표의 `current` 는 정수로 내림 |
 | `research` | object | `new`(새로 연구한 기술 이름, 이름순 앞 60개), `new_total`(새로 연구한 수), `reverted`(스냅샷에 있으나 지금 연구 완료가 아닌 기술 이름, 이름순 앞 60개), `count`(연구 완료 수), `current`(지금 연구 중인 기술 이름, 없으면 키 없음) |
 | `production` | array | 나우비스 10분 평균 분당 생산량이 큰 품목 20개까지 `{ name, per_minute }`(정수로 내림, 0 은 뺌). 많은 순, 같으면 이름순 |
-| `blocks` | object | `grid`(나우비스 격자 유무), `kinds`(그 세력 블록의 종류 → 상태 → 수) |
+| `blocks` | object | `grid`(나우비스 격자 유무), `kinds`(그 세력 블록의 종류 → 상태 → 수, `blocks.summary` → 진행 판정의 시티블록 상태와 같은 함수, `spec_progress.md` §4.3) |
 
 - 빈 배열·빈 객체는 `helpers.table_to_json` 이 `{}` 로 낸다 (설치본 2.1.25 확인, `spec_directive.md` §4.1 과 같다) → 읽는 쪽은 `kinds` 가 `{}` 이면 블록 없음으로 본다.
 

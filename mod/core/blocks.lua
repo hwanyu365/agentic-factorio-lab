@@ -347,4 +347,17 @@ function M.marks(map, cfg)
   return out
 end
 
+function M.summary(map, force)
+  local kinds = {}
+  for _, column in pairs(map or {}) do
+    for _, e in pairs(column) do
+      if e.force == force then
+        kinds[e.kind] = kinds[e.kind] or {}
+        kinds[e.kind][e.state] = (kinds[e.kind][e.state] or 0) + 1
+      end
+    end
+  end
+  return kinds
+end
+
 return M

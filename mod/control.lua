@@ -748,15 +748,20 @@ local function nauvis_stats(force)
   return nauvis, stats, flow
 end
 
+local function progress_inputs(force)
+  local nauvis, _, flow = nauvis_stats(force)
+  local summary = nauvis and blocks.summary(storage.blocks[nauvis.index], force.name)
+  local built = progress.built(summary, nauvis ~= nil and storage.grids[nauvis.index] ~= nil)
+  return progress.researched(force.technologies), progress.production(flow), built
+end
+
 local function show_progress(player, keep)
-  local force = player.force
-  local _, _, flow = nauvis_stats(force)
-  local researched, production = progress.researched(force.technologies), progress.production(flow)
-  local result = progress.evaluate(researched, production)
+  local researched, production, built = progress_inputs(player.force)
+  local result = progress.evaluate(researched, production, built)
   local index = keep and gui.progress_shown(player)
   local shown
   if index and index ~= result.index then
-    shown = progress.goals_at(index, researched, production)
+    shown = progress.goals_at(index, researched, production, built)
     shown.index = index
   end
   gui.show_progress(player, progress.view(result, shown))
@@ -767,9 +772,7 @@ update_hud = function(player)
   if not (player and player.valid) then return end
   gui.ensure_button(player)
   if not settings.get_player_settings(player)["afl-hud"].value then return gui.show_hud(player, nil) end
-  local force = player.force
-  local _, _, flow = nauvis_stats(force)
-  local result = progress.evaluate(progress.researched(force.technologies), progress.production(flow))
+  local result = progress.evaluate(progress_inputs(player.force))
   gui.show_hud(player, progress.hud(result))
 end
 
@@ -781,8 +784,7 @@ end
 
 local function check_stage(force)
   if #force.connected_players == 0 then return end
-  local _, _, flow = nauvis_stats(force)
-  local result = progress.evaluate(progress.researched(force.technologies), progress.production(flow))
+  local result = progress.evaluate(progress_inputs(force))
   local message, best = progress.advance(storage.stage_best[force.name], result)
   storage.stage_best[force.name] = best
   if message then force.print(message) end
@@ -801,7 +803,7 @@ local function export_consult(player)
   storage.consult = storage.consult or {}
   local current = force.current_research
   local data, snapshot = consult.build({
-    tick = game.tick, progress = progress.evaluate(researched, progress.production(flow)),
+    tick = game.tick, progress = progress.evaluate(progress_inputs(force)),
     researched = researched, snapshot = storage.consult[force.name], current = current and current.name,
     produced = produced, force = force.name,
     blocks = nauvis and storage.blocks[nauvis.index], has_grid = nauvis ~= nil and storage.grids[nauvis.index] ~= nil,

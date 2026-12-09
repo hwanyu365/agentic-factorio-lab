@@ -81,3 +81,14 @@ TestControl["test TC#573 툴바 단축 버튼 처리기는 창 단축 버튼이�
   end
   lu.fail("on_lua_shortcut 처리에 창 단축 버튼 분기가 없다")
 end
+
+TestControl["test TC#577 진행 판정 호출 자리는 모두 시티블록 상태를 넘긴다"] = function()
+  local n = 0
+  for line in io.lines("mod/control.lua") do
+    if line:find("progress.evaluate(", 1, true) or line:find("progress.goals_at(", 1, true) then
+      n = n + 1
+      lu.assertTrue(line:find("progress_inputs(", 1, true) ~= nil or line:find(", built)", 1, true) ~= nil, line)
+    end
+  end
+  lu.assertEquals(n, 5)
+end
