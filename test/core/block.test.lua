@@ -5501,3 +5501,12 @@ TestBlock["test TC#410 정유 재료 비에 목표를 곱하면 정유 블록 �
     lu.assertAlmostEquals(feed.water * input.target, rates["[fluid=water]"], 1e-6)
   end
 end
+
+TestBlock["test TC#538 블록 용량 한도는 값이 가장 작은 키이고 같으면 정한 순서로 앞의 것이다"] = function()
+  lu.assertEquals(block.limiting({ machine = 1980, output = 900, input = 700, inserter = 600 }), "inserter")
+  lu.assertEquals(block.limiting({ machine = 500, output = 500, input = 500, inserter = 500, fluid = 500 }), "machine")
+  lu.assertEquals(block.limiting({ machine = 900, output = 450, input = 450 }), "input")
+  lu.assertEquals(block.limiting({ machine = 900, output = 450 }), "output")
+  lu.assertEquals(block.limiting({ machine = 900, output = 900, fluid = 100 }), "fluid")
+  lu.assertEquals(block.limiting({ machine = 900, inserter = 600.0000000001, input = 600 }), "inserter")
+end

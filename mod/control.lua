@@ -232,10 +232,12 @@ local function calculate(player)
   end
   local list = plan.ingredients or calc.ingredient_lines(base.recipe, base.machine, base.research_prod, base.target)
   local ingredients = notice.ingredients(list)
+  local limit = plan.limits and block.limiting(plan.limits)
+  local limit_text = limit and { "", " ", { "afl-notice.limit-" .. limit } } or ""
   gui.message(player, "plan_msg", { "", notice.localise({
     code = "calculated", machines = plan.machines, per_machine = fmt(plan.per_machine),
     capacity = fmt(plan.capacity), blocks = plan.blocks_needed,
-  }), ingredients and { "", "\n", ingredients } or "", stage_line(plan) })
+  }), limit_text, ingredients and { "", "\n", ingredients } or "", stage_line(plan) })
 end
 
 local function place_button(player)

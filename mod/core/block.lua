@@ -2402,4 +2402,14 @@ function M.generate(input)
   return plan
 end
 
+local LIMIT_ORDER = { "machine", "inserter", "input", "output", "fluid" }
+
+function M.limiting(limits)
+  local best
+  for _, k in ipairs(LIMIT_ORDER) do
+    if limits[k] and (not best or limits[k] < limits[best] * (1 - 1e-9)) then best = k end
+  end
+  return best
+end
+
 return M
