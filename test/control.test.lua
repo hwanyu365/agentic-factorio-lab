@@ -183,3 +183,11 @@ TestControl["test TC#593 블록 칸 다시 그리기는 한 함수만 하고 그
   lu.assertTrue(has_line(body_of("script.on_event(defines.events.on_tick, function()"),
     "  if next(storage.progress_dirty) then refresh_progress() end"))
 end
+
+TestControl["test TC#597 연구 대기열 버튼 클릭 배선과 진행 탭 버튼 대상 배선"] = function()
+  lu.assertTrue(has_line(body_of("local CLICKS = {"), '  ["afl-queue-research"] = queue_research,'))
+  lu.assertTrue(has_line(body_of("local function queue_research(player, element)"),
+    "  local plan = tech_queue.plan(element.tags.tech, tech_lookup(force), queued)"))
+  lu.assertTrue(has_line(body_of("local function show_progress(player, keep)"),
+    "  view.queue = tech_queue.button(judged.goals[judged.next], tech_lookup(player.force))"))
+end

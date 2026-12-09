@@ -97,6 +97,10 @@ local PARAMS = {
   directive_received = {},
   directive_received_rejected = {},
   pin_invalid = {},
+  research_queued = { "count" },
+  research_queue_full = { "count" },
+  research_trigger = { "tech" },
+  research_already = {},
 }
 
 M.KEYS = {}

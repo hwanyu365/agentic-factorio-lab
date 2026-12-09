@@ -105,6 +105,7 @@ local function progress_tab(pane, r)
   r.consulted = message(flow)
   r.stage_title = flow.add({ type = "label", style = "caption_label" })
   r.stage_goals = flow.add({ type = "flow", direction = "vertical" })
+  r.queue_msg = message(flow)
   r.stage_average = message(flow)
   r.stage_average.style.font = "default-small"
   r.stage_average.style.font_color = { 0.7, 0.7, 0.7 }
@@ -624,8 +625,16 @@ function M.show_progress(player, view)
   r.stage_goals.clear()
   for i, line in ipairs(view.goals) do
     if i == view.next then
-      local label = r.stage_goals.add({ type = "label", caption = { "", { "afl-progress.next" }, " ", line } })
+      local row = r.stage_goals
+      if view.queue then row = r.stage_goals.add({ type = "flow", direction = "horizontal" }) end
+      local label = row.add({ type = "label", caption = { "", { "afl-progress.next" }, " ", line } })
       label.style.font = "default-bold"
+      if view.queue then
+        row.add({
+          type = "button", name = "afl-queue-research", caption = { "afl-gui.queue-research" },
+          tooltip = { "afl-gui.queue-research-tip" }, tags = { tech = view.queue },
+        })
+      end
     else
       r.stage_goals.add({ type = "label", caption = line })
     end
