@@ -116,3 +116,11 @@ TestForm["test TC#517 아이콘 종류는 kind 와 무관하게 실린 필드로
     index = 2, type = "place_block", surface = "s", bx = 0, by = 0, resource = "iron-ore", per_minute = 1,
   })[2], "2. place_block s (0, 0) [entity=iron-ore] ")
 end
+
+TestForm["test TC#547 주 버튼은 커서이고 채굴이 아닐 때만 커서 버튼이다"] = function()
+  lu.assertTrue(form.place_cursor("production", true))
+  lu.assertTrue(form.place_cursor("power", true))
+  lu.assertFalse(form.place_cursor("mining", true))
+  lu.assertFalse(form.place_cursor("production", false))
+  lu.assertFalse(form.place_cursor("mining", false))
+end
