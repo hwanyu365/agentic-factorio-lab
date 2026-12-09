@@ -66,7 +66,8 @@ local function goals_of(stage, researched, production, built)
     goals[#goals + 1] = { kind = "grid", name = "grid", done = built.grid == true }
     local blocks_done = built.done >= stage.city
     goals[#goals + 1] = {
-      kind = "blocks", name = "blocks", target = stage.city, current = built.done, done = blocks_done,
+      kind = "blocks", name = "blocks", target = stage.city, current = built.done, building = built.building,
+      done = blocks_done,
     }
     all = all and built.grid == true and blocks_done
   end
@@ -121,6 +122,8 @@ function M.view(result, shown)
       goals[i] = { "afl-progress.goal-tech", mark(g.done), names.tech(g.name) }
     elseif g.kind == "grid" then
       goals[i] = { "afl-progress.goal-grid", mark(g.done) }
+    elseif g.kind == "blocks" and (g.building or 0) > 0 then
+      goals[i] = { "afl-progress.goal-blocks-building", mark(g.done), g.current, g.target, g.building }
     elseif g.kind == "blocks" then
       goals[i] = { "afl-progress.goal-blocks", mark(g.done), g.current, g.target }
     else
@@ -181,9 +184,12 @@ function M.production(flow)
 end
 
 function M.built(summary, has_grid)
-  local done = 0
-  for _, states in pairs(summary or {}) do done = done + (states.done or 0) end
-  return { grid = has_grid == true, done = done }
+  local done, building = 0, 0
+  for _, states in pairs(summary or {}) do
+    done = done + (states.done or 0)
+    building = building + (states.planned or 0) + (states.building or 0)
+  end
+  return { grid = has_grid == true, done = done, building = building }
 end
 
 local HUD = "afl-hud"
