@@ -26,6 +26,11 @@ function M.place_cursor(kind, cursor)
   return cursor and kind ~= "mining"
 end
 
+function M.place_keys(kind, cursor)
+  local key = M.place_cursor(kind, cursor) and "afl-gui.place-cursor" or "afl-gui.place-ghost"
+  return key, key .. "-tip"
+end
+
 function M.directive_hint(text, results)
   return not results and not (text or ""):find("%S")
 end

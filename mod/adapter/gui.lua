@@ -181,9 +181,15 @@ local function grid_tab(pane, r)
   row.add({ type = "label", caption = { "afl-gui.pitch" } })
   r.pitch = number(row, "afl-pitch", "100")
   local buttons = line_row(flow)
-  buttons.add({ type = "button", name = "afl-pick-origin", caption = { "afl-gui.pick-origin" } })
+  buttons.add({
+    type = "button", name = "afl-pick-origin", caption = { "afl-gui.pick-origin" },
+    tooltip = { "afl-gui.pick-origin-tip" },
+  })
   primary(buttons, "afl-save-grid", { "afl-gui.save-grid" })
-  buttons.add({ type = "button", name = "afl-pick-rails", caption = { "afl-gui.pick-rails" } })
+  buttons.add({
+    type = "button", name = "afl-pick-rails", caption = { "afl-gui.pick-rails" },
+    tooltip = { "afl-gui.pick-rails-tip" },
+  })
   r.grid_msg = message(flow)
 end
 
@@ -215,8 +221,9 @@ local function place_caption(r)
   local enabled = form.delivery_enabled(kind)
   r.delivery.enabled = enabled
   r.delivery.tooltip = not enabled and { "afl-gui.delivery-mining" } or ""
-  local cursor = form.place_cursor(kind, r.delivery.selected_index == 2)
-  r.place.caption = cursor and { "afl-gui.place-cursor" } or { "afl-gui.place-ghost" }
+  local caption, tip = form.place_keys(kind, r.delivery.selected_index == 2)
+  r.place.caption = { caption }
+  r.place.tooltip = { tip }
 end
 
 local function show_picks(r)
@@ -259,7 +266,10 @@ local function plan_tab(pane, r)
   local buttons = line_row(flow)
   buttons.add({ type = "button", name = "afl-calc", caption = { "afl-gui.calc" } })
   r.place = primary(buttons, "afl-place", { "afl-gui.place-ghost" })
-  buttons.add({ type = "button", name = "afl-pick-clear", caption = { "afl-gui.pick-clear" } })
+  buttons.add({
+    type = "button", name = "afl-pick-clear", caption = { "afl-gui.pick-clear" },
+    tooltip = { "afl-gui.pick-clear-tip" },
+  })
   r.plan_msg = message(flow)
 end
 

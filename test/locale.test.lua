@@ -328,3 +328,28 @@ TestLocale["test TC#551 모드 아이템마다 en·ko 이름과 설명이 있다
     end
   end
 end
+
+TestLocale["test TC#554 선택 도구 버튼 툴팁 키가 en·ko 에 있고 같은 버튼 정의에 달린다"] = function()
+  local pairs_ = {
+    ["afl-pick-origin"] = "pick-origin", ["afl-pick-rails"] = "pick-rails", ["afl-pick-clear"] = "pick-clear",
+  }
+  local keys = { "pick-origin-tip", "pick-rails-tip", "place-ghost-tip", "place-cursor-tip", "pick-clear-tip" }
+  for _, lang in ipairs({ "en", "ko" }) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-gui")
+    for _, k in ipairs(keys) do lu.assertNotNil(entries[k], lang .. " " .. k) end
+  end
+  local f = assert(io.open("mod/adapter/gui.lua", "r"))
+  local code = f:read("*a")
+  f:close()
+  local found = 0
+  for call in code:gmatch("%.add(%b())") do
+    local name = call:match('name%s*=%s*"([^"]+)"')
+    local base = name and pairs_[name]
+    if base then
+      found = found + 1
+      lu.assertStrContains(call, 'caption = { "afl-gui.' .. base .. '" }')
+      lu.assertStrContains(call, 'tooltip = { "afl-gui.' .. base .. '-tip" }')
+    end
+  end
+  lu.assertEquals(found, 3)
+end
