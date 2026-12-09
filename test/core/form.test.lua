@@ -139,3 +139,9 @@ TestForm["test TC#549 목표 칸 단위는 종류마다 하나다"] = function()
   lu.assertEquals(form.target_unit("nuclear"), "mw")
   lu.assertEquals(form.target_unit("depot"), "trains")
 end
+
+TestForm["test TC#554 주 버튼 툴팁 키는 이름 키와 같은 분기를 따른다"] = function()
+  lu.assertEquals({ form.place_keys("production", true) }, { "afl-gui.place-cursor", "afl-gui.place-cursor-tip" })
+  lu.assertEquals({ form.place_keys("production", false) }, { "afl-gui.place-ghost", "afl-gui.place-ghost-tip" })
+  lu.assertEquals({ form.place_keys("mining", true) }, { "afl-gui.place-ghost", "afl-gui.place-ghost-tip" })
+end

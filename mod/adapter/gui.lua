@@ -221,9 +221,9 @@ local function place_caption(r)
   local enabled = form.delivery_enabled(kind)
   r.delivery.enabled = enabled
   r.delivery.tooltip = not enabled and { "afl-gui.delivery-mining" } or ""
-  local cursor = form.place_cursor(kind, r.delivery.selected_index == 2)
-  r.place.caption = cursor and { "afl-gui.place-cursor" } or { "afl-gui.place-ghost" }
-  r.place.tooltip = cursor and { "afl-gui.place-cursor-tip" } or { "afl-gui.place-ghost-tip" }
+  local caption, tip = form.place_keys(kind, r.delivery.selected_index == 2)
+  r.place.caption = { caption }
+  r.place.tooltip = { tip }
 end
 
 local function show_picks(r)
