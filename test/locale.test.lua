@@ -430,3 +430,24 @@ TestLocale["test TC#560 업그레이드 승인 버튼에 툴팁이 달린다"] =
   local call = call_with('caption = { "afl-gui.upgrade-approve" }')
   lu.assertStrContains(call, 'tooltip = { "afl-gui.upgrade-approve-tip" }')
 end
+
+TestLocale["test TC#561 결과 제공 툴팁 키가 있고 드롭다운이 그 키를 쓴다"] = function()
+  tip_keys({ "delivery-tip", "delivery-mining" })
+  local f = assert(io.open("mod/adapter/gui.lua", "r"))
+  local code = f:read("*a")
+  f:close()
+  lu.assertStrContains(code, "r.delivery.tooltip = { form.delivery_tip(kind) }")
+end
+
+TestLocale["test TC#562 메가시티 연료 고르기에 툴팁이 달린다"] = function()
+  tip_keys({ "city-fuel-tip" })
+  lu.assertStrContains(call_with('name = "afl-city-fuel"'), 'tooltip = { "afl-gui.city-fuel-tip" }')
+end
+
+TestLocale["test TC#563 초반 배치 커서에 쥐기 버튼에 툴팁이 달린다"] = function()
+  button_tooltip("afl-early-give", "early-give")
+end
+
+TestLocale["test TC#564 증기 전력 커서에 쥐기 버튼에 툴팁이 달린다"] = function()
+  button_tooltip("afl-steam-give", "steam-give")
+end
