@@ -141,7 +141,7 @@ end
 
 TestForm["test TC#549 목표 칸 단위는 종류마다 하나다"] = function()
   lu.assertEquals(form.target_unit("production"), "rate")
-  lu.assertEquals(form.target_unit("mining"), "rate")
+  lu.assertEquals(form.target_unit("mining"), "mining-rate")
   lu.assertEquals(form.target_unit("power"), "mw")
   lu.assertEquals(form.target_unit("nuclear"), "mw")
   lu.assertEquals(form.target_unit("depot"), "trains")
@@ -151,4 +151,16 @@ TestForm["test TC#554 주 버튼 툴팁 키는 이름 키와 같은 분기를 �
   lu.assertEquals({ form.place_keys("production", true) }, { "afl-gui.place-cursor", "afl-gui.place-cursor-tip" })
   lu.assertEquals({ form.place_keys("production", false) }, { "afl-gui.place-ghost", "afl-gui.place-ghost-tip" })
   lu.assertEquals({ form.place_keys("mining", true) }, { "afl-gui.place-ghost", "afl-gui.place-ghost-tip" })
+end
+
+TestForm["test TC#607 빈 목표는 채굴만 받고 0 이하 목표는 모든 종류에서 거부된다"] = function()
+  lu.assertNil(form.target_error("mining", nil))
+  for _, kind in ipairs({ "production", "power", "nuclear", "depot" }) do
+    lu.assertEquals(form.target_error(kind, nil), { code = "bad_target" })
+  end
+  for _, kind in ipairs({ "production", "mining", "power", "nuclear", "depot" }) do
+    lu.assertEquals(form.target_error(kind, 0), { code = "bad_target" })
+    lu.assertEquals(form.target_error(kind, -5), { code = "bad_target" })
+    lu.assertNil(form.target_error(kind, 60))
+  end
 end

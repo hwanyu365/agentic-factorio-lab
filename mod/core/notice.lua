@@ -22,6 +22,7 @@ local PARAMS = {
   block_occupied = {},
   block_not_registered = {},
   not_enough_capacity = { "target", "total", "skipped" },
+  no_mining_capacity = { "skipped" },
   too_many_blocks = { "needed", "max" },
   no_cursor_for_mining = {},
   cursor_force_place = {},

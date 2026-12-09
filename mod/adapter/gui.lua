@@ -222,8 +222,8 @@ end
 
 local KINDS = { "production", "mining", "power", "nuclear", "depot" }
 local KIND_INDEX = { production = 1, mining = 2, power = 3, nuclear = 4, depot = 5 }
-local DEFAULT_TARGET = { depot = "3" }
-local DEFAULT_TARGETS = { ["60"] = true, ["3"] = true }
+local DEFAULT_TARGET = { depot = "3", mining = "" }
+local DEFAULT_TARGETS = { ["60"] = true, ["3"] = true, [""] = true }
 
 local function pick(row, r, key, spec)
   local box = line_row(row)
