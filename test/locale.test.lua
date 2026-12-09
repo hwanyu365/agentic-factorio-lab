@@ -288,3 +288,20 @@ TestLocale["test TC#501 폭 판정은 한글을 2칸, 영문·숫자를 1칸, �
   lu.assertEquals(columns("기계 12"), 7)
   lu.assertEquals(columns("[item=iron-plate] 5"), 5)
 end
+
+TestLocale["test TC#550 모드 설정마다 en·ko 이름과 설명이 있다"] = function()
+  local names = {}
+  for line in io.lines("mod/settings.lua") do
+    local n = line:match('name%s*=%s*"(afl%-[^"]+)"')
+    if n then names[#names + 1] = n end
+  end
+  lu.assertTrue(#names > 0)
+  for _, lang in ipairs({ "en", "ko" }) do
+    local path = "mod/locale/" .. lang .. "/locale.cfg"
+    local title, desc = read_section(path, "mod-setting-name"), read_section(path, "mod-setting-description")
+    for _, n in ipairs(names) do
+      lu.assertNotNil(title[n], lang .. " has no name for " .. n)
+      lu.assertNotNil(desc[n], lang .. " has no description for " .. n)
+    end
+  end
+end
