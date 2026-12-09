@@ -573,6 +573,7 @@ function M.toggle(player)
   r.progress = message(frame)
   M.refresh(player)
   M.fit(player)
+  player.opened = frame
 end
 
 function M.fit(player)

@@ -1094,6 +1094,11 @@ end
 
 CLICKS["afl-open"] = function(player) toggle({ player_index = player.index }) end
 
+script.on_event(defines.events.on_gui_closed, function(e)
+  if not (e.element and e.element.valid and e.element.name == gui.WINDOW) then return end
+  toggle(e)
+end)
+
 function open_progress(player)
   if not player.gui.screen[gui.WINDOW] then toggle({ player_index = player.index }) end
   gui.open_progress(player)

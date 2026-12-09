@@ -57,3 +57,17 @@ TestControl["test TC#533 지시서 검사 함수는 거부 분기에서 메시�
   lu.assertNotNil(msg)
   lu.assertTrue(fail < drop and drop < msg and fail < reject and reject < msg and msg < pend)
 end
+
+TestControl["test TC#571 메가시티 창의 닫기 알림은 닫기 버튼과 같은 닫기를 부른다"] = function()
+  local body, inside = {}, false
+  for line in io.lines("mod/control.lua") do
+    if line:find("on_gui_closed", 1, true) then inside = true end
+    if inside then
+      body[#body + 1] = line
+      if line == "end)" then break end
+    end
+  end
+  local text = table.concat(body, "\n")
+  lu.assertStrContains(text, "e.element.name == gui.WINDOW")
+  lu.assertStrContains(text, "toggle(")
+end
