@@ -66,8 +66,8 @@ local function number(parent, name, text)
   return f
 end
 
-local function primary(parent, name, caption)
-  return parent.add({ type = "button", name = name, caption = caption, style = "green_button" })
+local function primary(parent, name, caption, tooltip)
+  return parent.add({ type = "button", name = name, caption = caption, tooltip = tooltip, style = "green_button" })
 end
 
 local function wrap(label, width)
@@ -188,7 +188,7 @@ local function grid_tab(pane, r)
     type = "button", name = "afl-pick-origin", caption = { "afl-gui.pick-origin" },
     tooltip = { "afl-gui.pick-origin-tip" },
   })
-  primary(buttons, "afl-save-grid", { "afl-gui.save-grid" })
+  primary(buttons, "afl-save-grid", { "afl-gui.save-grid" }, { "afl-gui.save-grid-tip" })
   buttons.add({
     type = "button", name = "afl-pick-rails", caption = { "afl-gui.pick-rails" },
     tooltip = { "afl-gui.pick-rails-tip" },
@@ -280,7 +280,9 @@ local function materials_tab(pane, r)
   local flow = content(pane, { "afl-gui.tab-materials" })
   local buttons = line_row(flow)
   buttons.add({ type = "button", name = "afl-materials-refresh", caption = { "afl-gui.materials-refresh" } })
-  r.guide = buttons.add({ type = "button", name = "afl-guide-toggle", caption = { "afl-gui.guide-on" } })
+  r.guide = buttons.add({
+    type = "button", name = "afl-guide-toggle", caption = { "afl-gui.guide-on" }, tooltip = { "afl-gui.guide-tip" },
+  })
   r.guide_status = message(flow)
   r.materials_msg = message(flow)
   r.materials = flow.add({ type = "table", column_count = 4, style = "bordered_table" })
@@ -356,8 +358,10 @@ local function directive_tab(pane, r)
   r.directive_text.style.horizontally_stretchable = true
   r.directive_text.style.height = 100
   row = line_row(scroll)
-  row.add({ type = "button", name = "afl-inspect", caption = { "afl-gui.inspect" } })
-  r.run = primary(row, "afl-run", { "afl-gui.run" })
+  row.add({
+    type = "button", name = "afl-inspect", caption = { "afl-gui.inspect" }, tooltip = { "afl-gui.inspect-tip" },
+  })
+  r.run = primary(row, "afl-run", { "afl-gui.run" }, { "afl-gui.run-tip" })
   r.run.enabled = false
   r.udp_status = message(row)
   r.directive_msg = message(scroll)
@@ -366,7 +370,10 @@ local function directive_tab(pane, r)
   scroll.add({ type = "line" })
   row = line_row(scroll)
   heading(row, { "afl-gui.todos" })
-  row.add({ type = "button", name = "afl-todo-clear", caption = { "afl-gui.todo-clear" } })
+  row.add({
+    type = "button", name = "afl-todo-clear", caption = { "afl-gui.todo-clear" },
+    tooltip = { "afl-gui.todo-clear-tip" },
+  })
   r.todos = scroll.add({ type = "table", column_count = 1 })
   sync_hint(r)
 end

@@ -354,7 +354,8 @@ TestLocale["test TC#554 선택 도구 버튼 툴팁 키가 en·ko 에 있고 같
   lu.assertEquals(found, 3)
 end
 
-local function button_tooltip(name, base)
+local function button_tooltip(name, base, caption)
+  caption = caption or base
   for _, lang in ipairs({ "en", "ko" }) do
     local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-gui")
     lu.assertNotNil(entries[base .. "-tip"], lang .. " " .. base .. "-tip")
@@ -366,8 +367,14 @@ local function button_tooltip(name, base)
   for call in code:gmatch("%.add(%b())") do
     if call:match('name%s*=%s*"([^"]+)"') == name then
       found = found + 1
-      lu.assertStrContains(call, 'caption = { "afl-gui.' .. base .. '" }')
+      lu.assertStrContains(call, '{ "afl-gui.' .. caption .. '" }')
       lu.assertStrContains(call, 'tooltip = { "afl-gui.' .. base .. '-tip" }')
+    end
+  end
+  for call in code:gmatch("primary(%b())") do
+    if call:match('^%([^,]+,%s*"([^"]+)"') == name then
+      found = found + 1
+      lu.assertStrContains(call, '{ "afl-gui.' .. caption .. '" }, { "afl-gui.' .. base .. '-tip" }')
     end
   end
   lu.assertEquals(found, 1)
@@ -379,4 +386,15 @@ end
 
 TestLocale["test TC#556 상태 내보내기 버튼에 툴팁이 달린다"] = function()
   button_tooltip("afl-export", "export")
+end
+
+TestLocale["test TC#557 격자 저장·손 배치 안내 버튼에 툴팁이 달린다"] = function()
+  button_tooltip("afl-save-grid", "save-grid")
+  button_tooltip("afl-guide-toggle", "guide", "guide-on")
+end
+
+TestLocale["test TC#558 지시서 검사·실행·할 일 비우기 버튼에 툴팁이 달린다"] = function()
+  button_tooltip("afl-inspect", "inspect")
+  button_tooltip("afl-run", "run")
+  button_tooltip("afl-todo-clear", "todo-clear")
 end
