@@ -1095,8 +1095,7 @@ end
 CLICKS["afl-open"] = function(player) toggle({ player_index = player.index }) end
 
 script.on_event(defines.events.on_gui_closed, function(e)
-  if not (e.element and e.element.valid and e.element.name == gui.WINDOW) then return end
-  toggle(e)
+  if gui.window_closed(e.element) then toggle(e) end
 end)
 
 function open_progress(player)
@@ -1122,7 +1121,7 @@ script.on_event({
   defines.events.on_player_display_resolution_changed, defines.events.on_player_display_scale_changed,
 }, function(e) gui.fit(game.get_player(e.player_index)) end)
 script.on_event(defines.events.on_lua_shortcut, function(e)
-  if e.prototype_name == WINDOW then toggle(e) end
+  if e.prototype_name == WINDOW then return end
 end)
 
 local function preview_step(e, ev)

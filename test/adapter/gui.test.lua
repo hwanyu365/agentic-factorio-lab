@@ -514,3 +514,11 @@ TestGui["test TC#571 창을 열면 플레이어가 연 게임 창으로 등록�
   gui.toggle(player)
   lu.assertFalse(frame.valid)
 end
+
+TestGui["test TC#571 닫기 알림 판정은 유효한 메가시티 창만 참이다"] = function()
+  local frame, _, gui = open_window()
+  lu.assertTrue(gui.window_closed(frame))
+  lu.assertFalse(gui.window_closed(nil))
+  lu.assertFalse(gui.window_closed({ valid = true, name = "other" }))
+  lu.assertFalse(gui.window_closed({ valid = false, name = gui.WINDOW }))
+end
