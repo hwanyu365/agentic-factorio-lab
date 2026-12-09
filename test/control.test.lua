@@ -219,3 +219,21 @@ TestControl["test TC#608 채굴 배치는 고른 블록을 채굴 대상으로 �
   lu.assertTrue(has_line(place,
     "    return blocks.new_entry(base, blocks.target_request(request, t), player.force.name, t.origin, t.entities)"))
 end
+
+TestControl["test TC#613 정거장 건설·제거는 표면을 1초 판정에 넣고 10초 주기는 블록 항목 표면 전체를 판정한다"] = function()
+  local mark = body_of("local function mark_loads(entity)")
+  lu.assertTrue(has_line(mark,
+    "  if entity.valid and entity.type == \"train-stop\" then storage.loads_dirty[entity.surface.index] = true end"))
+  local built, gone, every, second = false, false, false, false
+  for line in io.lines("mod/control.lua") do
+    if line == "  mark_loads(e.entity)" then built = true end
+    local gone_line = "script.on_event(GONE, function(e) refresh_state(e.entity, true); mark_loads(e.entity) end)"
+    if line == gone_line then gone = true end
+    if line == "  for index in pairs(storage.blocks) do check_loads(index) end" then every = true end
+    if line == "  for index in pairs(storage.loads_dirty) do check_loads(index) end" then second = true end
+  end
+  lu.assertTrue(built)
+  lu.assertTrue(gone)
+  lu.assertTrue(every)
+  lu.assertTrue(second)
+end

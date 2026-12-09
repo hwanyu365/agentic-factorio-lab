@@ -236,6 +236,7 @@ function Layout:station(role, item, opts)
     self:signal(merge, tf.heading(11))
   end
   local tags = { station = opts.name or station.name(role, item, opts.kind), limit = station.LIMIT }
+  if role == "load" and item and not opts.name then tags.unload = station.name("unload", item, opts.kind) end
   local spans
   if north then
     put(input.stop, xs + run - 2, ins_y, 2, 2, "east", { tags = tags })

@@ -15,7 +15,7 @@ TestStation["test TC#10 하역 정거장 이름은 역할·품목 아이콘, 적
   end
   table.sort(stops, function(a, b) return a.station < b.station end)
   lu.assertEquals(stops, {
-    { station = "적재", limit = 1 },
+    { station = "적재", limit = 1, unload = "하역 [item=iron-gear-wheel]" },
     { station = "하역 [item=iron-plate]", limit = 1 },
     { station = "하역 [item=iron-plate]", limit = 1 },
   })
@@ -190,4 +190,43 @@ TestStation["test TC#407 열차 연료 설정은 허용 값 6개와 기본 석�
     local named = read_section(path, "string-mod-setting")
     for _, v in ipairs(values) do lu.assertNotNil(named["afl-train-fuel-" .. v], lang .. " " .. v) end
   end
+end
+
+TestStation["test TC#610 적재 정거장 열차 제한은 하역 정거장 유무와 모드가 닫았는지로 정한다"] = function()
+  local cases = {
+    { false, false, 1, 0, true },
+    { false, false, 3, 0, true },
+    { false, false, 0, nil, false },
+    { false, true, 0, nil, true },
+    { false, true, 2, nil, true },
+    { true, true, 0, 1, false },
+    { true, true, 2, nil, false },
+    { true, false, 0, nil, false },
+    { true, false, 1, nil, false },
+  }
+  for i, c in ipairs(cases) do
+    local limit, closed = station.load_limit(c[1], c[2], c[3])
+    lu.assertEquals(limit, c[4], "case " .. i)
+    lu.assertEquals(closed, c[5], "case " .. i)
+  end
+  lu.assertEquals({ station.load_limit(false, false, 1, true) }, { nil, false })
+  lu.assertEquals({ station.load_limit(true, true, 0, true) }, { nil, true })
+end
+
+local function load_tags(input)
+  local out = {}
+  for _, e in ipairs(assert(block.generate(input)).blocks[1].entities) do
+    if e.name == "train-stop" and (e.tags.station == "적재" or e.tags.station == "유체 적재" or e.tags.station == "대기") then
+      out[#out + 1] = e.tags.station .. " " .. tostring(e.tags.unload)
+    end
+  end
+  table.sort(out)
+  return out
+end
+
+TestStation["test TC#611 적재 정거장 태그는 실을 품목의 하역 정거장 이름이고 대기 정거장에는 없다"] = function()
+  lu.assertEquals(load_tags(F.production()), { "적재 하역 [item=iron-gear-wheel]" })
+  lu.assertEquals(load_tags(F.mining()), { "적재 하역 [item=iron-ore]" })
+  lu.assertEquals(load_tags(F.fluid({ recipe = F.lubricant() })), { "유체 적재 하역 [fluid=lubricant]" })
+  lu.assertEquals(load_tags(F.depot()), { "대기 nil", "대기 nil", "대기 nil" })
 end

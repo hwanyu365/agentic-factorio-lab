@@ -76,7 +76,8 @@
       - 전역 테이블에 닿는 표준 전역(`_G`, `_ENV`, `package`, `debug`, `load`, `loadstring`, `dofile`, `loadfile`, `rawget`, `rawset`)도 목록에 없다 → `_ENV.commands`, `package.loaded._G.remote` 처럼 목록을 우회하지 못한다.
     - `require` 는 `mod/` 안 모듈 파일을 가리키는 문자열 리터럴로만 부른다 (`require("core.block")` → `mod/core/block.lua`) → `require("_G")` 나 `require` 를 값으로 넘기는 우회를 막는다.
     - `game`·`helpers` 는 멤버 접근(`game.x`, `game:x`)으로만 쓰고, 그 멤버는 아래 목록 안에 있어야 한다 → 별칭(`local g = game`)·인자 전달·`game[name]` 으로 목록을 우회하지 못한다.
-      - `game`: `get_player`, `get_surface`, `players`, `surfaces`, `forces`, `tick`, `create_inventory`
+      - `game`: `get_player`, `get_surface`, `players`, `surfaces`, `forces`, `tick`, `create_inventory`, `train_manager`
+        - `train_manager` 는 정거장 조회(`get_train_stops`)에 쓴다 (`spec_build.md` FR#7 적재 정거장 닫기). 메서드는 열차·정거장 조회와 경로 질의뿐이고, 2.1.25 `runtime-api.json` 의 설명에 업적·치트 관련 서술이 없다.
         - `create_inventory` 는 유령 배치에 쓸 청사진을 담는 스크립트 인벤토리를 만든다 (`spec_build.md` FR#8 (a)). 콘솔 명령·치트·에디터 경로가 아니고, 2.1.25 `runtime-api.json` 의 설명에 업적·치트 관련 서술이 없다.
       - `helpers`: `write_file`, `recv_udp`, `json_to_table`, `table_to_json`, `create_profiler`
     - 목록을 늘릴 때는 그 전역·멤버가 업적을 막지 않는지 API 문서로 확인하고 이 목록을 고친다.

@@ -64,6 +64,8 @@ local function init()
   storage.claim_notes = storage.claim_notes or {}
   storage.power_links = storage.power_links or {}
   storage.progress_dirty = storage.progress_dirty or {}
+  storage.closed_loads = storage.closed_loads or {}
+  storage.loads_dirty = storage.loads_dirty or {}
   blocks.drop_index(storage.blocks)
   for name, n in pairs(storage.plan_epoch) do storage.plan_epoch[name] = n + 1 end
 end
@@ -1184,7 +1186,53 @@ CLICKS["afl-window-close"] = CLICKS["afl-open"]
 script.on_event({ defines.events.on_player_created, defines.events.on_player_joined_game }, function(e)
   update_hud(game.get_player(e.player_index))
 end)
+local function unload_names(surface, force)
+  local out = {}
+  local stops = game.train_manager.get_train_stops({ surface = surface, force = force })
+  for _, s in ipairs(stops) do out[s.backer_name] = true end
+  return out
+end
+
+local function check_load(surface, entry, l, have)
+  local pos = { x = entry.origin.x + l.position.x, y = entry.origin.y + l.position.y }
+  local stop = surface.find_entities_filtered({ position = pos, name = l.name, force = entry.force, limit = 1 })[1]
+  if not stop then return end
+  local cb = stop.get_control_behavior()
+  local id = stop.unit_number
+  local limit, closed = station.load_limit(have[l.unload] or false, storage.closed_loads[id] or false,
+    stop.trains_limit, cb and cb.set_trains_limit)
+  if limit then stop.trains_limit = limit end
+  storage.closed_loads[id] = closed or nil
+end
+
+local ALL_UNLOADS = setmetatable({}, { __index = function() return true end })
+
+local function check_loads(index)
+  storage.loads_dirty[index] = nil
+  local surface = game.get_surface(index)
+  local map = storage.blocks[index]
+  if not (surface and map) then return end
+  local enabled = settings.global["afl-universal-schedule"].value
+  local names = {}
+  for _, column in pairs(map) do
+    for _, entry in pairs(column) do
+      if entry.origin and entry.entities then
+        entry.loads = entry.loads or blocks.load_stops(entry.entities)
+        if entry.loads[1] then
+          local have = enabled and names[entry.force] or ALL_UNLOADS
+          if enabled and not names[entry.force] then
+            have = unload_names(surface, entry.force)
+            names[entry.force] = have
+          end
+          for _, l in ipairs(entry.loads) do check_load(surface, entry, l, have) end
+        end
+      end
+    end
+  end
+end
+
 script.on_nth_tick(600, function()
+  for index in pairs(storage.blocks) do check_loads(index) end
   update_huds(game.players)
   for _, force in pairs(game.forces) do check_stage(force) end
 end)
@@ -1445,11 +1493,16 @@ local function claim_placed(e)
   cell_changed(surface, cfg, r.bx, r.by)
 end
 
+local function mark_loads(entity)
+  if entity.valid and entity.type == "train-stop" then storage.loads_dirty[entity.surface.index] = true end
+end
+
 script.on_event(BUILT, function(e)
   if e.name == defines.events.on_built_entity then claim_placed(e) end
   refresh_state(e.entity, false)
+  mark_loads(e.entity)
 end)
-script.on_event(GONE, function(e) refresh_state(e.entity, true) end)
+script.on_event(GONE, function(e) refresh_state(e.entity, true); mark_loads(e.entity) end)
 
 script.on_event(defines.events.on_train_created, function(e)
   local train = e.train
@@ -1468,6 +1521,7 @@ script.on_event(defines.events.on_train_created, function(e)
 end)
 
 script.on_nth_tick(60, function()
+  for index in pairs(storage.loads_dirty) do check_loads(index) end
   for _, player in pairs(game.players) do
     if player.connected and udp_on(player) then
       local p = player_data(player)
