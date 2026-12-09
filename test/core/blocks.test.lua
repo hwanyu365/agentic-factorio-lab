@@ -232,7 +232,7 @@ TestBlocks["test TC#61 배치 작업을 넣을 때 만든 블록 항목은 지�
   local e = blocks.new_entry(base, { recipe = "x" }, "player", ORIGIN, PLANNED)
   lu.assertEquals(e, {
     kind = "production", request = { recipe = "x" }, state = "planned", force = "player", origin = ORIGIN,
-    entities = PLANNED, total = 2, built = 0, machines = 0,
+    entities = PLANNED, total = 2, built = 0, machines = 0, recipe_machines = {},
     level = {
       machine = "assembling-machine-3", belt = "turbo-transport-belt", inserter = "bulk-inserter",
       pole = "medium-electric-pole",

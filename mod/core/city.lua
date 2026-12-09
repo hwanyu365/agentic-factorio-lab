@@ -1,6 +1,7 @@
 local bus = require("core.bus")
 local block = require("core.block")
 local cursor = require("core.cursor")
+local blocks = require("core.blocks")
 
 local M = {}
 
@@ -36,13 +37,29 @@ function M.plan(a)
   return { rows = bus.sorted(rows), raw = raw }
 end
 
-function M.view(r, resource, trains, refinery)
+function M.placed(map, force)
+  local out = {}
+  for _, column in pairs(map or {}) do
+    for _, e in pairs(column) do
+      local recipe = e.kind == "production" and e.force == force and e.request and e.request.recipe
+      if recipe then
+        local counts = e.recipe_machines
+          or blocks.recipe_machines(e.entities or {}, e.level and e.level.machine, recipe)
+        for r, n in pairs(counts) do out[r] = (out[r] or 0) + n end
+      end
+    end
+  end
+  return out
+end
+
+function M.view(r, resource, trains, refinery, placed)
   local rows, raw = {}, {}
   for _, e in ipairs(r.rows) do
     rows[#rows + 1] = {
       kind = e.kind, item = e.item, rate = bus.round(e.rate), machine = e.machine, machines = e.machines,
       action = { kind = "production", name = e.item, target = up(e.rate) },
       trains = trains and trains(e.item, e.kind, e.rate),
+      placed = placed and (placed[e.item] or 0),
     }
   end
   local entries, index = {}, {}
