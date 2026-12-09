@@ -269,6 +269,21 @@ TestLocale["test TC#501 생산 계산 결과는 기계 수·기계당 양 줄과
   end
 end
 
+TestLocale["test TC#539 한도 문구는 en·ko 에 있고 생산 결과 둘째 줄 끝에 붙여도 결과 라벨 폭 안이다"] = function()
+  for _, lang in ipairs({ "en", "ko" }) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-notice")
+    local longest = ""
+    for _, k in ipairs({ "machine", "inserter", "input", "output", "fluid" }) do
+      local text = entries["limit-" .. k]
+      lu.assertNotNil(text, lang .. " limit-" .. k)
+      if columns(text) > columns(longest) then longest = text end
+    end
+    local second = worst_text(entries, "calculated"):match(CFG_NEWLINE .. "(.*)$")
+    local line = second .. " " .. longest
+    lu.assertTrue(columns(line) <= LINE_COLUMNS, lang .. " " .. columns(line) .. ": " .. line)
+  end
+end
+
 TestLocale["test TC#501 폭 판정은 한글을 2칸, 영문·숫자를 1칸, 아이콘을 3칸으로 센다"] = function()
   lu.assertEquals(columns("기계 12"), 7)
   lu.assertEquals(columns("[item=iron-plate] 5"), 5)
