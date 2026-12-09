@@ -380,11 +380,14 @@ TestGui["test TC#531 메가시티 표는 놓은 기계가 필요 수 이상인 �
   local short = city_line("rail", { kind = "production", name = "rail", target = 10 })
   short.machines, short.placed = 4, 3
   local none = city_line("pipe", { kind = "production", name = "pipe", target = 10 })
-  gui.city_show(player, { rows = { full, short, none }, raw = {} })
+  local zero = city_line("stone-brick", { kind = "production", name = "stone-brick", target = 10 })
+  zero.machines, zero.placed = 0, 0
+  gui.city_show(player, { rows = { full, short, none, zero }, raw = {} })
   local cells = rawget(r.city_table, "children")
   lu.assertEquals(cells[8].style.font_color, { 0.5, 1, 0.5 })
   lu.assertNil(cells[13].style.font_color)
   lu.assertNil(cells[18].style.font_color)
+  lu.assertEquals(cells[23].style.font_color, { 0.5, 1, 0.5 })
 end
 
 TestGui["test TC#518 결과 목록은 결과마다 라벨 하나에 번호·종류·상태·사유를 담아 창 내용 폭에서 감는다"] = function()
