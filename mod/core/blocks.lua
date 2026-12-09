@@ -72,6 +72,18 @@ function M.pick_mining(map, list, target, generate)
   return nil, { code = "not_enough_capacity", target = target, total = total, skipped = skipped }
 end
 
+function M.mining_targets(picked)
+  local out = {}
+  for k, p in ipairs(picked) do
+    out[k] = { bx = p.bx, by = p.by, entities = p.plan.blocks[1].entities, capacity = p.plan.capacity }
+  end
+  return out
+end
+
+function M.target_request(request, target)
+  return target.capacity and M.entry_request(request, target.capacity) or request
+end
+
 function M.entry_request(request, capacity)
   if request.target then return request end
   local out = {}

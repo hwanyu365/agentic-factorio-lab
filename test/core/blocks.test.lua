@@ -802,3 +802,21 @@ TestBlocks["test TC#608 빈 목표로 놓은 채굴 블록 항목의 목표는 �
   local fixed = { kind = "mining", resource = "iron-ore", target = 600 }
   lu.assertIs(blocks.entry_request(fixed, 1800), fixed)
 end
+
+TestBlocks["test TC#608 채굴 대상은 고른 블록의 건물 목록과 용량을 담고 항목 목표는 빈 목표일 때만 그 용량이다"] = function()
+  local picked = {
+    { bx = 0, by = 0, plan = { capacity = 1500, blocks = { { entities = { "a" } } } } },
+    { bx = 2, by = 0, plan = { capacity = 900, blocks = { { entities = { "b" } } } } },
+  }
+  local targets = blocks.mining_targets(picked)
+  lu.assertEquals(targets, {
+    { bx = 0, by = 0, entities = { "a" }, capacity = 1500 },
+    { bx = 2, by = 0, entities = { "b" }, capacity = 900 },
+  })
+  local empty = { kind = "mining", resource = "iron-ore" }
+  lu.assertEquals(blocks.target_request(empty, targets[2]).target, 900)
+  local fixed = { kind = "mining", resource = "iron-ore", target = 600 }
+  lu.assertIs(blocks.target_request(fixed, targets[1]), fixed)
+  local production = { kind = "production", recipe = "iron-gear-wheel", target = 60 }
+  lu.assertIs(blocks.target_request(production, { bx = 0, by = 0, entities = {} }), production)
+end
