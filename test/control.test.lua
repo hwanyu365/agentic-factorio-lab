@@ -191,3 +191,22 @@ TestControl["test TC#597 연구 대기열 버튼 클릭 배선과 진행 탭 버
   lu.assertTrue(has_line(body_of("local function show_progress(player, keep)"),
     "  view.queue = tech_queue.button(judged.goals[judged.next], tech_lookup(player.force))"))
 end
+
+TestControl["test TC#602 블록 배치가 예약 뒤 전력 잇기를 부르고 두 배치 경로가 결과를 안내한다"] = function()
+  local place = {}
+  for line in io.lines("mod/adapter/place.lua") do place[#place + 1] = line end
+  lu.assertTrue(has_line(place, "  local linked = M.link_power(player, surface, player.force, base.pole, cells)"))
+  lu.assertTrue(has_line(place, "  return cells, nil, skipped, waiting, linked"))
+  local run = body_of("function RUN.place(")
+  lu.assertTrue(has_line(run, "  if linked then notify(player, nil, linked) end"))
+  local directive = body_of("local function directive_handlers(")
+  lu.assertTrue(has_line(directive, "      if linked then notify(player, nil, linked) end"))
+end
+
+TestControl["test TC#604 틱마다 전력 잇기 대기열 앞 작업을 한 쌍 처리하고 끝나면 안내한다"] = function()
+  lu.assertTrue(has_line(body_of("script.on_event(defines.events.on_tick, function()"),
+    "  if storage.power_links[1] then step_power_links() end"))
+  local step = body_of("local function step_power_links()")
+  lu.assertTrue(has_line(step, "  if not place.link_power_step(job) then return end"))
+  lu.assertTrue(has_line(step, "  local n = powerlink.result(job.linked, job.failed)"))
+end

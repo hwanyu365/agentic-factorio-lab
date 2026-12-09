@@ -25,6 +25,7 @@ local udp = require("directive.udp")
 local bind = require("directive.bind")
 local progress = require("core.progress")
 local tech_queue = require("core.research")
+local powerlink = require("core.powerlink")
 local consult = require("core.consult")
 local early = require("core.early")
 local steam = require("core.steam")
@@ -60,6 +61,7 @@ local function init()
   storage.cursor_plans = storage.cursor_plans or {}
   storage.cursor_plan_next = storage.cursor_plan_next or 0
   storage.claim_notes = storage.claim_notes or {}
+  storage.power_links = storage.power_links or {}
   storage.progress_dirty = storage.progress_dirty or {}
   blocks.drop_index(storage.blocks)
   for name, n in pairs(storage.plan_epoch) do storage.plan_epoch[name] = n + 1 end
@@ -514,12 +516,15 @@ local function directive_handlers(player)
       local base, err = base_input(player, request, surface)
       if not base then return false, as_notice(err) end
       local cells
-      cells, err = place.blocks(player, surface, cfg, base, request, { { bx = a.bx, by = a.by } }, {})
+      local placed = { place.blocks(player, surface, cfg, base, request, { { bx = a.bx, by = a.by } }, {}) }
+      local linked
+      cells, err, linked = placed[1], placed[2], placed[5]
       if not cells then
         for _, box in ipairs(type(err) == "table" and err.boxes or {}) do render.marker(surface.index, box) end
         return false, as_notice(err)
       end
       for _, c in ipairs(cells) do cell_changed(surface, cfg, c.bx, c.by) end
+      if linked then notify(player, nil, linked) end
       return true
     end,
     place_rails = function(a)
@@ -1272,8 +1277,8 @@ function RUN.place(player, surface, _, list)
       return false
     end
   end
-  local skipped, waiting
-  cells, err, skipped, waiting = place.blocks(player, surface, cfg, base, request, list, confirmed, plan)
+  local skipped, waiting, linked
+  cells, err, skipped, waiting, linked = place.blocks(player, surface, cfg, base, request, list, confirmed, plan)
   p.territory = placement.settle(p.territory, surface.index, cfg, err)
   if not cells then
     for _, box in ipairs(err.boxes or {}) do render.marker(surface.index, box) end
@@ -1284,6 +1289,7 @@ function RUN.place(player, surface, _, list)
   notify(player, "plan_msg", { code = "blocks_queued", count = #cells })
   if (skipped or 0) > 0 then notify(player, nil, { code = "blocks_skipped", count = skipped }) end
   if waiting > 0 then notify(player, nil, { code = "blocks_ungenerated", count = waiting }) end
+  if linked then notify(player, nil, linked) end
   return true
 end
 
@@ -1346,6 +1352,15 @@ local function recount_queued(item)
   return counted
 end
 
+local function step_power_links()
+  local job = storage.power_links[1]
+  if not place.link_power_step(job) then return end
+  table.remove(storage.power_links, 1)
+  local player = game.get_player(job.player)
+  local n = powerlink.result(job.linked, job.failed)
+  if n and player and player.valid then notify(player, nil, n) end
+end
+
 local function claim_notices()
   for _, n in ipairs(blocks.flush_claims(storage.claim_notes, game.tick)) do
     local player = game.get_player(n.player)
@@ -1358,6 +1373,7 @@ script.on_event(defines.events.on_tick, function()
   if next(storage.cursor_pending) then give_pending() end
   if storage.city_pending and next(storage.city_pending) then show_city_pending() end
   if next(storage.material_jobs) then step_materials() end
+  if storage.power_links[1] then step_power_links() end
   if storage.recounts.items[1] then blocks.drain(storage.recounts, game.tick, recount_queued) end
   if next(storage.progress_dirty) then refresh_progress() end
   jobs.gc_step(storage.jobs, collectgarbage)

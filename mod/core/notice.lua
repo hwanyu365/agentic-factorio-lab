@@ -101,6 +101,9 @@ local PARAMS = {
   research_queue_full = { "count" },
   research_trigger = { "tech" },
   research_already = {},
+  power_linked = { "count" },
+  power_link_failed = { "count", "linked" },
+  power_link_locked = {},
 }
 
 M.KEYS = {}
