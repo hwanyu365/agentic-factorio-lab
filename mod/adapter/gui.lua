@@ -527,6 +527,10 @@ local function restore(r, last)
   r.delivery.selected_index = last.cursor and 2 or 1
 end
 
+function M.window_closed(element)
+  return element ~= nil and element.valid and element.name == M.WINDOW
+end
+
 function M.toggle(player)
   local screen = player.gui.screen
   if screen[M.WINDOW] then
@@ -573,6 +577,7 @@ function M.toggle(player)
   r.progress = message(frame)
   M.refresh(player)
   M.fit(player)
+  player.opened = frame
 end
 
 function M.fit(player)

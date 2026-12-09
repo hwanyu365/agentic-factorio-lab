@@ -507,3 +507,18 @@ TestGui["test TC#526 격자 탭 표면 줄은 행성 로캘 이름, 행성이 �
   gui.refresh(player)
   lu.assertEquals(r.surface.caption, { "afl-gui.surface", "custom" })
 end
+
+TestGui["test TC#571 창을 열면 플레이어가 연 게임 창으로 등록된다"] = function()
+  local frame, _, gui, player = open_window()
+  lu.assertTrue(player.opened == frame)
+  gui.toggle(player)
+  lu.assertFalse(frame.valid)
+end
+
+TestGui["test TC#571 닫기 알림 판정은 유효한 메가시티 창만 참이다"] = function()
+  local frame, _, gui = open_window()
+  lu.assertTrue(gui.window_closed(frame))
+  lu.assertFalse(gui.window_closed(nil))
+  lu.assertFalse(gui.window_closed({ valid = true, name = "other" }))
+  lu.assertFalse(gui.window_closed({ valid = false, name = gui.WINDOW }))
+end

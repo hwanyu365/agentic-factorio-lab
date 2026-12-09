@@ -57,3 +57,27 @@ TestControl["test TC#533 지시서 검사 함수는 거부 분기에서 메시�
   lu.assertNotNil(msg)
   lu.assertTrue(fail < drop and drop < msg and fail < reject and reject < msg and msg < pend)
 end
+
+TestControl["test TC#571 게임 창 닫기 알림은 창 판정이 참일 때 닫기 버튼과 같은 닫기를 부른다"] = function()
+  local handler
+  for line in io.lines("mod/control.lua") do
+    if line:find("on_gui_closed", 1, true) then handler = line end
+    if handler and line:find("gui.window_closed(e.element)", 1, true) then
+      lu.assertStrContains(line, "then toggle(e) end")
+      return
+    end
+  end
+  lu.fail("on_gui_closed 처리에 gui.window_closed 판정이 없다")
+end
+
+TestControl["test TC#573 툴바 단축 버튼 처리기는 창 단축 버튼이면 창을 여닫는다"] = function()
+  local inside = false
+  for line in io.lines("mod/control.lua") do
+    if line:find("defines.events.on_lua_shortcut", 1, true) then inside = true end
+    if inside and line:find("e.prototype_name == WINDOW", 1, true) then
+      lu.assertStrContains(line, "then toggle(e) end")
+      return
+    end
+  end
+  lu.fail("on_lua_shortcut 처리에 창 단축 버튼 분기가 없다")
+end
