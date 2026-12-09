@@ -305,3 +305,38 @@ TestBus["test TC#374 범주별 최선 기계 중 최선은 전체 후보에서 �
   lu.assertEquals(pick({ m("x", 2, 0), m("y", 2, 0.5) }).name, "y")
   lu.assertFalse(bus.better(m("z", 1, 0), m("z", 1, 0)))
 end
+
+TestBus["test TC#536 결과 줄은 정한 항목 개수마다 쉼표 뒤에서 줄을 바꾼다"] = function()
+  local function flat(t, out)
+    out = out or {}
+    if type(t) ~= "table" then out[#out + 1] = t return out end
+    for i = 2, #t do flat(t[i], out) end
+    return out
+  end
+  lu.assertEquals(flat(bus.join({ "a", "b", "c", "d", "e" }, 2)), { "a", ", ", "b", ",\n", "c", ", ", "d", ",\n", "e" })
+  lu.assertEquals(flat(bus.join({ "a", "b", "c" }, 3)), { "a", ", ", "b", ", ", "c" })
+  local many = {}
+  for i = 1, 30 do many[i] = { item = "x" .. i, rate = 1, kind = "item" } end
+  local rows = {}
+  for i = 1, 5 do rows[i] = { item = "y" .. i, rate = 1, belts = 1, machine = "m", machines = 1 } end
+  local v = bus.view({ bus = rows, lines = rows, raw = many })
+  local function breaks(line)
+    local n, items = 0, flat(line[2])
+    for _, x in ipairs(items) do if x == ",\n" then n = n + 1 end end
+    return n
+  end
+  lu.assertEquals(breaks(v[2]), 2)
+  lu.assertEquals(breaks(v[4]), 1)
+  lu.assertEquals(breaks(v[6]), 9)
+  local function check(t)
+    if type(t) ~= "table" then return end
+    lu.assertTrue(#t <= 21)
+    for i = 2, #t do check(t[i]) end
+  end
+  check(v[6][2])
+  local cracking = {}
+  for i = 1, 3 do cracking[i] = { recipe = "c" .. i, machine = "cp", machines = 1 } end
+  local o = require("core.oil").view({ bus = {}, lines = {}, raw = {},
+    oil = { recipe = "r", machine = "m", refineries = 1, cracking = cracking, crude = 1, yield = 1 } })
+  lu.assertEquals(breaks({ nil, o[#o][2] }), 1)
+end

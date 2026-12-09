@@ -110,7 +110,7 @@ function M.view(r)
     }
   end
   v[#v + 1] = "\n"
-  v[#v + 1] = { "afl-oil.oil", bus.join(parts), bus.round(r.oil.crude), bus.round(r.oil.yield) }
+  v[#v + 1] = { "afl-oil.oil", bus.join(parts, 3), bus.round(r.oil.crude), bus.round(r.oil.yield) }
   return v
 end
 

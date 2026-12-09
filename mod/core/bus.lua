@@ -130,10 +130,10 @@ local function icon(kind, name)
 end
 
 -- 로컬라이즈 문자열 하나는 매개변수 20개까지다 → 넘으면 앞부분을 한 겹 감싼다.
-function M.join(parts)
+function M.join(parts, per_line)
   local out = { "" }
   for i, p in ipairs(parts) do
-    if i > 1 then out[#out + 1] = ", " end
+    if i > 1 then out[#out + 1] = per_line and (i - 1) % per_line == 0 and ",\n" or ", " end
     out[#out + 1] = p
     if #out >= 19 then out = { "", out } end
   end
@@ -160,7 +160,8 @@ function M.view(r)
     end
   end
   local v = {
-    "", { "afl-bus.bus", M.join(bus) }, "\n", { "afl-bus.lines", M.join(lines) }, "\n", { "afl-bus.raw", M.join(raw) },
+    "", { "afl-bus.bus", M.join(bus, 2) }, "\n", { "afl-bus.lines", M.join(lines, 3) }, "\n",
+    { "afl-bus.raw", M.join(raw, 3) },
   }
   if r.fuel_per_min then
     v[#v + 1] = "\n"
