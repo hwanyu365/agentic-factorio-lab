@@ -627,19 +627,22 @@ function M.city_input(player)
   return tonumber(r.city_target.text), tonumber(r.city_distance.text), r.city_fuel.elem_value
 end
 
+local DONE_COLOR = { 0.5, 1, 0.5 }
+
 local function city_line(t, line)
   t.add({
     type = "label", caption = "[" .. line.kind .. "=" .. line.item .. "]",
     elem_tooltip = form.elem_tip(line.kind, line.item, prototypes),
   })
   t.add({ type = "label", caption = { "afl-bus.city-rate", line.rate } })
-  t.add({
+  local machine = t.add({
     type = "label",
     caption = line.machine and (line.placed
       and { "afl-bus.city-machine-placed", "[item=" .. line.machine .. "]", line.placed, line.machines }
       or { "afl-bus.city-machine", "[item=" .. line.machine .. "]", line.machines }) or "",
     elem_tooltip = line.machine and form.elem_tip("entity", line.machine, prototypes),
   })
+  if line.placed and line.machines and line.placed >= line.machines then machine.style.font_color = DONE_COLOR end
   t.add({
     type = "label", caption = line.trains and { "afl-bus.city-trains", line.trains } or { "afl-bus.city-no-trains" },
   })

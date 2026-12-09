@@ -373,6 +373,20 @@ TestGui["test TC#529 메가시티 표 레시피 줄 기계 칸은 놓은 수가 
   end
 end
 
+TestGui["test TC#531 메가시티 표는 놓은 기계가 필요 수 이상인 레시피 줄 기계 칸만 초록 글자다"] = function()
+  local _, r, gui, player = open_window()
+  local full = city_line("iron-gear-wheel", { kind = "production", name = "iron-gear-wheel", target = 10 })
+  full.machines, full.placed = 4, 4
+  local short = city_line("rail", { kind = "production", name = "rail", target = 10 })
+  short.machines, short.placed = 4, 3
+  local none = city_line("pipe", { kind = "production", name = "pipe", target = 10 })
+  gui.city_show(player, { rows = { full, short, none }, raw = {} })
+  local cells = rawget(r.city_table, "children")
+  lu.assertEquals(cells[8].style.font_color, { 0.5, 1, 0.5 })
+  lu.assertNil(cells[13].style.font_color)
+  lu.assertNil(cells[18].style.font_color)
+end
+
 TestGui["test TC#518 결과 목록은 결과마다 라벨 하나에 번호·종류·상태·사유를 담아 창 내용 폭에서 감는다"] = function()
   local _, r, gui, player = open_window()
   local reasons = { [1] = { "afl-reason.no-block" }, [2] = "" }
