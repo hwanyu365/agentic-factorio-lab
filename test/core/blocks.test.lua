@@ -152,6 +152,15 @@ TestBlocks["test TC#68 끈 영역에 진행 중 배치 작업의 블록이 있�
   lu.assertNotNil(blocks.get(map, 1, 0))
 end
 
+TestBlocks["test TC#546 비울 블록 항목이 없으면 nothing_to_clear 로 거부한다"] = function()
+  local map = {}
+  blocks.put(map, 5, 5, entry())
+  local removed, err = blocks.clear(map, list({ 0, 0 }, { 1, 0 }), function() return false end)
+  lu.assertNil(removed)
+  lu.assertEquals(err, { code = "nothing_to_clear" })
+  lu.assertNotNil(blocks.get(map, 5, 5))
+end
+
 local PLANNED = {
   { name = "assembling-machine-2", x = 0, y = 0, w = 3, h = 3 },
   { name = "inserter", x = 1, y = 3, w = 1, h = 1 },

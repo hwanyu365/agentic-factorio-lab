@@ -13,6 +13,7 @@ local PARAMS = {
   no_origin = {},
   invalid_pitch = { "min" },
   job_running = {},
+  nothing_to_clear = {},
   not_enough_blocks = { "needed", "candidates" },
   not_enough_clear_blocks = { "needed", "candidates", "skipped" },
   blocks_skipped = { "count" },
