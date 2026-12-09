@@ -307,12 +307,18 @@ TestLocale["test TC#550 모드 설정마다 en·ko 이름과 설명이 있다"] 
 end
 
 TestLocale["test TC#551 모드 아이템마다 en·ko 이름과 설명이 있다"] = function()
-  local names, kind = {}, nil
+  local ITEM_TYPES = { item = true, ["selection-tool"] = true }
+  local consts, names, kind = {}, {}, nil
   for line in io.lines("mod/data.lua") do
+    local c, v = line:match('^local%s+([%w_]+)%s*=%s*"([^"]+)"')
+    if c then consts[c] = v end
     kind = line:match('type%s*=%s*"([^"]+)"') or kind
-    if kind == "selection-tool" and line:match("name%s*=%s*TOOL") then names[#names + 1] = "afl-block-selector" end
+    local ref = line:match("name%s*=%s*([%w_]+)%s*,")
+    local lit = line:match('name%s*=%s*"([^"]+)"')
+    local name = lit or (ref and consts[ref])
+    if ITEM_TYPES[kind] and name then names[#names + 1] = name end
   end
-  lu.assertEquals(#names, 1)
+  lu.assertTrue(#names > 0)
   for _, lang in ipairs({ "en", "ko" }) do
     local path = "mod/locale/" .. lang .. "/locale.cfg"
     local title, desc = read_section(path, "item-name"), read_section(path, "item-description")
