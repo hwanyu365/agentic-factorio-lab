@@ -24,6 +24,7 @@ local state = require("directive.state")
 local udp = require("directive.udp")
 local bind = require("directive.bind")
 local progress = require("core.progress")
+local tech_queue = require("core.research")
 local consult = require("core.consult")
 local early = require("core.early")
 local steam = require("core.steam")
@@ -771,6 +772,17 @@ local function progress_inputs(force)
   return progress.researched(force.technologies), progress.production(flow), built
 end
 
+local function tech_lookup(force)
+  local techs = force.technologies
+  return function(name)
+    local t = techs[name]
+    if not t then return nil end
+    local pre = {}
+    for n in pairs(t.prerequisites) do pre[#pre + 1] = n end
+    return { researched = t.researched, trigger = t.prototype.research_trigger ~= nil, prerequisites = pre }
+  end
+end
+
 local function show_progress(player, keep)
   local researched, production, built = progress_inputs(player.force)
   local result = progress.evaluate(researched, production, built)
@@ -780,7 +792,10 @@ local function show_progress(player, keep)
     shown = progress.goals_at(index, researched, production, built)
     shown.index = index
   end
-  gui.show_progress(player, progress.view(result, shown))
+  local view = progress.view(result, shown)
+  local judged = shown or result
+  view.queue = tech_queue.button(judged.goals[judged.next], tech_lookup(player.force))
+  gui.show_progress(player, view)
   gui.set_consulted(player, player_data(player).consulted, CONSULT_FILE)
 end
 
@@ -1030,7 +1045,27 @@ local function city_fill(player, element)
   gui.message(player, "city_msg", text)
 end
 
+local function queue_research(player, element)
+  local force = player.force
+  local queued = {}
+  for _, t in ipairs(force.research_queue or {}) do queued[t.name] = true end
+  local plan = tech_queue.plan(element.tags.tech, tech_lookup(force), queued)
+  local added = 0
+  for _, name in ipairs(plan.order) do
+    if not force.add_research(name) then break end
+    added = added + 1
+  end
+  local text = { "" }
+  for i, n in ipairs(tech_queue.notices(plan, added)) do
+    local line = notice.localise(n)
+    player.print(line)
+    text[#text + 1] = i > 1 and { "", "\n", line } or line
+  end
+  gui.message(player, "queue_msg", text)
+end
+
 local CLICKS = {
+  ["afl-queue-research"] = queue_research,
   ["afl-pick-origin"] = function(player) give_tool(player, "grid_msg", "origin") end,
   ["afl-save-grid"] = save_grid,
   ["afl-pick-rails"] = function(player) give_tool(player, "grid_msg", "rails") end,

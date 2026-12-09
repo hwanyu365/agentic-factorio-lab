@@ -477,3 +477,10 @@ TestLocale["test TC#570 지시서 승인 체크에 툴팁이 달린다"] = funct
   tip_keys({ "approve-tip" })
   lu.assertStrContains(call_with('caption = { "afl-gui.approve" }'), 'tooltip = { "afl-gui.approve-tip" }')
 end
+
+TestLocale["test TC#597 연구 대기열 버튼 문구가 en·ko 에 있다"] = function()
+  for _, lang in ipairs({ "en", "ko" }) do
+    local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-gui")
+    for _, k in ipairs({ "queue-research", "queue-research-tip" }) do lu.assertNotNil(entries[k], lang .. " " .. k) end
+  end
+end

@@ -574,3 +574,26 @@ TestGui["test TC#590 6단계 시티블록 줄의 두 버튼이 격자·블록 �
   lu.assertTrue(r.tools.rail.visible)
   lu.assertFalse(r.tools.city.visible)
 end
+
+TestGui["test TC#597 다음 할 일 줄 옆 연구 대기열 버튼은 view.queue 가 있을 때만 있다"] = function()
+  local _, r, gui, player = open_window()
+  local function buttons()
+    local out = {}
+    local function walk(e)
+      for _, c in ipairs(rawget(e, "children") or {}) do
+        if c.name == "afl-queue-research" then out[#out + 1] = c end
+        walk(c)
+      end
+    end
+    walk(r.stage_goals)
+    return out
+  end
+  gui.show_progress(player, { title = "", goals = { "g1", "g2" }, next = 2, shown = 7, queue = "railway" })
+  local found = buttons()
+  lu.assertEquals(#found, 1)
+  lu.assertEquals(found[1].tags, { tech = "railway" })
+  lu.assertEquals(found[1].caption, { "afl-gui.queue-research" })
+  lu.assertEquals(found[1].tooltip, { "afl-gui.queue-research-tip" })
+  gui.show_progress(player, { title = "", goals = { "g1", "g2" }, next = 2, shown = 7 })
+  lu.assertEquals(#buttons(), 0)
+end
