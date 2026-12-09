@@ -115,6 +115,10 @@ function M.pend(p, directive, preview, source)
   return p.directive_seq
 end
 
+function M.drop(p)
+  p.directive = nil
+end
+
 function M.take(p, seq)
   local d = p.directive
   if not d or d.seq ~= seq then return nil end

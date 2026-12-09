@@ -375,6 +375,14 @@ function M.fill_preview(player, preview, seq)
   sync_hint(r)
 end
 
+-- 거부 메시지 아래 지난 결과 줄은 거부된 지시서의 결과처럼 읽힌다.
+function M.reject(player)
+  M.fill_preview(player, nil)
+  local r = refs(player.index)
+  if alive(r.results) then r.results.visible = false end
+  sync_hint(r)
+end
+
 function M.approved(player)
   local r = refs(player.index)
   local out = {}

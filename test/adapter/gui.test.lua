@@ -423,6 +423,20 @@ TestGui["test TC#520 결과 줄은 미리보기 항목이 없을 때만 보인�
   lu.assertTrue(r.results.visible)
 end
 
+TestGui["test TC#534 검사 거부는 미리보기를 비우고 실행 버튼을 끄며 지난 결과 줄을 숨긴다"] = function()
+  local _, r, gui, player = open_window()
+  local record = { results = { { index = 1, status = "ok" } } }
+  local function reason() return "" end
+  gui.fill_results(player, record, { "todo" }, reason)
+  gui.fill_preview(player, { { index = 1, type = "alert", approval = "button", text = "x" } }, 2)
+  gui.reject(player)
+  lu.assertEquals(#r.preview.children, 0)
+  lu.assertFalse(r.run.enabled)
+  lu.assertFalse(r.results.visible)
+  gui.fill_results(player, record, { "todo" }, reason)
+  lu.assertTrue(r.results.visible)
+end
+
 TestGui["test TC#521 재료 탭 빈 상태·세는 중 문구는 표 밖 한 줄이고 그동안 표는 숨는다"] = function()
   local _, r, gui, player = open_window()
   gui.fill_materials(player, {})

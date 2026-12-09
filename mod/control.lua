@@ -462,6 +462,8 @@ end
 local function inspect_directive(player, raw, source)
   local result = validate.inspect(raw, parse_json, directive_context(player))
   if not result.ok then
+    bind.drop(player_data(player))
+    gui.reject(player)
     local e = result.error
     local msg = { "", e.path ~= "" and (e.path .. " ") or "", { "afl-reason." .. e.reason } }
     gui.message(player, "directive_msg", msg)
