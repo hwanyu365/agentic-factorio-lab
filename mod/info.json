@@ -4,6 +4,6 @@
   "title": "Agentic Factorio Lab",
   "author": "hwanyu365",
   "factorio_version": "2.1",
-  "description": "Train city block planner for megabases.",
+  "description": "Guides a Nauvis run from the first minute to a megabase: stage goals and next steps, ratio calculators, and train city block blueprints.",
   "dependencies": ["base", "space-age"]
 }
