@@ -5697,3 +5697,109 @@ TestBlock["test TC#620 품목 결과 생산 블록 용량은 결과 적재 정�
   local slow = gen({ recipe = recipe(1, 2) })
   lu.assertNotEquals(block.limiting(slow.limits), "station")
 end
+
+local function acid_mining(o)
+  local tiles = {}
+  for x = 14, 75 do
+    for y = 14, 75 do
+      if not (o and o.hole and x >= 30 and x <= 45) then tiles[#tiles + 1] = { x = x, y = y } end
+    end
+  end
+  return F.mining({
+    target = o and o.target or 600,
+    resource = {
+      name = "uranium-ore", mining_time = 2, tiles = tiles, fluid_input = { name = "sulfuric-acid", amount = 10 },
+    },
+    pump = { name = "pump", speed = 1200 },
+    pipe = "pipe",
+    pipe_to_ground = { name = "pipe-to-ground", max = 10 },
+    enabled = o and o.enabled,
+    unlocked_by = o and o.unlocked_by,
+  })
+end
+
+local function fed_drills(input, entities)
+  local used, pipes, pumps, drills = {}, {}, {}, {}
+  for _, e in ipairs(entities) do
+    for i = e.x, e.x + e.w - 1 do
+      for j = e.y, e.y + e.h - 1 do
+        lu.assertNil(used[cell_key(i, j)], "overlap " .. e.name .. " " .. i .. "," .. j)
+        used[cell_key(i, j)] = true
+      end
+    end
+    if e.name == input.pipe then pipes[cell_key(e.x, e.y)] = true end
+    if e.name == input.pump.name then pumps[#pumps + 1] = e end
+    if e.name == input.drill.name then drills[#drills + 1] = e end
+  end
+  local seen, queue = {}, {}
+  for _, p in ipairs(pumps) do
+    for i = p.x - 1, p.x + p.w do
+      for j = p.y - 1, p.y + p.h do
+        if pipes[cell_key(i, j)] and not seen[cell_key(i, j)] then
+          seen[cell_key(i, j)] = true
+          queue[#queue + 1] = { i, j }
+        end
+      end
+    end
+  end
+  local w = input.drill.w
+  local fed, n, head = {}, 0, 1
+  local function reach(x, y)
+    local k = cell_key(x, y)
+    if pipes[k] and not seen[k] then
+      seen[k] = true
+      queue[#queue + 1] = { x, y }
+    end
+  end
+  local changed = true
+  while changed do
+    while head <= #queue do
+      local c = queue[head]
+      head = head + 1
+      for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do reach(c[1] + d[1], c[2] + d[2]) end
+    end
+    changed = false
+    for _, d in ipairs(drills) do
+      local k = cell_key(d.x, d.y)
+      local mid = d.y + 1
+      if not fed[k] and (seen[cell_key(d.x - 1, mid)] or seen[cell_key(d.x + w, mid)]
+        or fed[cell_key(d.x - w, d.y)] or fed[cell_key(d.x + w, d.y)]) then
+        fed[k], n, changed = true, n + 1, true
+        reach(d.x - 1, mid)
+        reach(d.x + w, mid)
+      end
+    end
+  end
+  return n, #drills, #pumps
+end
+
+TestBlock["test TC#622 채굴에 유체가 필요한 자원 블록은 서쪽 유체 하역 펌프에서 배관과 채굴기 좌우 연결로 모든 채굴기에 닿는다"] = function()
+  for i, o in ipairs({ {}, { hole = true }, { target = 100000 }, { target = 100000, hole = true } }) do
+    local input = acid_mining(o)
+    local plan = assert(block.generate(input))
+    local entities = plan.blocks[1].entities
+    local fed, total, pumps = fed_drills(input, entities)
+    lu.assertTrue(total > 0, "case " .. i)
+    lu.assertTrue(pumps > 0, "case " .. i)
+    lu.assertEquals(fed, total, "case " .. i)
+    assert_powered(input)
+    local stops = stops_of(entities)
+    lu.assertNotNil(stops[station.name("unload", "sulfuric-acid", "fluid")], "case " .. i)
+    lu.assertEquals(stops[station.name("unload", "sulfuric-acid", "fluid")].e.x, 2, "case " .. i)
+  end
+  local plain = F.mining({ target = 100000, pump = { name = "pump", speed = 1200 }, pipe = "pipe" })
+  local entities = assert(block.generate(plain)).blocks[1].entities
+  lu.assertEquals(count(entities, "pump"), 0)
+  lu.assertEquals(count(entities, "pipe"), 0)
+end
+
+TestBlock["test TC#623 채굴에 유체가 필요한 자원 블록은 펌프·배관이 잠겨 있으면 잠금 안내를 낸다"] = function()
+  for _, name in ipairs({ "pump", "pipe" }) do
+    local input = acid_mining(with_locked({ name }))
+    local plan, err = block.generate(input)
+    lu.assertNil(plan, name)
+    lu.assertEquals(err, { code = "locked", tech = "tech-" .. name }, name)
+    lu.assertEquals(block.unlock_error(input), err, name)
+  end
+  lu.assertNil(block.unlock_error(acid_mining()))
+end

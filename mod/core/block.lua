@@ -1941,6 +1941,26 @@ local function mining(input, f)
       end
     end
   end
+  local fluid_in = input.resource.fluid_input
+  if fluid_in then
+    local east, ys = {}, {}
+    for _, g in ipairs(plan.groups) do
+      for _, sl in ipairs(g.chosen) do
+        if not east[sl.y] then ys[#ys + 1] = sl.y end
+        east[sl.y] = math.max(east[sl.y] or sl.x, sl.x)
+      end
+    end
+    table.sort(ys)
+    if #ys > 0 then
+      lay:west_fluid(fluid_in.name, ys[#ys] + 1)
+      for _, y in ipairs(ys) do
+        for x = f.C - 1, east[y] - 1 do
+          if lay:free(x, y + 1, 1, 1) then lay:add(input.pipe, x, y + 1, 1, 1) end
+        end
+      end
+      lay:connect_column(f.C - 1, f.C + 1, ys[1])
+    end
+  end
   if f.fulgora then
     local rows = { f.L - 6 }
     if north_used then
@@ -2442,6 +2462,10 @@ function M.unlock_error(input)
   end
   if input.kind == "mining" then
     needs[#needs + 1] = input.drill.name
+    if input.resource.fluid_input then
+      needs[#needs + 1] = input.pump.name
+      needs[#needs + 1] = input.pipe
+    end
   else
     needs[#needs + 1] = input.recipe.name
     needs[#needs + 1] = input.machine.name
