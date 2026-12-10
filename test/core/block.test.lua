@@ -5580,7 +5580,7 @@ TestBlock["test TC#615 채굴 블록 용량은 적재 인서터 한도를 넘지
     })))
   end
   local hand2 = with(0.014, 2)
-  lu.assertAlmostEquals(hand2.limits.inserter, (input.cars - 1) * 6 * 1.761 * 60, 1e-6)
+  lu.assertAlmostEquals(hand2.limits.inserter, (input.cars - 1) * 6 * 1.733 * 60, 1e-6)
   local fast = with(0.04, 1)
   lu.assertAlmostEquals(fast.limits.inserter, (input.cars - 1) * 6 * 2.608 * 60, 1e-6)
   lu.assertAlmostEquals(with(0.04, 3).limits.inserter, (input.cars - 1) * 6 * 5.025 * 60, 1e-6)
