@@ -5586,6 +5586,17 @@ TestBlock["test TC#615 채굴 블록 용량은 적재 인서터 한도를 넘지
   local unknown = with(0.5, 1)
   lu.assertNil(unknown.limits.inserter)
   lu.assertAlmostEquals(unknown.capacity, unknown.limits.output, 1e-6)
+  local full = {}
+  for x = 0, 89 do
+    for y = 0, 89 do full[#full + 1] = { x = x, y = y } end
+  end
+  local big = assert(block.generate(F.mining({
+    target = 100000, belt = express, inserter_rotation = 0.014, inserter_hand = 1,
+    resource = { name = "iron-ore", mining_time = 1, tiles = full },
+  })))
+  lu.assertAlmostEquals(big.limits.inserter, 2 * load, 1e-6)
+  lu.assertTrue(big.capacity <= big.limits.inserter + 1e-6)
+  lu.assertTrue(count(big.blocks[1].entities, "electric-mining-drill") * 30 <= big.limits.inserter)
 end
 
 TestBlock["test TC#618 광석이 가득 찬 채굴 블록의 최대 계획은 북쪽·남쪽 적재 정거장을 두고 정거장마다 공급이 적재 한도 안이다"] = function()
