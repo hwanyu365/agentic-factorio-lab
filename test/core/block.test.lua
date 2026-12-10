@@ -6096,3 +6096,13 @@ TestBlock["test TC#633 재료 3종 블록의 계획 기계 수는 놓인 기계 
     lu.assertEquals(placed, plan.machines, input.recipe.name .. " " .. input.target)
   end
 end
+
+TestBlock["test TC#633 기계 수는 머리 행을 위 기계 한도로, 나머지를 남은 몫 속도로 세고 전제가 서지 않으면 평균으로 센다"] = function()
+  local s = { per_row = 10, k = 12, e = 6, head_e = 5, rest_e = 7 }
+  lu.assertEquals(block.production_machines(50, s), 10)
+  lu.assertEquals(block.production_machines(51, s), 11)
+  lu.assertEquals(block.production_machines(64, s), 12)
+  lu.assertEquals(block.production_machines(64, { per_row = 10, k = 9, e = 6, head_e = 5, rest_e = 7 }), 11)
+  lu.assertEquals(block.production_machines(64, { per_row = 10, k = 12, e = 6, head_e = 5, rest_e = 0 }), 11)
+  lu.assertEquals(block.production_machines(64, { per_row = 10, k = 12, e = 6 }), 11)
+end

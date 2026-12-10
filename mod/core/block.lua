@@ -931,8 +931,9 @@ end
 -- 용량이 줄 한도의 합이면 나눗셈 오차로 한 대가 더 세어져 그 줄 한도를 넘는다.
 local function machines_for(amount, e) return math.ceil(amount / e - 1e-9) end
 
-local function production_machines(amount, s)
-  if not s.head_e then return machines_for(amount, s.e) end
+-- 머리 행이 줄 기계 수 k 에 걸리거나 나머지 행 속도가 양수가 아니면 행을 나눠 세는 전제가 서지 않는다 (D#234).
+function M.production_machines(amount, s)
+  if not (s.head_e and s.rest_e and s.rest_e > 0 and s.k >= s.per_row) then return machines_for(amount, s.e) end
   if amount <= s.per_row * s.head_e + 1e-9 then return machines_for(amount, s.head_e) end
   return s.per_row + machines_for(amount - s.per_row * s.head_e, s.rest_e)
 end
@@ -1004,10 +1005,9 @@ local function production_limits(input, f, s, per_machine)
     s.k = math.max(1, math.floor(half / math.min(per_machine, inserter_max or per_inserter or math.huge, half)))
     output = math.min(math.min(s.per_row, s.k) * s.e, half) + math.min(math.min(machines - s.per_row, s.k) * s.e, half)
     -- 기계는 머리 행(첫 열 쌍 위 행)부터 놓인다 → 재료 3종 블록은 머리 행과 나머지 행의 속도를 따로 센다 (D#234).
-    if head_rate and machines > s.per_row and s.k >= s.per_row then
-      local head_e = math.min(head_rate, half)
-      local rest_e = (machines * s.e - s.per_row * head_e) / (machines - s.per_row)
-      if rest_e > 0 then s.head_e, s.rest_e = head_e, rest_e end
+    if head_rate and machines > s.per_row then
+      s.head_e = math.min(head_rate, half)
+      s.rest_e = (machines * s.e - s.per_row * s.head_e) / (machines - s.per_row)
     end
   end
   local loaded = not out and load_limit(input, f)
@@ -1488,10 +1488,10 @@ end
 -- 후보 틀은 용량만으로 고른다 → 블록 건물 목록은 고른 후보 하나만 만든다 (NFR#4).
 local function production_build(f, z)
   local input, s, capacity, count, stage = z.input, z.s, z.capacity, z.count, z.input.stage
-  local full = production_machines(capacity, s)
+  local full = M.production_machines(capacity, s)
   local blocks = {}
   local shared
-  local last = production_machines(input.target - (count - 1) * capacity, s)
+  local last = M.production_machines(input.target - (count - 1) * capacity, s)
   for i = 1, count do
     if i == count and last ~= full then
       blocks[i] = build_production(input, f, s, last)
