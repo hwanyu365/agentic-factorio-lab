@@ -6125,10 +6125,12 @@ TestBlock["test TC#635 고체 재료가 있는 유체 결과 블록은 기계 �
 end
 
 TestBlock["test TC#636 2단 블록의 사이 인서터는 한 바퀴에 손 크기만큼 옮긴다"] = function()
-  for _, c in ipairs({ { 0.014, 1 }, { 0.014, 3 }, { 0.04, 2 } }) do
+  for _, c in ipairs({ { 0.014, 1 }, { 0.014, 3 }, { 0.02, 1 }, { 0.04, 2 } }) do
     local plan = assert(block.generate(staged({ inserter_rotation = c[1], inserter_hand = c[2] })))
     local machines = plan.limits.machine / plan.per_machine
     local transfer = c[2] * c[1] * 60 / 3 * 60
-    lu.assertTrue(plan.limits.inserter <= machines * transfer + 1e-9, "rotation " .. c[1] .. " hand " .. c[2])
+    lu.assertAlmostEquals(plan.limits.inserter, machines * transfer, 1e-6, "rotation " .. c[1] .. " hand " .. c[2])
   end
+  local bulk = assert(block.generate(staged({ inserter_rotation = 0.04, inserter_hand = 2 })))
+  lu.assertTrue(bulk.per_machine < 2 * 0.04 * 60 / 3 * 60)
 end
