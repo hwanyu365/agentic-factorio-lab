@@ -131,6 +131,15 @@ TestBlock["test TC#20 풀고라 블록의 모든 건물이 피뢰 범위 안에 
   covered_by_rods(F.production({ planet = "fulgora", target = 60 }))
   covered_by_rods(F.production({ planet = "fulgora", target = 1000, recipe = circuit() }))
   covered_by_rods(F.mining({ planet = "fulgora" }))
+  local full = {}
+  for x = 0, 89 do
+    for y = 0, 89 do full[#full + 1] = { x = x, y = y } end
+  end
+  local two = F.mining({
+    planet = "fulgora", target = 100000, resource = { name = "iron-ore", mining_time = 1, tiles = full },
+  })
+  lu.assertEquals(count(assert(block.generate(two)).blocks[1].entities, two.stop), 2)
+  covered_by_rods(two)
   covered_by_rods(F.fluid({ recipe = F.explosives(), planet = "fulgora" }))
   covered_by_rods(F.fluid({ recipe = F.sulfuric_acid(), planet = "fulgora" }))
 end
@@ -140,9 +149,7 @@ TestBlock["test TC#20 풀고라가 아니면 피뢰침을 놓지 않는다"] = f
   lu.assertEquals(count(plan.blocks[1].entities, "lightning-rod"), 0)
 end
 
-TestBlock["test TC#45 채굴 블록은 자원 칸이 채굴 범위에 있는 자리에만 채굴기를 놓는다"] = function()
-  local input = F.mining({ target = 900 })
-  local plan = assert(block.generate(input))
+local function drills_on_resource(input, plan)
   local tiles = {}
   for _, t in ipairs(input.resource.tiles) do tiles[t.x .. "," .. t.y] = true end
   local drills = 0
@@ -159,9 +166,20 @@ TestBlock["test TC#45 채굴 블록은 자원 칸이 채굴 범위에 있는 자
       lu.assertTrue(found)
     end
   end
+  return drills
+end
+
+TestBlock["test TC#45 채굴 블록은 자원 칸이 채굴 범위에 있는 자리에만 채굴기를 놓는다"] = function()
+  local input = F.mining({ target = 900 })
+  local plan = assert(block.generate(input))
+  local drills = drills_on_resource(input, plan)
   lu.assertTrue(drills > 0)
   lu.assertEquals(plan.capacity, math.min(plan.limits.machine, 900))
   lu.assertEquals(drills, math.ceil(plan.capacity / 30))
+  local big = F.mining({ target = 100000 })
+  local split = assert(block.generate(big))
+  lu.assertEquals(count(split.blocks[1].entities, big.stop), 2)
+  lu.assertEquals(drills_on_resource(big, split), math.ceil(split.capacity / 30))
   lu.assertTrue(plan.limits.machine >= plan.capacity)
 end
 
