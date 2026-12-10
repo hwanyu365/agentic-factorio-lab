@@ -257,3 +257,12 @@ TestControl["test TC#632 격자 저장 함수는 저장 안내를 block.saved_no
   lu.assertTrue(wired)
   lu.assertFalse(plain)
 end
+
+TestControl["test TC#634 블록 배치는 착지 판정 함수로 다시 놓을 자리와 지울지를 정한다"] = function()
+  local place = {}
+  for line in io.lines("mod/adapter/place.lua") do place[#place + 1] = line end
+  local first = "  local next_step = export.landing_next(group.items, landed(built), group.anchor, false)"
+  lu.assertTrue(has_line(place, first))
+  lu.assertTrue(has_line(place, "    built = place_at(job, bp, next_step.retry)"))
+  lu.assertTrue(has_line(place, "    next_step = export.landing_next(group.items, landed(built), group.anchor, true)"))
+end
