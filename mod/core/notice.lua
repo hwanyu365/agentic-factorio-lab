@@ -49,6 +49,7 @@ local PARAMS = {
   preview_too_many = { "count" },
   preview_no_grid = {},
   grid_saved = {},
+  grid_saved_four = { "min" },
   rails_placed = { "count" },
   rails_skipped = { "count" },
   blocked = { "edge" },

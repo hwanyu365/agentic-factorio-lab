@@ -5991,3 +5991,14 @@ TestBlock["test TC#629 거르는 분배기의 필터·출력 우선이 청사진
     lu.assertNotNil(text:find("\nbyproduct_east=", 1, true), lang .. " byproduct_east")
   end
 end
+
+TestBlock["test TC#632 격자 저장 안내는 피치가 재료 4종 최소 피치보다 작으면 grid_saved_four 다"] = function()
+  lu.assertEquals(block.saved_notice({ pitch = 100, cars = 5, car_gap = 7 }), { code = "grid_saved_four", min = 166 })
+  lu.assertEquals(block.saved_notice({ pitch = 164, cars = 5, car_gap = 7 }), { code = "grid_saved_four", min = 166 })
+  lu.assertEquals(block.saved_notice({ pitch = 166, cars = 5, car_gap = 7 }), { code = "grid_saved" })
+  lu.assertEquals(block.saved_notice({ pitch = 200, cars = 5, car_gap = 7 }), { code = "grid_saved" })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local text = io.open("mod/locale/" .. lang .. "/locale.cfg"):read("*a")
+    lu.assertNotNil(text:find("\ngrid_saved_four=", 1, true), lang .. " grid_saved_four")
+  end
+end
