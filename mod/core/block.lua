@@ -266,7 +266,8 @@ function Layout:station(role, item, opts)
   local extra = opts.filter and { filter = opts.filter } or nil
   for _, s in ipairs(spans) do
     for x = s[1], s[2] do
-      put(input.inserter, x, ins_y, 1, 1, (opts.east or (north and role == "load")) and "south" or "north", extra)
+      local pick = (north and role == "load") or (opts.east and role ~= "load")
+      put(input.inserter, x, ins_y, 1, 1, pick and "south" or "north", extra)
     end
   end
   if opts.west or opts.east then
@@ -328,6 +329,21 @@ function Layout:east_unload(item, trunk_x, first_pole_y, first_row_last, fourth,
       self:pole(L - 5, y + 1)
     end
   end
+  self:pole(first_row_last, first_pole_y)
+  self:connect_row(first_pole_y, first_row_last, L - 5)
+end
+
+-- 둘째 결과는 결과 간선 끝 분배기 동쪽 출력에서 x = L − 5 열로 정거장 옆을 올라 적재 인서터 행 바로 남쪽에서 x = L − 4 열로 들어간다 (D#231).
+function Layout:east_load(item, trunk_x, first_pole_y, first_row_last)
+  local f = self.f
+  local L, C = f.L, f.C
+  local _, first, last = self:station("load", item, { east = true })
+  local top, bottom = L - last - 1, L - first - 1
+  for x = trunk_x + 1, L - 6 do self:belt(x, L - 6, "east") end
+  for y = bottom + 2, L - 6 do self:belt(L - 5, y, "north") end
+  self:belt(L - 5, bottom + 1, "east")
+  for y = top, bottom + 1 do self:belt(L - 4, y, "north") end
+  for _, y in ipairs(self:row_xs(C + 1, bottom)) do self:pole(L - 5, y) end
   self:pole(first_row_last, first_pole_y)
   self:connect_row(first_pole_y, first_row_last, L - 5)
 end
@@ -973,7 +989,15 @@ local function production_limits(input, f, s, per_machine)
     s.k = math.max(1, math.floor(half / math.min(per_machine, inserter_max or per_inserter or math.huge, half)))
     output = math.min(math.min(s.per_row, s.k) * s.e, half) + math.min(math.min(machines - s.per_row, s.k) * s.e, half)
   end
-  if not out then low(load_limit(input, f)) end
+  local loaded = not out and load_limit(input, f)
+  local sp = input.split
+  if loaded and sp then
+    -- 남쪽 정거장은 첫 결과만, 동쪽 정거장은 둘째 결과만 싣는다 → 합친 결과 기준 한도로 바꾼다.
+    low(loaded * (sp.a + sp.b) / sp.a)
+    low(loaded * (sp.a + sp.b) / sp.b)
+  elseif loaded then
+    low(loaded)
+  end
   return {
     machine = machines * per_machine,
     output = output,
@@ -1340,7 +1364,14 @@ local function build_production(input, f, s, machines)
     end
     for x = pump_x, trunk_out - 1 do lay:add(input.pipe, x, south_pole_y + 1, 1, 1) end
   else
-    for y = s.top, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
+    local sy = input.split and f.L - 7
+    for y = s.top, f.L - 4 do
+      if y ~= sy then lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
+    end
+    if sy then
+      lay:add(input.splitter, trunk_out, sy, 2, 1, "south",
+        { split_filter = input.split.item, output_priority = "left" })
+    end
   end
   if two then
     local right = f.C
@@ -1389,10 +1420,11 @@ local function build_production(input, f, s, machines)
     -- 용해 블록의 첫 전주 행 (C − 1, C) 칸은 서쪽 하역 벨트라 한 행 아래에서 잇는다.
     lay:west_unload(west_item, second and west_item, melt and first_pole_y + 1 or first_pole_y)
   end
+  if input.split then lay:east_load(input.split.item, trunk_out, first_pole_y, first_row_last) end
   if f.fulgora then
     local rows = { 5, f.L - 6 }
     for k = 0, s.pairs do rows[#rows + 1] = f.C + k * s.unit end
-    lay:rods(rows, { 5, (s.three or s.single or (fluid and fluid.east)) and f.L - 7 or nil })
+    lay:rods(rows, { 5, (s.three or s.single or (fluid and fluid.east) or input.split) and f.L - 7 or nil })
   end
   return { entities = lay.entities, tracks = lay.tracks }
 end
@@ -1460,7 +1492,8 @@ end
 -- 많이 드는 재료를 재료 3종 틀의 벨트 A 두 줄에 나눠 싣고 적게 드는 재료를 벨트 B 에 싣는다 (D#110).
 local function two_belt_input(input)
   local recipe = input.recipe
-  if #recipe.ingredients ~= 2 or fluid_kind(input) ~= nil or not (input.long_inserter and input.underground) then
+  if #recipe.ingredients ~= 2 or input.split or fluid_kind(input) ~= nil then return nil end
+  if not (input.long_inserter and input.underground) then
     return nil
   end
   if not (input.enabled[input.long_inserter.name] and input.enabled[input.underground.name]) then return nil end
@@ -1554,7 +1587,53 @@ local function beacon_input(input)
   return out
 end
 
+-- 두 결과를 수량 A + B 인 결과 하나로 보고 계산한다 → 빼는 인서터·결과 간선이 두 결과를 함께 나른다 (D#231).
+local function split_input(input)
+  local recipe = input.recipe
+  if #recipe.results ~= 2 or #recipe.ingredients > 2 then return nil end
+  for _, list in ipairs({ recipe.ingredients, recipe.results }) do
+    for _, i in ipairs(list) do
+      if i.type ~= "item" or i.spoils then return nil end
+    end
+  end
+  local a, b = recipe.results[1], recipe.results[2]
+  for _, i in ipairs(recipe.ingredients) do
+    if i.name == a.name or i.name == b.name then return nil end
+  end
+  local total = a.amount + b.amount
+  local merged = {}
+  for k, v in pairs(recipe) do merged[k] = v end
+  merged.results = { { type = "item", name = a.name, amount = total } }
+  local out = {}
+  for k, v in pairs(input) do out[k] = v end
+  out.recipe = merged
+  out.target = input.target * total / a.amount
+  out.split = { item = b.name, a = a.amount, b = b.amount }
+  return out
+end
+
+local function unsplit(plan, input, sp)
+  local share = sp.a / (sp.a + sp.b)
+  local limits = {}
+  for k, v in pairs(plan.limits) do limits[k] = v * share end
+  plan.limits = limits
+  plan.capacity = plan.capacity * share
+  plan.per_machine = plan.per_machine * share
+  plan.byproduct_east = { icon = "[item=" .. sp.item .. "]", rate = input.target * sp.b / sp.a }
+  return plan
+end
+
+local production_core
+
 local function production(input, f)
+  local split = split_input(input)
+  if not split then return production_core(input, f) end
+  local plan, err = production_core(split, f)
+  if not plan then return nil, err end
+  return unsplit(plan, input, split.split)
+end
+
+production_core = function(input, f)
   local chain = refinery_of(input)
   if chain then return refinery(input, f, chain) end
   local staged = stage_input(input)

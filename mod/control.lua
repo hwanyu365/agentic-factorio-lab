@@ -192,6 +192,11 @@ local function production_plan(player, request, base)
 end
 
 local function stage_line(plan)
+  if plan.byproduct_east then
+    return { "", "\n", notice.localise({
+      code = "byproduct_east", item = plan.byproduct_east.icon, rate = fmt(plan.byproduct_east.rate),
+    }) }
+  end
   if plan.byproduct then
     return { "", "\n", notice.localise({
       code = "byproduct", item = plan.byproduct.icon, rate = fmt(plan.byproduct.rate),
@@ -353,6 +358,10 @@ local function show_upgrades(player)
 end
 
 local function ghost_filters(ghost)
+  if ghost.ghost_type == "splitter" then
+    if not ghost.splitter_filter then return nil end
+    return { split = ghost.splitter_filter, priority = ghost.splitter_output_priority }
+  end
   if ghost.ghost_type ~= "inserter" or not ghost.use_filters then return nil end
   local out = {}
   for i = 1, ghost.filter_slot_count do out[i] = ghost.get_filter(i) end
@@ -361,6 +370,11 @@ end
 
 local function set_filters(e, filters)
   if not (e and filters) then return e end
+  if filters.split then
+    e.splitter_filter = filters.split
+    e.splitter_output_priority = filters.priority
+    return e
+  end
   e.use_filters = true
   for i, f in pairs(filters) do e.set_filter(i, f) end
   return e

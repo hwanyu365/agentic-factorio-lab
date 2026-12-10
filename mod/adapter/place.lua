@@ -31,6 +31,10 @@ function M.bp_entity(i, e)
     b.items = { { id = { name = e.modules.name }, items = { in_inventory = at } } }
   end
   if e.type then b.type = e.type end
+  if e.split_filter then
+    b.filter = { name = e.split_filter }
+    b.output_priority = e.output_priority
+  end
   if e.filter then
     b.use_filters = true
     b.filters = { { index = 1, name = e.filter } }
