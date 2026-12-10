@@ -3899,8 +3899,9 @@ TestBlock["test TC#225 재료 3종 블록 용량은 재료마다 한 줄이고 �
   local pairs_ = math.floor((90 - 2 * 14) / (2 * 3 + 8))
   lu.assertEquals(plan.limits.input, 1200)
   lu.assertAlmostEquals(plan.limits.machine, pairs_ * 2 * per_row * 6.25, 1e-6)
-  local upper = math.min(2.5, 2.73 * 2 / 5, 1.2 * 2 / 1) * 60
-  local lower = math.min(2.5, 2.73 * 2 / 1, 1.2 * 2 / 5) * 60
+  local pm = 6.25 / 60
+  local upper = math.min(pm, 2.5, 2.73 * 2 / 5, 1.2 * 2 / 1) * 60
+  local lower = math.min(pm, 2.5, 2.73 * 2 / 1, 1.2 * 2 / 5) * 60
   lu.assertAlmostEquals(plan.limits.inserter, pairs_ * per_row * (upper + lower), 1e-6)
   local l = plan.limits
   lu.assertEquals(plan.capacity, math.min(l.machine, l.output, l.input, l.inserter))
@@ -3908,15 +3909,15 @@ TestBlock["test TC#225 재료 3종 블록 용량은 재료마다 한 줄이고 �
   plan = assert(block.generate(three_turbo({
     long_inserter = { name = "long-handed-inserter", rotation = 0.02, hand = 3 },
   })))
-  upper = math.min(2.5, 2.73 * 2 / 5, 3.4 * 2 / 1) * 60
-  lower = math.min(2.5, 2.73 * 2 / 1, 3.4 * 2 / 5) * 60
+  upper = math.min(pm, 2.5, 2.73 * 2 / 5, 3.4 * 2 / 1) * 60
+  lower = math.min(pm, 2.5, 2.73 * 2 / 1, 3.4 * 2 / 5) * 60
   lu.assertAlmostEquals(plan.limits.inserter, pairs_ * per_row * (upper + lower), 1e-6)
 
   plan = assert(block.generate(three_turbo({
     long_inserter = { name = "long-handed-inserter", rotation = 0.03, hand = 1 },
   })))
-  upper = math.min(2.5, 2.73 * 2 / 5) * 60
-  lower = math.min(2.5, 2.73 * 2 / 1) * 60
+  upper = math.min(pm, 2.5, 2.73 * 2 / 5) * 60
+  lower = math.min(pm, 2.5, 2.73 * 2 / 1) * 60
   lu.assertAlmostEquals(plan.limits.inserter, pairs_ * per_row * (upper + lower), 1e-6)
 
   plan = assert(block.generate(three_turbo({
@@ -4097,8 +4098,9 @@ TestBlock["test TC#330 재료 4종 블록 용량은 재료마다 한 줄이고 �
   local per_row = math.floor((L - 2 * 14 - 2) / 3) - 1
   local pairs_ = math.floor((L - 2 * 14) / (2 * 3 + 8))
   lu.assertEquals(plan.limits.input, 1800 / 3)
-  local upper = math.min(2.5, 2.73 / 5, 1.2 / 2) * 60
-  local lower = math.min(2.5, 2.73 / 2, 1.2 / 5) * 60
+  local pm = 1.25 / 20
+  local upper = math.min(pm, 2.5, 2.73 / 5, 1.2 / 2) * 60
+  local lower = math.min(pm, 2.5, 2.73 / 2, 1.2 / 5) * 60
   lu.assertAlmostEquals(plan.limits.inserter, pairs_ * per_row * (upper + lower), 1e-6)
 end
 
@@ -6000,5 +6002,67 @@ TestBlock["test TC#632 격자 저장 안내는 피치가 재료 4종 최소 피�
   for _, lang in ipairs({ "en", "ko" }) do
     local text = io.open("mod/locale/" .. lang .. "/locale.cfg"):read("*a")
     lu.assertNotNil(text:find("\ngrid_saved_four=[^\n]*__1__"), lang .. " grid_saved_four")
+  end
+end
+
+local function production_pack(target)
+  return F.three({
+    target = target,
+    recipe = {
+      name = "production-science-pack", energy = 21, enabled = true,
+      ingredients = {
+        { type = "item", name = "rail", amount = 30 },
+        { type = "item", name = "electric-furnace", amount = 1 },
+        { type = "item", name = "productivity-module", amount = 1 },
+      },
+      results = { { type = "item", name = "production-science-pack", amount = 3 } },
+    },
+    inserter_rotation = 0.014, inserter_hand = 1,
+  })
+end
+
+-- 위 행 기계는 넣는 쪽(롱 인서터가 있는 행)이 기계 바로 아래이고, 아래 행 기계는 바로 위다.
+local function row_rates(input, entities, upper, lower)
+  local long = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.long_inserter.name then long[e.y] = long[e.y] or {}; long[e.y][e.x] = true end
+  end
+  local function near(y, x0, w)
+    for x = x0, x0 + w - 1 do
+      if long[y] and long[y][x] then return true end
+    end
+    return false
+  end
+  local sum, ups, downs = 0, 0, 0
+  for _, e in ipairs(entities) do
+    if e.name == input.machine.name then
+      if near(e.y + e.h, e.x, e.w) then
+        sum, ups = sum + upper, ups + 1
+      else
+        sum, downs = sum + lower, downs + 1
+      end
+    end
+  end
+  return sum, ups, downs
+end
+
+TestBlock["test TC#633 재료 3종 블록은 위·아래 행 속도를 제작 속도로 자른 뒤 놓인 기계의 합이 목표 이상이 되게 기계를 센다"] = function()
+  local pm = 0.75 / 21 * 3 * 60
+  local upper = math.min(pm, 0.93 * 3 / 31 * 60, 1.2 * 3 / 1 * 60)
+  local lower = math.min(pm, 0.93 * 3 / 1 * 60, 1.2 * 3 / 31 * 60)
+  for _, target in ipairs({ 30, 90, 150, 400 }) do
+    local input = production_pack(target)
+    local plan = assert(block.generate(input))
+    local made = 0
+    local ups_all = 0
+    for _, b in ipairs(plan.blocks) do
+      local sum, ups = row_rates(input, b.entities, upper, lower)
+      made = made + sum
+      ups_all = ups_all + ups
+    end
+    lu.assertTrue(ups_all > 0, "target " .. target)
+    lu.assertTrue(made >= target - 1e-6, "target " .. target .. " made " .. made)
+    local full = row_rates(input, plan.blocks[1].entities, upper, lower)
+    if plan.blocks_needed > 1 then lu.assertTrue(plan.capacity <= full + 1e-6, "capacity " .. target) end
   end
 end

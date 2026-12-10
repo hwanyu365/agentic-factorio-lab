@@ -898,7 +898,7 @@ local function pick_rate(list, hand, lane)
 end
 
 -- 위쪽 기계는 A(첫째·둘째 재료)를 넣는 인서터, B(셋째 재료)를 롱 인서터로 받고 아래쪽 기계는 그 반대다.
-local function three_limit(input, ings, per_output)
+local function three_limit(input, ings, per_output, per_machine)
   local lane = input.belt.speed * 240
   local long = input.long_inserter
   local t = HAND[input.inserter_rotation]
@@ -911,9 +911,11 @@ local function three_limit(input, ings, per_output)
   end
   local a, b = ings[1].amount + ings[2].amount, ings[3].amount + (ings[4] and ings[4].amount or 0)
   local function rate(r, need) return r and r * per_output / need or math.huge end
-  local upper = math.min(drop, rate(near, a), rate(far, b))
-  local lower = math.min(drop, rate(near, b), rate(far, a))
-  return (upper + lower) / 2 * 60, math.max(upper, lower) * 60
+  -- 빠른 행이 제작 속도에 걸려도 느린 행을 메우지 못한다 → 행마다 제작 속도로 자른 뒤 평균한다 (D#234).
+  local cap = per_machine / 60
+  local upper = math.min(drop, rate(near, a), rate(far, b), cap)
+  local lower = math.min(drop, rate(near, b), rate(far, a), cap)
+  return (upper + lower) / 2 * 60, math.max(upper, lower) * 60, upper * 60
 end
 
 -- 넣는 인서터는 재료마다 따로 집고, 사이 인서터는 기계에서 집어 기계에 넣으므로 벨트 줄·놓기 한도가 없다.
@@ -928,6 +930,13 @@ end
 
 -- 용량이 줄 한도의 합이면 나눗셈 오차로 한 대가 더 세어져 그 줄 한도를 넘는다.
 local function machines_for(amount, e) return math.ceil(amount / e - 1e-9) end
+
+local function production_machines(amount, s)
+  if not s.head_e then return machines_for(amount, s.e) end
+  local head = math.min(s.per_row, s.k)
+  if amount <= head * s.head_e + 1e-9 then return machines_for(amount, s.head_e) end
+  return head + machines_for(amount - head * s.head_e, s.rest_e)
+end
 
 -- 적재 인서터는 화차 칸 6칸마다 하나씩이고 두 줄 벨트에서 집는다 → 놓기는 화차라 한도가 없다.
 local function load_limit(input, f)
@@ -970,9 +979,9 @@ local function production_limits(input, f, s, per_machine)
   -- 유체 블록의 고체 재료와 재료 2종 블록의 재료는 재료마다 벨트 한 줄에 실린다.
   local lanes = ((#recipe.ingredients == 1 and not (s.fluid and s.fluid.fluid)) or one) and 2 or 1
   local out = s.fluid and s.fluid.out
-  local per_inserter, inserter_max
+  local per_inserter, inserter_max, head_rate
   if s.three then
-    per_inserter, inserter_max = three_limit(input, solids, per_output)
+    per_inserter, inserter_max, head_rate = three_limit(input, solids, per_output, per_machine)
   elseif s.stage then
     per_inserter = stage_limit(input, solids, per_output)
   elseif not (out and not s.fluid.solid) then
@@ -995,6 +1004,11 @@ local function production_limits(input, f, s, per_machine)
     s.e = math.min(per_machine, per_inserter or math.huge, half)
     s.k = math.max(1, math.floor(half / math.min(per_machine, inserter_max or per_inserter or math.huge, half)))
     output = math.min(math.min(s.per_row, s.k) * s.e, half) + math.min(math.min(machines - s.per_row, s.k) * s.e, half)
+    -- 기계는 머리 행(첫 열 쌍 위 행)부터 놓인다 → 재료 3종 블록은 머리 행과 나머지 행의 속도를 따로 센다 (D#234).
+    if head_rate and machines > s.per_row then
+      s.head_e = math.min(head_rate, half)
+      s.rest_e = (machines * s.e - s.per_row * s.head_e) / (machines - s.per_row)
+    end
   end
   local loaded = not out and load_limit(input, f)
   local sp = input.split
@@ -1474,10 +1488,10 @@ end
 -- 후보 틀은 용량만으로 고른다 → 블록 건물 목록은 고른 후보 하나만 만든다 (NFR#4).
 local function production_build(f, z)
   local input, s, capacity, count, stage = z.input, z.s, z.capacity, z.count, z.input.stage
-  local full = machines_for(capacity, s.e)
+  local full = production_machines(capacity, s)
   local blocks = {}
   local shared
-  local last = machines_for(input.target - (count - 1) * capacity, s.e)
+  local last = production_machines(input.target - (count - 1) * capacity, s)
   for i = 1, count do
     if i == count and last ~= full then
       blocks[i] = build_production(input, f, s, last)
