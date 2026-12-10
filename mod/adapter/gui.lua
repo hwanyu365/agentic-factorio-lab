@@ -27,6 +27,7 @@ local STAGES = progress.STAGES
 local window = require("core.window")
 local form = require("core.form")
 local city_plan = require("core.city")
+local notice = require("core.notice")
 
 local function refs(player_index)
   storage.players[player_index] = storage.players[player_index] or {}
@@ -492,7 +493,7 @@ function M.directive_raw(player)
   return alive(r.directive_text) and r.directive_text.text or ""
 end
 
-local function fmt(v) return v and string.format("%.1f", v) or "-" end
+local function fmt(v) return v and notice.fmt(v) or "-" end
 
 local function row_caption(row)
   local out = { "", { "afl-gui.upgrade-block", row.bx, row.by } }

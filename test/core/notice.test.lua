@@ -30,3 +30,12 @@ TestNotice["test TC#502 재료 줄은 재료 2개마다 줄을 바꾸고 같은 
   lu.assertEquals(notice.ingredients(list),
     { "afl-notice.ingredients", { "", rate(1), "  ", rate(2), "\n", rate(3) } })
 end
+
+TestNotice["test TC#631 분당 양은 소수 한 자리이고 0 보다 크고 0.05 미만이면 유효 숫자 두 자리다"] = function()
+  for _, c in ipairs({
+    { 0, "0.0" }, { 0.05, "0.1" }, { 1200.26, "1200.3" }, { 60, "60.0" },
+    { 0.035, "0.035" }, { 0.00123, "0.0012" }, { 0.049, "0.049" },
+  }) do
+    lu.assertEquals(notice.fmt(c[1]), c[2], tostring(c[1]))
+  end
+end
