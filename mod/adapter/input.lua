@@ -493,6 +493,14 @@ local function cracking(force, recipe, items, keep, views)
   return out
 end
 
+local function inserter_speed(input, force)
+  local ins = prototypes.entity[input.inserter]
+  local bonus = ins.bulk and force.bulk_inserter_capacity_bonus or force.inserter_stack_size_bonus
+  input.inserter_rotation = ins.get_inserter_rotation_speed()
+  input.inserter_hand = 1 + ins.inserter_stack_size_bonus + bonus
+  input.inserter_belt_stack = force.belt_stack_size_bonus > 0 and (ins.inserter_max_belt_stack_size or 1) > 1
+end
+
 function M.production(force, surface, cfg, request)
   local proto = prototypes.recipe[request.recipe]
   if not proto then return nil, { code = "no_recipe" } end
@@ -513,11 +521,7 @@ function M.production(force, surface, cfg, request)
   input.machine = m
   add_buildings(input, { m.name }, items)
   input.research_prod = r.productivity_bonus
-  local ins = prototypes.entity[input.inserter]
-  local bonus = ins.bulk and force.bulk_inserter_capacity_bonus or force.inserter_stack_size_bonus
-  input.inserter_rotation = ins.get_inserter_rotation_speed()
-  input.inserter_hand = 1 + ins.inserter_stack_size_bonus + bonus
-  input.inserter_belt_stack = force.belt_stack_size_bonus > 0 and (ins.inserter_max_belt_stack_size or 1) > 1
+  inserter_speed(input, force)
   input.long_inserter = long_inserter(force, items)
   if input.long_inserter then add_buildings(input, { input.long_inserter.name }, items) end
   input.enabled[proto.name] = r.enabled
@@ -580,6 +584,7 @@ function M.mining(force, surface, cfg, request)
   add_buildings(input, { drill.name }, items)
   input.resource = mined(res)
   input.mining_prod = force.mining_drill_productivity_bonus
+  inserter_speed(input, force)
   if input.resource.fluid and not fluid_buildings(input, items) then return nil, { code = "no_machine" } end
   return input
 end

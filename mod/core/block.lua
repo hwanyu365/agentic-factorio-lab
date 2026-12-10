@@ -809,6 +809,8 @@ end
 local HAND = {
   [0.014] = {
     pick = { 0.93, 1.87, 2.2, 3.2 },
+    -- 화차 적재, 벨트 한 줄만 찬 경우. 채굴 블록은 한 줄이 첫 열 쌍 한 행만 받아 정거장 앞 벨트가 한쪽으로 기운다 (D#225).
+    load = { 0.869, 1.761, 2.267 },
     drop = {
       { 0.03125, { 0.87, 1.73, 2.3, 2.8 } },
       { 0.0625, { 0.87, 1.67, 2.4, 3.07 } },
@@ -1777,6 +1779,14 @@ function M.drill_rate(input, amount)
   return input.drill.speed * (1 + prod) / r.mining_time * (r.per_cycle or 1) * yield * 60
 end
 
+-- 적재 인서터는 화차 칸 6칸마다 하나씩이고 두 줄 벨트에서 집는다 → 놓기는 화차라 한도가 없다.
+local function load_limit(input, f)
+  local t = HAND[input.inserter_rotation]
+  if not (t and input.inserter_hand) then return nil end
+  local pick = math.min(by_hand(t.load or t.pick, input.inserter_hand), 2 * input.belt.speed * 240)
+  return (f.T / f.gap - 1) * 6 * pick * 60
+end
+
 local function mining(input, f)
   local drill = input.drill
   local w = drill.w
@@ -1811,9 +1821,14 @@ local function mining(input, f)
   local limits = {
     machine = #slots * per_machine,
     output = math.min(math.min(in_lane[1], cap) * e, half) + math.min(math.min(in_lane[2], cap) * e, half),
+    inserter = load_limit(input, f),
   }
-  local capacity = math.min(limits.machine, limits.output)
+  local capacity = math.min(limits.machine, limits.output, limits.inserter or math.huge)
   local needed = machines_for(math.min(input.target, capacity), e)
+  -- 남는 채굴기 몫은 적재가 못 받아 그 채굴기가 출력 막힘이 된다.
+  if limits.inserter and needed * e > limits.inserter then
+    needed = math.max(1, math.floor(limits.inserter / e + 1e-9))
+  end
   local chosen, used = {}, { 0, 0 }
   for _, sl in ipairs(slots) do
     if #chosen < needed and used[lane(sl)] < cap then

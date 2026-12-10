@@ -5510,3 +5510,32 @@ TestBlock["test TC#538 블록 용량 한도는 값이 가장 작은 키이고 �
   lu.assertEquals(block.limiting({ machine = 900, output = 900, fluid = 100 }), "fluid")
   lu.assertEquals(block.limiting({ machine = 900, inserter = 600.0000000001, input = 600 }), "inserter")
 end
+
+TestBlock["test TC#615 채굴 블록 용량은 적재 인서터 한도를 넘지 않고 채굴기 공급도 그 한도 안이다"] = function()
+  local express = { name = "express-transport-belt", speed = 0.09375 }
+  local input = F.mining({ target = 100000, belt = express, inserter_rotation = 0.014, inserter_hand = 1 })
+  local plan = assert(block.generate(input))
+  local load = (input.cars - 1) * 6 * 0.869 * 60
+  lu.assertAlmostEquals(plan.limits.inserter, load, 1e-6)
+  lu.assertTrue(plan.limits.output > load)
+  lu.assertAlmostEquals(plan.capacity, load, 1e-6)
+  lu.assertEquals(block.limiting(plan.limits), "inserter")
+  local n = 0
+  for _, e in ipairs(plan.blocks[1].entities) do
+    if e.name == "electric-mining-drill" then n = n + 1 end
+  end
+  lu.assertEquals(n, math.floor(load / 30 + 1e-9))
+  lu.assertTrue(n * 30 <= load)
+  local function with(rotation, hand)
+    return assert(block.generate(F.mining({
+      target = 100000, belt = express, inserter_rotation = rotation, inserter_hand = hand,
+    })))
+  end
+  local hand2 = with(0.014, 2)
+  lu.assertAlmostEquals(hand2.limits.inserter, (input.cars - 1) * 6 * 1.761 * 60, 1e-6)
+  local fast = with(0.04, 1)
+  lu.assertAlmostEquals(fast.limits.inserter, (input.cars - 1) * 6 * 2.73 * 60, 1e-6)
+  local unknown = with(0.5, 1)
+  lu.assertNil(unknown.limits.inserter)
+  lu.assertAlmostEquals(unknown.capacity, unknown.limits.output, 1e-6)
+end
