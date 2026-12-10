@@ -6066,3 +6066,33 @@ TestBlock["test TC#633 재료 3종 블록은 위·아래 행 속도를 제작 �
     if plan.blocks_needed > 1 then lu.assertTrue(plan.capacity <= full + 1e-6, "capacity " .. target) end
   end
 end
+
+TestBlock["test TC#633 재료 3종 블록의 계획 기계 수는 놓인 기계 수와 같고 줄 기계 수 k 가 열당 기계 수보다 작아도 그렇다"] = function()
+  local fast = function(target)
+    return F.three({
+      target = target,
+      belt = { name = "transport-belt", speed = 0.03125 },
+      inserter_rotation = 0.014, inserter_hand = 1,
+      long_inserter = { name = "long-handed-inserter", rotation = 0.02, hand = 1 },
+      machine = { name = "assembling-machine-3", w = 3, speed = 1.25, base_productivity = 0 },
+      recipe = {
+        name = "fast-three", energy = 0.5, enabled = true,
+        ingredients = {
+          { type = "item", name = "iron-plate", amount = 1 }, { type = "item", name = "copper-plate", amount = 1 },
+          { type = "item", name = "coal", amount = 1 },
+        },
+        results = { { type = "item", name = "iron-gear-wheel", amount = 1 } },
+      },
+    })
+  end
+  for _, input in ipairs({ fast(100), fast(400), fast(5000), production_pack(30), production_pack(400) }) do
+    local plan = assert(block.generate(input))
+    local placed = 0
+    for _, b in ipairs(plan.blocks) do
+      for _, e in ipairs(b.entities) do
+        if e.name == input.machine.name then placed = placed + 1 end
+      end
+    end
+    lu.assertEquals(placed, plan.machines, input.recipe.name .. " " .. input.target)
+  end
+end
