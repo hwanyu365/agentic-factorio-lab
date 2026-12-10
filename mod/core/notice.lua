@@ -84,6 +84,7 @@ local PARAMS = {
   calculated = { "machines", "per_machine", "capacity", "blocks" },
   two_stage = { "item", "machines" },
   byproduct = { "item", "rate" },
+  byproduct_east = { "item", "rate" },
   ingredients = { "list" },
   ingredient_rate = { "item", "rate" },
   beacons = { "beacon", "count", "module", "modules" },

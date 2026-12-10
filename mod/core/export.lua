@@ -13,6 +13,7 @@ function M.blueprint_entities(entities, shift)
     out[i] = {
       entity_number = i, name = e.name, position = center(e, shift), direction = e.direction, tags = e.tags,
       recipe = e.recipe, filter = e.filter, type = e.type, modules = e.modules,
+      split_filter = e.split_filter, output_priority = e.output_priority,
     }
   end
   return out
@@ -22,6 +23,7 @@ function M.ghost(e, origin)
   return {
     name = e.name, position = { x = e.x + e.w / 2 + origin.x, y = e.y + e.h / 2 + origin.y },
     direction = e.direction, tags = e.tags, recipe = e.recipe, filter = e.filter, type = e.type, modules = e.modules,
+    split_filter = e.split_filter, output_priority = e.output_priority,
   }
 end
 

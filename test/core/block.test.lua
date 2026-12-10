@@ -5804,15 +5804,16 @@ TestBlock["test TC#623 채굴에 유체가 필요한 자원 블록은 펌프·�
   lu.assertNil(block.unlock_error(acid_mining()))
 end
 
-TestBlock["test TC#625 고체 결과 2종 레시피는 too_many_results 로 거부하고 상하는 결과는 spoils 가 먼저다"] = function()
+TestBlock["test TC#625 고체 결과 3종 레시피는 too_many_results 로 거부하고 상하는 결과는 spoils 가 먼저다"] = function()
   local function two(extra)
     local results = {
-      { type = "item", name = "uranium-235", amount = 1 }, { type = "item", name = "uranium-238", amount = 1 },
+      { type = "item", name = "iron-gear-wheel", amount = 0.2 }, { type = "item", name = "copper-cable", amount = 0.1 },
+      { type = "item", name = "iron-plate", amount = 0.05 },
     }
     for k, v in pairs(extra or {}) do results[2][k] = v end
     return F.production({ recipe = {
-      name = "uranium-processing", energy = 12, enabled = true,
-      ingredients = { { type = "item", name = "uranium-ore", amount = 10 } }, results = results,
+      name = "scrap-recycling", energy = 0.2, enabled = true,
+      ingredients = { { type = "item", name = "scrap", amount = 1 } }, results = results,
     } })
   end
   local plan, err = block.generate(two())
@@ -5835,4 +5836,158 @@ TestBlock["test TC#625 고체 결과 2종 레시피는 too_many_results 로 거�
   plan, err = block.generate(liquefy)
   lu.assertNil(plan)
   lu.assertEquals(err, { code = "does_not_fit", reason = "fluid" })
+end
+
+local function uranium(o)
+  o = o or {}
+  return F.production({
+    target = o.target or 6,
+    inserter_rotation = 0.014,
+    inserter_hand = 1,
+    recipe = {
+      name = "uranium-processing", energy = 12, enabled = true,
+      ingredients = o.ingredients or { { type = "item", name = "uranium-ore", amount = 10 } },
+      results = o.results or {
+        { type = "item", name = "uranium-235", amount = 0.007 },
+        { type = "item", name = "uranium-238", amount = 0.993 },
+      },
+    },
+  })
+end
+
+TestBlock["test TC#626 우라늄 처리는 블록을 만들고 결과가 재료에도 있거나 재료 3종 이상인 결과 2종 레시피는 too_many_results 다"] = function()
+  lu.assertNotNil(block.generate(uranium()))
+  local kovarex = uranium({
+    ingredients = {
+      { type = "item", name = "uranium-235", amount = 40 }, { type = "item", name = "uranium-238", amount = 5 },
+    },
+    results = {
+      { type = "item", name = "uranium-235", amount = 41 }, { type = "item", name = "uranium-238", amount = 2 },
+    },
+  })
+  local plan, err = block.generate(kovarex)
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_results" })
+  local three = uranium({ ingredients = {
+    { type = "item", name = "uranium-ore", amount = 10 }, { type = "item", name = "iron-plate", amount = 1 },
+    { type = "item", name = "coal", amount = 1 },
+  } })
+  plan, err = block.generate(three)
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_results" })
+end
+
+-- 거르는 분배기는 거른 품목을 우선 쪽으로만, 다른 품목을 다른 쪽으로만 넘긴다.
+local function item_flow(input, entities, starts, item)
+  local at = {}
+  for _, e in ipairs(entities) do
+    if e.name == input.belt.name or e.name == input.splitter then
+      for x = e.x, e.x + e.w - 1 do
+        for y = e.y, e.y + e.h - 1 do at[cell_key(x, y)] = { e = e, x = x, y = y } end
+      end
+    end
+  end
+  local LEFT_OF = { south = "east", north = "west", east = "north", west = "south" }
+  local seen, queue = {}, {}
+  local function push(x, y)
+    local k = cell_key(x, y)
+    if at[k] and not seen[k] then seen[k] = true; queue[#queue + 1] = at[k] end
+  end
+  for _, c in ipairs(starts) do push(c[1], c[2]) end
+  local i = 1
+  while queue[i] do
+    local c = queue[i]
+    i = i + 1
+    local e = c.e
+    local d = STEP[e.direction]
+    if e.name == input.splitter and e.split_filter then
+      local side = (item == e.split_filter) == (e.output_priority == "left") and "left" or "right"
+      local l = STEP[LEFT_OF[e.direction]]
+      local cells = { { e.x, e.y }, { e.x + e.w - 1, e.y + e.h - 1 } }
+      table.sort(cells, function(p, q) return p[1] * l[1] + p[2] * l[2] > q[1] * l[1] + q[2] * l[2] end)
+      local t = side == "left" and cells[1] or cells[2]
+      push(t[1] + d[1], t[2] + d[2])
+    else
+      push(c.x + d[1], c.y + d[2])
+    end
+  end
+  return seen
+end
+
+TestBlock["test TC#627 결과 2종 블록은 둘째 결과를 거르는 분배기로 동쪽 띠 적재 정거장에 따로 싣는다"] = function()
+  for _, input in ipairs({ uranium(), uranium({ target = 60 }) }) do
+    local entities = assert(block.generate(input)).blocks[1].entities
+    local L = input.pitch - grid.CONST.B
+    local C = grid.CONST.C
+    local split
+    for _, e in ipairs(entities) do
+      if e.name == input.splitter and e.split_filter then split = e end
+    end
+    lu.assertNotNil(split)
+    lu.assertEquals({ split.x, split.y, split.direction, split.split_filter, split.output_priority },
+      { L - C - 1, L - 7, "south", "uranium-238", "left" })
+    local ends = inserter_ends(input, entities)
+    local south, east = {}, {}
+    for _, c in ipairs(ends.load) do
+      if c[1] == L - 4 then east[#east + 1] = c else south[#south + 1] = c end
+    end
+    lu.assertTrue(#south > 0 and #east > 0)
+    local a = item_flow(input, entities, ends.give, "uranium-235")
+    assert_reaches(a, south, "A 가 닿지 않는 남쪽 적재")
+    assert_misses(a, east, "A 가 섞이는 동쪽 적재")
+    local b = item_flow(input, entities, ends.give, "uranium-238")
+    assert_reaches(b, east, "B 가 닿지 않는 동쪽 적재")
+    assert_misses(b, south, "B 가 섞이는 남쪽 적재")
+    local loads = 0
+    for _, e in ipairs(entities) do
+      if e.tags and e.tags.station == station.name("load") then
+        loads = loads + 1
+        if e.x > L - 4 then lu.assertEquals(e.tags.unload, station.name("unload", "uranium-238")) end
+      end
+    end
+    lu.assertEquals(loads, 2)
+    local used = {}
+    for _, e in ipairs(entities) do
+      for i = e.x, e.x + e.w - 1 do
+        for j = e.y, e.y + e.h - 1 do
+          lu.assertNil(used[cell_key(i, j)], "overlap " .. e.name .. " " .. i .. "," .. j)
+          used[cell_key(i, j)] = true
+        end
+      end
+    end
+    assert_powered(input)
+  end
+end
+
+TestBlock["test TC#628 결과 2종 블록 용량은 수량 A + B 결과 1종 블록 값에 A ÷ (A + B) 를 곱하고 둘째 결과 줄이 있다"] = function()
+  local two = assert(block.generate(uranium({ target = 6 })))
+  local one = assert(block.generate(uranium({ target = 6 / 0.007,
+    results = { { type = "item", name = "uranium-235", amount = 1 } } })))
+  local share = 0.007
+  for _, k in ipairs({ "machine", "output", "input", "inserter" }) do
+    if one.limits[k] then lu.assertAlmostEquals(two.limits[k], one.limits[k] * share, 1e-6, k) end
+  end
+  lu.assertAlmostEquals(two.per_machine, one.per_machine * share, 1e-9)
+  lu.assertTrue(two.limits.station <= one.limits.station * share + 1e-9)
+  lu.assertEquals(two.byproduct_east.icon, "[item=uranium-238]")
+  lu.assertAlmostEquals(two.byproduct_east.rate, 6 * 0.993 / 0.007, 1e-6)
+end
+
+TestBlock["test TC#629 거르는 분배기의 필터·출력 우선이 청사진 항목과 유령 항목에 실린다"] = function()
+  local export = require("core.export")
+  local input = uranium()
+  local entities = assert(block.generate(input)).blocks[1].entities
+  local function find(list)
+    for _, e in ipairs(list) do
+      if e.split_filter then return e end
+    end
+  end
+  local bp = find(export.blueprint_entities(entities))
+  lu.assertEquals({ bp.split_filter, bp.output_priority }, { "uranium-238", "left" })
+  local ghost = find(export.ghosts(entities, { x = 0, y = 0 }))
+  lu.assertEquals({ ghost.split_filter, ghost.output_priority }, { "uranium-238", "left" })
+  for _, lang in ipairs({ "en", "ko" }) do
+    local text = io.open("mod/locale/" .. lang .. "/locale.cfg"):read("*a")
+    lu.assertNotNil(text:find("\nbyproduct_east=", 1, true), lang .. " byproduct_east")
+  end
 end
