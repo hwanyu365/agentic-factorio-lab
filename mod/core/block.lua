@@ -822,6 +822,7 @@ local HAND = {
   },
   [0.04] = {
     pick = { 2.73, 5.47, 6.7, 10, 10, 12, 14, 13.33, 15, 16.67, 15.77, 17.2, 18.63, 17.27, 18.5, 19.73 },
+    load = { 2.608, 5.017, 5.025 },
     drop = {
       { 0.03125, { 2.5, 4.8, 5.6, 6, 6.23, 6.43, 6.57, 6.67, 6.73, 6.8, 6.87, 6.87, 6.97, 7, 7.03, 7.07 } },
       { 0.0625, { 2.5, 4.8, 6.4, 7.53, 8.37, 9, 9.57, 10.03, 10.47, 10.77, 11, 11.27, 11.4, 11.7, 11.83, 12.03 } },
@@ -1785,7 +1786,8 @@ end
 local function load_limit(input, f)
   local t = HAND[input.inserter_rotation]
   if not (t and input.inserter_hand) then return nil end
-  local pick = math.min(by_hand(t.load or t.pick, input.inserter_hand), 2 * input.belt.speed * 240)
+  local measured = t.load and input.inserter_hand <= #t.load
+  local pick = math.min(by_hand(measured and t.load or t.pick, input.inserter_hand), 2 * input.belt.speed * 240)
   return (f.T / f.gap - 1) * 6 * pick * 60
 end
 
