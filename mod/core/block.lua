@@ -924,7 +924,10 @@ local function stage_limit(input, solids, per_output)
   local limit
   local function low(v) if v then limit = math.min(limit or math.huge, v) end end
   for _, ing in ipairs(solids) do low(inserter_limit(input, { ing }, per_output, lanes)) end
-  low(inserter_limit(input, { { amount = input.stage.amount } }, per_output, math.huge, true))
+  -- 사이 인서터는 기계에서 집어 기계에 넣는다 → 벨트를 쫓지 않고 한 바퀴(1 ÷ 회전 속도 틱)에 손 크기만큼 옮긴다 (D#237).
+  if input.inserter_hand and input.inserter_rotation then
+    low(input.inserter_hand * input.inserter_rotation * 60 * per_output / input.stage.amount * 60)
+  end
   return limit
 end
 
