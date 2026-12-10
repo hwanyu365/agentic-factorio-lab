@@ -45,34 +45,39 @@ local function anchor(items, step)
   return { x = math.floor((x1 + x2) / 2 / step) * step, y = math.floor((y1 + y2) / 2 / step) * step }
 end
 
-local function landing_key(name, x, y, direction) return name .. "|" .. x .. "," .. y .. "|" .. tostring(direction) end
+local function landing_key(name, x, y) return name .. "|" .. x .. "," .. y end
 
 -- 게임이 청사진을 맞추는 점은 실제 건물 영역으로 정해져 계획 크기로 센 점과 다를 수 있다 (D#235).
 -- 놓인 유령이 모두 계획 자리에서 같은 거리만큼 떨어져 있을 때만 그 거리를 돌려준다.
-function M.landing_shift(items, landed, dir)
-  dir = dir or function(d) return d end
+-- 방향은 보지 않는다 → 게임이 대칭 건물의 방향을 바꿔 돌려줘도 제자리에 놓인 청사진을 지우지 않는다.
+function M.landing_shift(items, landed)
   local planned, by_name = {}, {}
   for _, it in ipairs(items) do
-    local d = dir(it.direction)
-    planned[landing_key(it.name, it.position.x, it.position.y, d)] = true
+    planned[landing_key(it.name, it.position.x, it.position.y)] = true
     by_name[it.name] = by_name[it.name] or {}
-    table.insert(by_name[it.name], { x = it.position.x, y = it.position.y, direction = d })
+    table.insert(by_name[it.name], it.position)
   end
   local function fits(dx, dy)
     for _, g in ipairs(landed) do
-      if not planned[landing_key(g.name, g.position.x - dx, g.position.y - dy, g.direction)] then return false end
+      if not planned[landing_key(g.name, g.position.x - dx, g.position.y - dy)] then return false end
     end
     return true
   end
   if fits(0, 0) then return { x = 0, y = 0 } end
   local first = landed[1]
-  for _, it in ipairs(by_name[first.name] or {}) do
-    if it.direction == first.direction then
-      local dx, dy = first.position.x - it.x, first.position.y - it.y
-      if fits(dx, dy) then return { x = dx, y = dy } end
-    end
+  for _, p in ipairs(by_name[first.name] or {}) do
+    local dx, dy = first.position.x - p.x, first.position.y - p.y
+    if fits(dx, dy) then return { x = dx, y = dy } end
   end
   return nil
+end
+
+-- 다시 놓는 것은 한 번뿐이다 → 다시 놓아도 어긋나면 계획과 다른 자리에 건물을 남기지 않게 지운다.
+function M.landing_next(items, landed, origin, retried)
+  local shift = M.landing_shift(items, landed)
+  if shift and shift.x == 0 and shift.y == 0 then return { keep = true } end
+  if shift and not retried then return { retry = { x = origin.x - shift.x, y = origin.y - shift.y } } end
+  return { drop = true }
 end
 
 function M.blueprints(batch, grid2)

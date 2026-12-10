@@ -258,11 +258,11 @@ TestControl["test TC#632 격자 저장 함수는 저장 안내를 block.saved_no
   lu.assertFalse(plain)
 end
 
-TestControl["test TC#634 청사진이 한 거리만큼 어긋나면 그만큼 옮겨 한 번 다시 놓고 그래도 어긋나면 지운다"] = function()
+TestControl["test TC#634 블록 배치는 착지 판정 함수로 다시 놓을 자리와 지울지를 정한다"] = function()
   local place = {}
   for line in io.lines("mod/adapter/place.lua") do place[#place + 1] = line end
-  lu.assertTrue(has_line(place, "  local shift = export.landing_shift(group.items, landed(built), game_direction)"))
-  local again = "    built = place_at(job, bp, { x = group.anchor.x - shift.x, y = group.anchor.y - shift.y })"
-  lu.assertTrue(has_line(place, again))
-  lu.assertTrue(has_line(place, "  if not shift or shift.x ~= 0 or shift.y ~= 0 then"))
+  local first = "  local next_step = export.landing_next(group.items, landed(built), group.anchor, false)"
+  lu.assertTrue(has_line(place, first))
+  lu.assertTrue(has_line(place, "    built = place_at(job, bp, next_step.retry)"))
+  lu.assertTrue(has_line(place, "    next_step = export.landing_next(group.items, landed(built), group.anchor, true)"))
 end

@@ -134,13 +134,13 @@ local function build_one(job, bp, group)
   for i, item in ipairs(group.items) do list[i] = M.bp_entity(i, item) end
   bp.set_blueprint_entities(with_wires(list), false)
   local built = place_at(job, bp, group.anchor)
-  local shift = export.landing_shift(group.items, landed(built), game_direction)
-  if shift and (shift.x ~= 0 or shift.y ~= 0) then
+  local next_step = export.landing_next(group.items, landed(built), group.anchor, false)
+  if next_step.retry then
     clear(built)
-    built = place_at(job, bp, { x = group.anchor.x - shift.x, y = group.anchor.y - shift.y })
-    shift = export.landing_shift(group.items, landed(built), game_direction)
+    built = place_at(job, bp, next_step.retry)
+    next_step = export.landing_next(group.items, landed(built), group.anchor, true)
   end
-  if not shift or shift.x ~= 0 or shift.y ~= 0 then
+  if next_step.drop then
     log("afl: blueprint landed off its world position near " .. pos_key(group.anchor))
     clear(built)
     job.dropped = (job.dropped or 0) + #group.items

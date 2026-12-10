@@ -391,6 +391,26 @@ TestExport["test TC#634 놓인 유령이 계획 자리에서 한 거리만큼 �
   lu.assertNil(export.landing_shift(items, split))
   local turned = moved(2, 0)
   turned[1].direction = "north"
-  lu.assertNil(export.landing_shift(items, turned))
+  lu.assertEquals(export.landing_shift(items, turned), { x = 2, y = 0 })
   lu.assertNil(export.landing_shift(items, { { name = "rail-signal", position = { x = 97, y = 71 }, direction = 0 } }))
+end
+
+TestExport["test TC#634 제자리면 두고, 처음 어긋나면 맞춤점에서 그 거리를 빼 다시 놓고, 다시 놓은 뒤에도 어긋나거나 거리가 없으면 지운다"] = function()
+  local items = {
+    { name = "train-stop", position = { x = 97, y = 71 } }, { name = "curved-rail-a", position = { x = 103, y = 84 } },
+  }
+  local anchor = { x = 100, y = 76 }
+  local function landed_at(dx, dy)
+    return {
+      { name = "train-stop", position = { x = 97 + dx, y = 71 + dy } },
+      { name = "curved-rail-a", position = { x = 103 + dx, y = 84 + dy } },
+    }
+  end
+  lu.assertEquals(export.landing_next(items, landed_at(0, 0), anchor, false), { keep = true })
+  lu.assertEquals(export.landing_next(items, landed_at(0, 0), anchor, true), { keep = true })
+  lu.assertEquals(export.landing_next(items, landed_at(4, -2), anchor, false), { retry = { x = 96, y = 78 } })
+  lu.assertEquals(export.landing_next(items, landed_at(4, -2), anchor, true), { drop = true })
+  local split = landed_at(2, 0)
+  split[1].position.x = 101
+  lu.assertEquals(export.landing_next(items, split, anchor, false), { drop = true })
 end
