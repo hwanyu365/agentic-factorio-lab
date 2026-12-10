@@ -5679,7 +5679,7 @@ TestBlock["test TC#620 품목 결과 생산 블록 용량은 결과 적재 정�
   })))
   local stops = count(mine.blocks[1].entities, "train-stop")
   lu.assertAlmostEquals(mine.limits.inserter, stops * load, 1e-6)
-  local unload = 2 * (cars - 1) * 6 * 0.87 * 60
+  local unload = 2 * (cars - 1) * 6 * 0.85 * 60
   local heavy = gen({ belt = express, recipe = recipe(4, 1) })
   lu.assertAlmostEquals(heavy.limits.station, unload / 4, 1e-6)
   lu.assertTrue(heavy.limits.input > heavy.limits.station)

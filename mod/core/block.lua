@@ -813,6 +813,8 @@ local HAND = {
     pick = { 0.93, 1.87, 2.2, 3.2 },
     -- 화차 적재, 벨트 한 줄만 찬 경우. 채굴 블록은 한 줄이 첫 열 쌍 한 행만 받아 정거장 앞 벨트가 한쪽으로 기운다 (D#225).
     load = { 0.869, 1.733, 2.267 },
+    -- 화차에서 집어 벨트 한 줄에 놓는 하역 (D#228).
+    unload = { 0.85, 1.7, 2.55 },
     drop = {
       { 0.03125, { 0.87, 1.73, 2.3, 2.8 } },
       { 0.0625, { 0.87, 1.67, 2.4, 3.07 } },
@@ -911,7 +913,8 @@ local function unload_limit(input, f)
   local t = HAND[input.inserter_rotation]
   if not (t and input.inserter_hand) or input.inserter_belt_stack then return nil end
   local lane = input.belt.speed * 240
-  local drop = math.min(by_hand(by_belt(t.drop, input.belt.speed), input.inserter_hand), lane)
+  local measured = t.unload and input.inserter_hand <= #t.unload
+  local drop = math.min(by_hand(measured and t.unload or by_belt(t.drop, input.belt.speed), input.inserter_hand), lane)
   return (f.T / f.gap - 1) * 6 * drop * 60
 end
 
