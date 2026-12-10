@@ -5550,6 +5550,8 @@ TestBlock["test TC#538 블록 용량 한도는 값이 가장 작은 키이고 �
   lu.assertEquals(block.limiting({ machine = 900, output = 450 }), "output")
   lu.assertEquals(block.limiting({ machine = 900, output = 900, fluid = 100 }), "fluid")
   lu.assertEquals(block.limiting({ machine = 900, inserter = 600.0000000001, input = 600 }), "inserter")
+  lu.assertEquals(block.limiting({ machine = 900, fluid = 500, station = 500 }), "fluid")
+  lu.assertEquals(block.limiting({ machine = 900, fluid = 600, station = 500 }), "station")
 end
 
 TestBlock["test TC#615 채굴 블록 용량은 적재 인서터 한도를 넘지 않고 채굴기 공급도 그 한도 안이다"] = function()
@@ -5647,4 +5649,42 @@ TestBlock["test TC#618 광석이 가득 찬 채굴 블록의 최대 계획은 �
   lu.assertAlmostEquals(plan.capacity, 2 * load, 1e-6)
   local small = assert(block.generate(F.mining({ target = 120, resource = ore })))
   lu.assertEquals(count(small.blocks[1].entities, input.stop), 1)
+end
+
+TestBlock["test TC#620 품목 결과 생산 블록 용량은 결과 적재 정거장과 재료 하역 정거장 한도 안이다"] = function()
+  local function recipe(amount, out)
+    return {
+      name = "x", energy = 0.5, category = "crafting",
+      ingredients = { { type = "item", name = "copper-plate", amount = amount } },
+      results = { { type = "item", name = "x", amount = out } },
+    }
+  end
+  local fast = { name = "fast-transport-belt", speed = 0.0625 }
+  local express = { name = "express-transport-belt", speed = 0.09375 }
+  local function gen(o)
+    o.target = o.target or 100000
+    o.inserter_rotation = o.inserter_rotation or 0.014
+    o.inserter_hand = o.inserter_hand or 1
+    return assert(block.generate(F.production(o)))
+  end
+  local cars = F.production().cars
+  local load = (cars - 1) * 6 * 0.869 * 60
+  local wire = gen({ belt = fast, recipe = recipe(1, 2) })
+  lu.assertAlmostEquals(wire.limits.station, load, 1e-6)
+  lu.assertEquals(block.limiting(wire.limits), "station")
+  lu.assertTrue(wire.capacity <= load + 1e-6)
+  lu.assertTrue(wire.capacity > load - wire.per_machine)
+  local mine = assert(block.generate(F.mining({
+    target = 100000, belt = fast, inserter_rotation = 0.014, inserter_hand = 1,
+  })))
+  local stops = count(mine.blocks[1].entities, "train-stop")
+  lu.assertAlmostEquals(mine.limits.inserter, stops * load, 1e-6)
+  local unload = 2 * (cars - 1) * 6 * 0.87 * 60
+  local heavy = gen({ belt = express, recipe = recipe(4, 1) })
+  lu.assertAlmostEquals(heavy.limits.station, unload / 4, 1e-6)
+  lu.assertTrue(heavy.limits.input > heavy.limits.station)
+  lu.assertEquals(block.limiting(heavy.limits), "station")
+  lu.assertNil(gen({ belt = fast, recipe = recipe(1, 2), inserter_rotation = 0.5 }).limits.station)
+  local slow = gen({ recipe = recipe(1, 2) })
+  lu.assertNotEquals(block.limiting(slow.limits), "station")
 end

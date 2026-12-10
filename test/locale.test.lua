@@ -273,7 +273,7 @@ TestLocale["test TC#539 한도 문구는 en·ko 에 있고 생산 결과 둘째 
   for _, lang in ipairs({ "en", "ko" }) do
     local entries = read_section("mod/locale/" .. lang .. "/locale.cfg", "afl-notice")
     local longest = ""
-    for _, k in ipairs({ "machine", "inserter", "input", "output", "fluid" }) do
+    for _, k in ipairs({ "machine", "inserter", "input", "output", "fluid", "station" }) do
       local text = entries["limit-" .. k]
       lu.assertNotNil(text, lang .. " limit-" .. k)
       if columns(text) > columns(longest) then longest = text end

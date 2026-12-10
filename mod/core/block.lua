@@ -897,6 +897,24 @@ end
 -- 용량이 줄 한도의 합이면 나눗셈 오차로 한 대가 더 세어져 그 줄 한도를 넘는다.
 local function machines_for(amount, e) return math.ceil(amount / e - 1e-9) end
 
+-- 적재 인서터는 화차 칸 6칸마다 하나씩이고 두 줄 벨트에서 집는다 → 놓기는 화차라 한도가 없다.
+local function load_limit(input, f)
+  local t = HAND[input.inserter_rotation]
+  if not (t and input.inserter_hand) then return nil end
+  local measured = t.load and input.inserter_hand <= #t.load
+  local pick = math.min(by_hand(measured and t.load or t.pick, input.inserter_hand), 2 * input.belt.speed * 240)
+  return (f.T / f.gap - 1) * 6 * pick * 60
+end
+
+-- 하역 인서터는 화차에서 집어 벨트 한 줄에 놓는다 → 집기는 화차라 한도가 없다.
+local function unload_limit(input, f)
+  local t = HAND[input.inserter_rotation]
+  if not (t and input.inserter_hand) or input.inserter_belt_stack then return nil end
+  local lane = input.belt.speed * 240
+  local drop = math.min(by_hand(by_belt(t.drop, input.belt.speed), input.inserter_hand), lane)
+  return (f.T / f.gap - 1) * 6 * drop * 60
+end
+
 local function production_limits(input, f, s, per_machine)
   local recipe = input.recipe
   local prod = calc.productivity(input.machine, input.research_prod)
@@ -908,6 +926,12 @@ local function production_limits(input, f, s, per_machine)
   local limit_in
   for _, ing in ipairs(solids) do
     limit_in = math.min(limit_in or math.huge, lane * per_output / ing.amount)
+  end
+  local by_station
+  local function low(v) if v then by_station = math.min(by_station or math.huge, v) end end
+  local unload = unload_limit(input, f)
+  if unload then
+    for _, ing in ipairs(solids) do low((one and 2 or 1) * unload * per_output / ing.amount) end
   end
   local machines = s.pairs * (s.single and 1 or 2) * s.per_row
   -- 유체 블록의 고체 재료와 재료 2종 블록의 재료는 재료마다 벨트 한 줄에 실린다.
@@ -939,12 +963,14 @@ local function production_limits(input, f, s, per_machine)
     s.k = math.max(1, math.floor(half / math.min(per_machine, inserter_max or per_inserter or math.huge, half)))
     output = math.min(math.min(s.per_row, s.k) * s.e, half) + math.min(math.min(machines - s.per_row, s.k) * s.e, half)
   end
+  if not out then low(load_limit(input, f)) end
   return {
     machine = machines * per_machine,
     output = output,
     input = limit_in,
     inserter = per_inserter and machines * per_inserter,
     fluid = fluid,
+    station = by_station,
   }
 end
 
@@ -1386,6 +1412,10 @@ local function production_size(input, f)
   local limits = production_limits(input, f, s, per_machine)
   local capacity = math.min(limits.machine, limits.output, limits.input or math.huge, limits.inserter or math.huge,
     limits.fluid or math.huge)
+  -- 정거장 한도를 넘는 기계 몫은 적재가 받지 못하거나 재료가 모자라 그 기계가 멈춘다.
+  if limits.station and limits.station < capacity then
+    capacity = math.max(1, math.floor(limits.station / s.e + 1e-9)) * s.e
+  end
   local count = math.ceil(input.target / capacity)
   local too_many = grid.too_many_blocks(count)
   if too_many then return nil, too_many end
@@ -1781,15 +1811,6 @@ function M.drill_rate(input, amount)
   if r.infinite then yield = math.max(amount or r.normal, r.minimum or 0) / r.normal end
   local prod = r.offshore and 0 or (input.mining_prod or 0)
   return input.drill.speed * (1 + prod) / r.mining_time * (r.per_cycle or 1) * yield * 60
-end
-
--- 적재 인서터는 화차 칸 6칸마다 하나씩이고 두 줄 벨트에서 집는다 → 놓기는 화차라 한도가 없다.
-local function load_limit(input, f)
-  local t = HAND[input.inserter_rotation]
-  if not (t and input.inserter_hand) then return nil end
-  local measured = t.load and input.inserter_hand <= #t.load
-  local pick = math.min(by_hand(measured and t.load or t.pick, input.inserter_hand), 2 * input.belt.speed * 240)
-  return (f.T / f.gap - 1) * 6 * pick * 60
 end
 
 local function mining(input, f)
@@ -2480,7 +2501,7 @@ function M.generate(input)
   return plan
 end
 
-local LIMIT_ORDER = { "machine", "inserter", "input", "output", "fluid" }
+local LIMIT_ORDER = { "machine", "inserter", "input", "output", "fluid", "station" }
 
 function M.limiting(limits)
   local best
