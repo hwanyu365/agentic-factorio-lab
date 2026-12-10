@@ -4218,6 +4218,29 @@ TestBlock["test TC#229 채굴 블록 용량은 간선 줄마다 min(채굴기 �
   local drops = drill_drops(input, plan.blocks[1].entities)
   lu.assertEquals(#drops, 30)
   lu.assertEquals(trunk_lanes(input, plan.blocks[1].entities, drops), { L = 15, R = 15 })
+  local full = {}
+  for x = 0, 89 do
+    for y = 0, 89 do full[#full + 1] = { x = x, y = y } end
+  end
+  local big = F.mining({ target = 100000, resource = { name = "iron-ore", mining_time = 1, tiles = full } })
+  local ents = assert(block.generate(big)).blocks[1].entities
+  lu.assertEquals(count(ents, big.stop), 2)
+  local west = math.huge
+  for _, e in ipairs(ents) do
+    if e.name == big.inserter and e.y < 10 then west = math.min(west, e.x) end
+  end
+  local ends = { cell_key(west, 3), cell_key(90 - 14 - 1, 90 - 5) }
+  local by = {}
+  for _, d in ipairs(drill_drops(big, ents)) do
+    local seen, hit = lane_flow(big, ents, { d }), 0
+    for _, key in ipairs(ends) do
+      for _, ln in ipairs({ "L", "R" }) do
+        if seen[key .. ln] then by[key .. ln], hit = (by[key .. ln] or 0) + 1, hit + 1 end
+      end
+    end
+    lu.assertEquals(hit, 1)
+  end
+  for key, n in pairs(by) do lu.assertTrue(n <= 15, key .. " " .. n) end
 end
 
 TestBlock["test TC#229 자원이 첫 열 쌍 위쪽 행에만 있으면 용량이 P ÷ 2 다"] = function()

@@ -1916,7 +1916,10 @@ local function mining(input, f)
   end
   if f.fulgora then
     local rows = { f.L - 6 }
-    if north_used then rows[#rows + 1] = 5 rows[#rows + 1] = 6 end
+    if north_used then
+      rows[#rows + 1] = 5
+      rows[#rows + 1] = 6
+    end
     for k = 0, pairs_n do rows[#rows + 1] = f.C + k * unit end
     lay:rods(rows)
   end
