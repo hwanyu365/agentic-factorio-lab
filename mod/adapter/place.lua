@@ -106,34 +106,49 @@ local function note_missing(job, item)
   end
 end
 
-local function build_one(job, bp, group)
-  local list, wanted = {}, {}
-  for i, item in ipairs(group.items) do
-    list[i] = M.bp_entity(i, item)
-    wanted[pos_key(item.position)] = true
-  end
-  bp.set_blueprint_entities(with_wires(list), false)
-  local built = bp.build_blueprint({
+local function place_at(job, bp, position)
+  return bp.build_blueprint({
     surface = job.surface_index,
     force = job.force,
-    position = group.anchor,
+    position = position,
     build_mode = defines.build_mode.forced,
   })
+end
+
+local function landed(built)
+  local out = {}
   for _, g in pairs(built) do
-    if g.valid and not wanted[pos_key(g.position)] then
-      log("afl: blueprint landed off its world position at " .. pos_key(g.position))
-      for _, other in pairs(built) do
-        if other.valid then other.destroy() end
-      end
-      job.dropped = (job.dropped or 0) + #group.items
-      return
-    end
+    if g.valid then out[#out + 1] = { name = g.ghost_name, position = g.position, direction = g.direction } end
   end
-  local landed = {}
+  return out
+end
+
+local function clear(built)
   for _, g in pairs(built) do
-    if g.valid then landed[#landed + 1] = { name = g.ghost_name, position = g.position, direction = g.direction } end
+    if g.valid then g.destroy() end
   end
-  for _, item in ipairs(pieces.missing(group.items, pieces.set(landed), game_direction)) do note_missing(job, item) end
+end
+
+local function build_one(job, bp, group)
+  local list = {}
+  for i, item in ipairs(group.items) do list[i] = M.bp_entity(i, item) end
+  bp.set_blueprint_entities(with_wires(list), false)
+  local built = place_at(job, bp, group.anchor)
+  local shift = export.landing_shift(group.items, landed(built), game_direction)
+  if shift and (shift.x ~= 0 or shift.y ~= 0) then
+    clear(built)
+    built = place_at(job, bp, { x = group.anchor.x - shift.x, y = group.anchor.y - shift.y })
+    shift = export.landing_shift(group.items, landed(built), game_direction)
+  end
+  if not shift or shift.x ~= 0 or shift.y ~= 0 then
+    log("afl: blueprint landed off its world position near " .. pos_key(group.anchor))
+    clear(built)
+    job.dropped = (job.dropped or 0) + #group.items
+    return
+  end
+  for _, item in ipairs(pieces.missing(group.items, pieces.set(landed(built)), game_direction)) do
+    note_missing(job, item)
+  end
 end
 
 -- 청사진 아이템은 스크립트 인벤토리에 만들고 바로 없앤다 → 플레이어에게 남지 않는다 (FR#8).

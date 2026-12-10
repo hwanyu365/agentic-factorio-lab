@@ -45,6 +45,36 @@ local function anchor(items, step)
   return { x = math.floor((x1 + x2) / 2 / step) * step, y = math.floor((y1 + y2) / 2 / step) * step }
 end
 
+local function landing_key(name, x, y, direction) return name .. "|" .. x .. "," .. y .. "|" .. tostring(direction) end
+
+-- 게임이 청사진을 맞추는 점은 실제 건물 영역으로 정해져 계획 크기로 센 점과 다를 수 있다 (D#235).
+-- 놓인 유령이 모두 계획 자리에서 같은 거리만큼 떨어져 있을 때만 그 거리를 돌려준다.
+function M.landing_shift(items, landed, dir)
+  dir = dir or function(d) return d end
+  local planned, by_name = {}, {}
+  for _, it in ipairs(items) do
+    local d = dir(it.direction)
+    planned[landing_key(it.name, it.position.x, it.position.y, d)] = true
+    by_name[it.name] = by_name[it.name] or {}
+    table.insert(by_name[it.name], { x = it.position.x, y = it.position.y, direction = d })
+  end
+  local function fits(dx, dy)
+    for _, g in ipairs(landed) do
+      if not planned[landing_key(g.name, g.position.x - dx, g.position.y - dy, g.direction)] then return false end
+    end
+    return true
+  end
+  if fits(0, 0) then return { x = 0, y = 0 } end
+  local first = landed[1]
+  for _, it in ipairs(by_name[first.name] or {}) do
+    if it.direction == first.direction then
+      local dx, dy = first.position.x - it.x, first.position.y - it.y
+      if fits(dx, dy) then return { x = dx, y = dy } end
+    end
+  end
+  return nil
+end
+
 function M.blueprints(batch, grid2)
   local by_step = { [1] = {}, [2] = {} }
   for _, it in ipairs(batch) do

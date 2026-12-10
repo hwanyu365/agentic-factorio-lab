@@ -366,3 +366,31 @@ TestExport["test TC#356 청사진 항목과 유령이 건물의 모듈을 옮긴
   lu.assertEquals(ghosts[1].modules, { name = "speed-module", count = 2 })
   lu.assertNil(bp[2].modules)
 end
+
+TestExport["test TC#634 놓인 유령이 계획 자리에서 한 거리만큼 어긋났으면 그 거리를 돌려준다"] = function()
+  local items = {
+    { name = "train-stop", position = { x = 97, y = 71 }, direction = "south" },
+    { name = "curved-rail-a", position = { x = 103, y = 84 }, direction = 0 },
+    { name = "straight-rail", position = { x = 101, y = 71 }, direction = "north" },
+    { name = "straight-rail", position = { x = 101, y = 73 }, direction = "north" },
+  }
+  local function moved(dx, dy, list)
+    local out = {}
+    for i, it in ipairs(list or items) do
+      local p = { x = it.position.x + dx, y = it.position.y + dy }
+      out[i] = { name = it.name, position = p, direction = it.direction }
+    end
+    return out
+  end
+  lu.assertEquals(export.landing_shift(items, moved(0, 0)), { x = 0, y = 0 })
+  lu.assertEquals(export.landing_shift(items, moved(4, 6)), { x = 4, y = 6 })
+  lu.assertEquals(export.landing_shift(items, moved(-2, 0, { items[2], items[4] })), { x = -2, y = 0 })
+  lu.assertEquals(export.landing_shift(items, {}), { x = 0, y = 0 })
+  local split = moved(2, 0)
+  split[1].position.x = split[1].position.x + 2
+  lu.assertNil(export.landing_shift(items, split))
+  local turned = moved(2, 0)
+  turned[1].direction = "north"
+  lu.assertNil(export.landing_shift(items, turned))
+  lu.assertNil(export.landing_shift(items, { { name = "rail-signal", position = { x = 97, y = 71 }, direction = 0 } }))
+end

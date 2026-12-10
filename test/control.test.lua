@@ -257,3 +257,12 @@ TestControl["test TC#632 격자 저장 함수는 저장 안내를 block.saved_no
   lu.assertTrue(wired)
   lu.assertFalse(plain)
 end
+
+TestControl["test TC#634 청사진이 한 거리만큼 어긋나면 그만큼 옮겨 한 번 다시 놓고 그래도 어긋나면 지운다"] = function()
+  local place = {}
+  for line in io.lines("mod/adapter/place.lua") do place[#place + 1] = line end
+  lu.assertTrue(has_line(place, "  local shift = export.landing_shift(group.items, landed(built), game_direction)"))
+  local again = "    built = place_at(job, bp, { x = group.anchor.x - shift.x, y = group.anchor.y - shift.y })"
+  lu.assertTrue(has_line(place, again))
+  lu.assertTrue(has_line(place, "  if not shift or shift.x ~= 0 or shift.y ~= 0 then"))
+end
