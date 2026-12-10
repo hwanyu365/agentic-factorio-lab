@@ -554,7 +554,9 @@ end
 
 local function mined(res)
   local r = { name = res.name, mining_time = res.mineable_properties.mining_time, tiles = {} }
-  local product = (res.mineable_properties.products or {})[1]
+  local mp = res.mineable_properties
+  if mp.required_fluid then r.fluid_input = { name = mp.required_fluid, amount = mp.fluid_amount } end
+  local product = (mp.products or {})[1]
   if product and product.type == "fluid" then
     r.fluid, r.per_cycle, r.infinite = true, product.amount or 1, res.infinite_resource
     r.normal, r.minimum = res.normal_resource_amount, res.minimum_resource_amount
@@ -585,7 +587,9 @@ function M.mining(force, surface, cfg, request)
   input.resource = mined(res)
   input.mining_prod = force.mining_drill_productivity_bonus
   inserter_speed(input, force)
-  if input.resource.fluid and not fluid_buildings(input, items) then return nil, { code = "no_machine" } end
+  if (input.resource.fluid or input.resource.fluid_input) and not fluid_buildings(input, items) then
+    return nil, { code = "no_machine" }
+  end
   return input
 end
 
