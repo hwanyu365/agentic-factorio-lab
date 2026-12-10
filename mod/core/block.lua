@@ -997,7 +997,7 @@ local function production_limits(input, f, s, per_machine)
   local output
   if out then
     output = pump_rate
-    s.e, s.k = per_machine, math.huge
+    s.e, s.k = math.min(per_machine, per_inserter or math.huge), math.huge
   else
     -- 빼는 인서터는 결과 벨트 한 줄에 놓고, 머리 행과 나머지 행이 결과 간선 한 줄씩을 쓴다.
     local half = f.P / 2

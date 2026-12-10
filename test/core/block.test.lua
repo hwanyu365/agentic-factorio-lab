@@ -6106,3 +6106,20 @@ TestBlock["test TC#633 기계 수는 머리 행을 위 기계 한도로, 나머�
   lu.assertEquals(block.production_machines(64, { per_row = 10, k = 12, e = 6, head_e = 5, rest_e = 0 }), 11)
   lu.assertEquals(block.production_machines(64, { per_row = 10, k = 12, e = 6 }), 11)
 end
+
+TestBlock["test TC#635 고체 재료가 있는 유체 결과 블록은 기계 하나의 인서터 한도로 기계 수를 센다"] = function()
+  for _, target in ipairs({ 1000, 4000, 9000 }) do
+    local input = F.fluid({
+      recipe = F.sulfuric_acid(), target = target, inserter_rotation = 0.014, inserter_hand = 1,
+      belt = { name = "fast-transport-belt", speed = 0.0625 },
+    })
+    local plan = assert(block.generate(input))
+    local per_machine = 50 / 1 * 60
+    local full = plan.limits.machine / per_machine
+    local per_inserter = plan.limits.inserter / full
+    lu.assertTrue(per_inserter < per_machine)
+    local e = math.min(per_machine, per_inserter)
+    lu.assertEquals(#plan.blocks, 1)
+    lu.assertEquals(plan.machines, math.ceil(target / e - 1e-9), "target " .. target)
+  end
+end
