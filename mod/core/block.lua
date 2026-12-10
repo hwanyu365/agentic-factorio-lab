@@ -751,6 +751,13 @@ function M.four_pitch(f)
   return c.B + 2 * f.C + 4 * f.S + 2 * (math.ceil(f.T / 2) * 2)
 end
 
+-- 블록이 생기면 격자를 다시 저장할 수 없다(D#24) → 재료 4종 블록을 못 만드는 피치는 저장할 때 알린다 (D#233).
+function M.saved_notice(cfg)
+  local min = M.four_pitch({ C = grid.CONST.C, S = grid.CONST.S, T = cfg.cars * cfg.car_gap })
+  if cfg.pitch < min then return { code = "grid_saved_four", min = min } end
+  return { code = "grid_saved" }
+end
+
 -- 전주(x0)·가운데 넣는 인서터를 뺀 칸 중 전주에 가장 가까운 칸이다.
 function M.long_offset(w) return w == 3 and 2 or 1 end
 

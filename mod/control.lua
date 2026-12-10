@@ -337,7 +337,7 @@ local function save_grid(player)
   p.origin_pending = nil
   render.grid(surface.index, storage.grids[surface.index])
   progress.mark(storage.progress_dirty, surface.name, force_names())
-  notify(player, "grid_msg", { code = "grid_saved" })
+  notify(player, "grid_msg", block.saved_notice(cfg))
   gui.refresh(player)
 end
 

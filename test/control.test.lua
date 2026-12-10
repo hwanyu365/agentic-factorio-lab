@@ -239,3 +239,21 @@ TestControl["test TC#613 정거장 건설·제거는 표면을 1초 판정에 �
   lu.assertTrue(every)
   lu.assertTrue(second)
 end
+
+TestControl["test TC#632 격자 저장 함수는 저장 안내를 block.saved_notice 로 정한다"] = function()
+  local body, inside = {}, false
+  for line in io.lines("mod/control.lua") do
+    if line:find("^local function save_grid%(") then inside = true end
+    if inside then
+      body[#body + 1] = line
+      if line == "end" then break end
+    end
+  end
+  local wired, plain = false, false
+  for _, line in ipairs(body) do
+    if line == '  notify(player, "grid_msg", block.saved_notice(cfg))' then wired = true end
+    if line:find('code = "grid_saved"', 1, true) then plain = true end
+  end
+  lu.assertTrue(wired)
+  lu.assertFalse(plain)
+end
