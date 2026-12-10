@@ -128,7 +128,12 @@ function M.localise(n)
   return out
 end
 
-function M.fmt(v) return string.format("%.1f", v) end
+function M.fmt(v)
+  if v > 0 and v < 0.05 then
+    return string.format("%." .. (1 - math.floor(math.log(v, 10))) .. "f", v)
+  end
+  return string.format("%.1f", v)
+end
 
 function M.ingredients(list)
   if #list == 0 then return nil end
