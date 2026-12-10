@@ -266,11 +266,13 @@ function Layout:station(role, item, opts)
   local extra = opts.filter and { filter = opts.filter } or nil
   for _, s in ipairs(spans) do
     for x = s[1], s[2] do
-      put(input.inserter, x, ins_y, 1, 1, opts.east and "south" or "north", extra)
+      put(input.inserter, x, ins_y, 1, 1, (opts.east or (north and role == "load")) and "south" or "north", extra)
     end
   end
   if opts.west or opts.east then
     return pole_y, first, last, xs + run
+  elseif north and role == "load" then
+    return pole_y, first, last
   elseif north then
     for x = f.C + 1, last do self:belt(x, belt_y, "west") end
   else
@@ -1811,56 +1813,110 @@ local function mining(input, f)
   end
   if #slots == 0 then return nil, { code = "does_not_fit", reason = "no_resource" } end
   local per_machine = M.drill_rate(input)
-  -- 채굴기는 벨트의 가까운 줄에 놓아 첫 열 쌍 위쪽 채굴기만 결과 간선의 다른 한 줄을 쓴다.
+  -- 채굴기는 벨트의 가까운 줄에 놓아, 간선이 꺾여 시작하는 열 쌍의 간선에서 먼 쪽 행 채굴기만 간선의 다른 한 줄을 쓴다.
   local half = f.P / 2
   local e = math.min(per_machine, half)
   local cap = math.max(1, math.floor(half / e))
-  local function lane(sl) return (sl.pair == 0 and sl.dir == "south") and 1 or 2 end
-  local in_lane = { 0, 0 }
-  for _, sl in ipairs(slots) do in_lane[lane(sl)] = in_lane[lane(sl)] + 1 end
-  local limits = {
-    machine = #slots * per_machine,
-    output = math.min(math.min(in_lane[1], cap) * e, half) + math.min(math.min(in_lane[2], cap) * e, half),
-    inserter = load_limit(input, f),
-  }
-  local capacity = math.min(limits.machine, limits.output, limits.inserter or math.huge)
-  local needed = machines_for(math.min(input.target, capacity), e)
-  -- 남는 채굴기 몫은 적재가 못 받아 그 채굴기가 출력 막힘이 된다.
-  if limits.inserter and needed * e > limits.inserter then
-    needed = math.max(1, math.floor(limits.inserter / e + 1e-9))
+  local one = load_limit(input, f)
+  local function plan_for(groups)
+    local p = { groups = {}, limits = { machine = 0, output = 0, inserter = one and 0 or nil }, capacity = 0 }
+    for _, g in ipairs(groups) do
+      g.slots, g.in_lane = {}, { 0, 0 }
+      for _, sl in ipairs(slots) do
+        if sl.pair >= g.from and sl.pair <= g.to then
+          g.slots[#g.slots + 1] = sl
+          g.in_lane[g.lane(sl)] = g.in_lane[g.lane(sl)] + 1
+        end
+      end
+      if #g.slots > 0 then
+        local machine = #g.slots * per_machine
+        local output = math.min(math.min(g.in_lane[1], cap) * e, half) + math.min(math.min(g.in_lane[2], cap) * e, half)
+        p.limits.machine = p.limits.machine + machine
+        p.limits.output = p.limits.output + output
+        if one then p.limits.inserter = p.limits.inserter + one end
+        p.capacity = p.capacity + math.min(machine, output, one or math.huge)
+        p.groups[#p.groups + 1] = g
+      end
+    end
+    return p
   end
-  local chosen, used = {}, { 0, 0 }
-  for _, sl in ipairs(slots) do
-    if #chosen < needed and used[lane(sl)] < cap then
-      chosen[#chosen + 1] = sl
-      used[lane(sl)] = used[lane(sl)] + 1
+  local function south_flow(from, to)
+    return { from = from, to = to, lane = function(sl) return (sl.pair == from and sl.dir == "south") and 1 or 2 end }
+  end
+  local plan = plan_for({ south_flow(0, pairs_n - 1) })
+  if input.target > plan.capacity and pairs_n >= 2 then
+    local h = math.floor(pairs_n / 2)
+    local split = plan_for({
+      south_flow(h, pairs_n - 1),
+      {
+        from = 0, to = h - 1, north = true,
+        lane = function(sl) return (sl.pair == h - 1 and sl.dir == "north") and 1 or 2 end,
+      },
+    })
+    if split.capacity > plan.capacity then plan = split end
+  end
+  local limits, capacity = plan.limits, plan.capacity
+  local needed = machines_for(math.min(input.target, capacity), e)
+  -- 정거장 적재 한도를 넘는 채굴기 몫은 적재가 못 받아 그 채굴기가 출력 막힘이 된다.
+  local most = one and math.max(1, math.floor(one / e + 1e-9)) or math.huge
+  local total = 0
+  for _, g in ipairs(plan.groups) do
+    local used = { 0, 0 }
+    g.chosen = {}
+    for _, sl in ipairs(g.slots) do
+      local ln = g.lane(sl)
+      if total < needed and #g.chosen < most and used[ln] < cap then
+        g.chosen[#g.chosen + 1] = sl
+        used[ln], total = used[ln] + 1, total + 1
+      end
     end
   end
 
   local lay = new_layout(input, f)
   lay.poles = {}
-  local south_pole_y = lay:station("load", input.resource.name)
   local trunk_out = f.L - f.C - 1
-  local last_pair = -1
-  for _, s in ipairs(chosen) do
-    lay:add(drill.name, s.x, s.y, w, w, s.dir)
-    last_pair = math.max(last_pair, s.pair)
-  end
-  for k = 0, last_pair do
-    local y0 = top + k * unit
-    for x = f.C + 1, trunk_out - 1 do lay:belt(x, y0 + w, "east") end
-    lay:pole(f.C, y0 + w)
-    for i = 0, per_row - 1 do
-      lay:pole(f.C + i * w, y0 - 1)
-      lay:pole(f.C + i * w, y0 + 2 * w + 1)
+  local north_used = false
+  local function pair_rows(k0, k1)
+    for k = k0, k1 do
+      local y0 = top + k * unit
+      for x = f.C + 1, trunk_out - 1 do lay:belt(x, y0 + w, "east") end
+      lay:pole(f.C, y0 + w)
+      for i = 0, per_row - 1 do
+        lay:pole(f.C + i * w, y0 - 1)
+        lay:pole(f.C + i * w, y0 + 2 * w + 1)
+      end
     end
   end
-  for y = top + w, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
-  local last_pole_y = top + last_pair * unit + 2 * w + 1
-  lay:connect_column(f.C, last_pole_y, south_pole_y)
-  lay:pole_row(south_pole_y, f.C, f.L - f.C - 2)
+  for _, g in ipairs(plan.groups) do
+    if #g.chosen > 0 then
+      local lo, hi = math.huge, -1
+      for _, sl in ipairs(g.chosen) do
+        lay:add(drill.name, sl.x, sl.y, w, w, sl.dir)
+        lo, hi = math.min(lo, sl.pair), math.max(hi, sl.pair)
+      end
+      if g.north then
+        north_used = true
+        local pole_y, first, last = lay:station("load", input.resource.name, { north = true })
+        pair_rows(lo, g.to)
+        for y = top + g.to * unit + w, pole_y + 2, -1 do lay:belt(trunk_out, y, "north") end
+        for x = trunk_out, last + 2, -1 do lay:belt(x, pole_y + 1, "west") end
+        lay:belt(last + 1, pole_y + 1, "north")
+        lay:belt(last + 1, pole_y, "north")
+        for x = last + 1, first, -1 do lay:belt(x, pole_y - 1, "west") end
+        lay:pole_row(pole_y, f.C, last)
+        lay:connect_column(f.C, pole_y, top + lo * unit - 1)
+      else
+        local south_pole_y = lay:station("load", input.resource.name)
+        pair_rows(g.from, hi)
+        for y = top + g.from * unit + w, f.L - 4 do lay:belt(trunk_out, y, y == f.L - 4 and "west" or "south") end
+        lay:connect_column(f.C, top + hi * unit + 2 * w + 1, south_pole_y)
+        lay:pole_row(south_pole_y, f.C, f.L - f.C - 2)
+      end
+    end
+  end
   if f.fulgora then
     local rows = { f.L - 6 }
+    if north_used then rows[#rows + 1] = 5 end
     for k = 0, pairs_n do rows[#rows + 1] = f.C + k * unit end
     lay:rods(rows)
   end

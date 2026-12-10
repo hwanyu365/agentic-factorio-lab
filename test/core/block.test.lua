@@ -141,7 +141,7 @@ TestBlock["test TC#20 풀고라가 아니면 피뢰침을 놓지 않는다"] = f
 end
 
 TestBlock["test TC#45 채굴 블록은 자원 칸이 채굴 범위에 있는 자리에만 채굴기를 놓는다"] = function()
-  local input = F.mining({ target = 100000 })
+  local input = F.mining({ target = 900 })
   local plan = assert(block.generate(input))
   local tiles = {}
   for _, t in ipairs(input.resource.tiles) do tiles[t.x .. "," .. t.y] = true end
@@ -4194,7 +4194,7 @@ local function drill_drops(input, entities)
 end
 
 TestBlock["test TC#229 채굴 블록 용량은 간선 줄마다 min(채굴기 수 × e, P ÷ 2) 의 합이고 줄마다 k 대 이하다"] = function()
-  local input = F.mining({ target = 2000 })
+  local input = F.mining({ target = 900 })
   local plan = assert(block.generate(input))
   lu.assertEquals(plan.capacity, 900)
   local drops = drill_drops(input, plan.blocks[1].entities)
@@ -5513,7 +5513,14 @@ end
 
 TestBlock["test TC#615 채굴 블록 용량은 적재 인서터 한도를 넘지 않고 채굴기 공급도 그 한도 안이다"] = function()
   local express = { name = "express-transport-belt", speed = 0.09375 }
-  local input = F.mining({ target = 100000, belt = express, inserter_rotation = 0.014, inserter_hand = 1 })
+  local tiles = {}
+  for x = 14, 75 do
+    for y = 14, 28 do tiles[#tiles + 1] = { x = x, y = y } end
+  end
+  local ore = { name = "iron-ore", mining_time = 1, tiles = tiles }
+  local input = F.mining({
+    target = 100000, belt = express, inserter_rotation = 0.014, inserter_hand = 1, resource = ore,
+  })
   local plan = assert(block.generate(input))
   local load = (input.cars - 1) * 6 * 0.869 * 60
   lu.assertAlmostEquals(plan.limits.inserter, load, 1e-6)
@@ -5528,7 +5535,7 @@ TestBlock["test TC#615 채굴 블록 용량은 적재 인서터 한도를 넘지
   lu.assertTrue(n * 30 <= load)
   local function with(rotation, hand)
     return assert(block.generate(F.mining({
-      target = 100000, belt = express, inserter_rotation = rotation, inserter_hand = hand,
+      target = 100000, belt = express, inserter_rotation = rotation, inserter_hand = hand, resource = ore,
     })))
   end
   local hand2 = with(0.014, 2)
@@ -5538,4 +5545,51 @@ TestBlock["test TC#615 채굴 블록 용량은 적재 인서터 한도를 넘지
   local unknown = with(0.5, 1)
   lu.assertNil(unknown.limits.inserter)
   lu.assertAlmostEquals(unknown.capacity, unknown.limits.output, 1e-6)
+end
+
+TestBlock["test TC#618 광석이 가득 찬 채굴 블록의 최대 계획은 북쪽·남쪽 적재 정거장을 두고 정거장마다 공급이 적재 한도 안이다"] = function()
+  local express = { name = "express-transport-belt", speed = 0.09375 }
+  local tiles = {}
+  for x = 0, 89 do
+    for y = 0, 89 do tiles[#tiles + 1] = { x = x, y = y } end
+  end
+  local ore = { name = "iron-ore", mining_time = 1, tiles = tiles }
+  local input = F.mining({
+    target = 100000, belt = express, inserter_rotation = 0.014, inserter_hand = 1, resource = ore,
+  })
+  local plan = assert(block.generate(input))
+  local ents = plan.blocks[1].entities
+  local stops, ins, west = 0, { north = 0, south = 0 }, math.huge
+  for _, e in ipairs(ents) do
+    if e.name == input.stop then stops = stops + 1 end
+    if e.name == input.inserter then
+      if e.y < 10 then
+        lu.assertEquals(e.direction, "south")
+        ins.north = ins.north + 1
+        west = math.min(west, e.x)
+      else
+        lu.assertEquals(e.direction, "north")
+        ins.south = ins.south + 1
+      end
+    end
+  end
+  lu.assertEquals(stops, 2)
+  lu.assertEquals(ins.north, ins.south)
+  local load = (input.cars - 1) * 6 * 0.869 * 60
+  lu.assertAlmostEquals(plan.limits.inserter, 2 * load, 1e-6)
+  lu.assertTrue(plan.limits.output > 2700)
+  local drops = drill_drops(input, ents)
+  local at = { north = 0, south = 0 }
+  for _, d in ipairs(drops) do
+    local seen = lane_flow(input, ents, { d })
+    local n = seen[cell_key(west, 3) .. "L"] or seen[cell_key(west, 3) .. "R"]
+    local s = seen[cell_key(90 - 14 - 1, 90 - 5) .. "L"] or seen[cell_key(90 - 14 - 1, 90 - 5) .. "R"]
+    lu.assertTrue(n ~= s, "결과가 정거장 하나에만 닿아야 하는 자리 " .. cell_key(d.from[1], d.from[2]))
+    if n then at.north = at.north + 1 else at.south = at.south + 1 end
+  end
+  local most = math.floor(load / 30 + 1e-9)
+  lu.assertEquals(at, { north = most, south = most })
+  lu.assertAlmostEquals(plan.capacity, 2 * load, 1e-6)
+  local small = assert(block.generate(F.mining({ target = 120, resource = ore })))
+  lu.assertEquals(count(small.blocks[1].entities, input.stop), 1)
 end
