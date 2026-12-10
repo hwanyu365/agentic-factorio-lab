@@ -5684,6 +5684,15 @@ TestBlock["test TC#620 품목 결과 생산 블록 용량은 결과 적재 정�
   lu.assertAlmostEquals(heavy.limits.station, unload / 4, 1e-6)
   lu.assertTrue(heavy.limits.input > heavy.limits.station)
   lu.assertEquals(block.limiting(heavy.limits), "station")
+  local function unload_of(o)
+    o.belt, o.recipe = express, recipe(4, 1)
+    return gen(o).limits.station
+  end
+  local per = 2 * (cars - 1) * 6 * 60 / 4
+  lu.assertAlmostEquals(unload_of({ inserter_hand = 2 }), per * 1.7, 1e-6)
+  lu.assertAlmostEquals(unload_of({ inserter_hand = 4 }), per * 3.2, 1e-6)
+  lu.assertAlmostEquals(unload_of({ inserter_rotation = 0.04 }), per * 2.5, 1e-6)
+  lu.assertAlmostEquals(unload_of({ inserter_belt_stack = true }), (cars - 1) * 6 * 0.869 * 60, 1e-6)
   lu.assertNil(gen({ belt = fast, recipe = recipe(1, 2), inserter_rotation = 0.5 }).limits.station)
   local slow = gen({ recipe = recipe(1, 2) })
   lu.assertNotEquals(block.limiting(slow.limits), "station")
