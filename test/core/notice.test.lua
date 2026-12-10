@@ -39,3 +39,8 @@ TestNotice["test TC#631 분당 양은 소수 한 자리이고 0 보다 크고 0.
     lu.assertEquals(notice.fmt(c[1]), c[2], tostring(c[1]))
   end
 end
+
+TestNotice["test TC#632 재료 4종 최소 피치 저장 안내는 최소 피치를 첫 매개변수로 넣는다"] = function()
+  lu.assertEquals(notice.localise({ code = "grid_saved_four", min = 166 }), { "afl-notice.grid_saved_four", 166 })
+  lu.assertEquals(notice.localise({ code = "grid_saved" }), { "afl-notice.grid_saved" })
+end

@@ -5999,6 +5999,6 @@ TestBlock["test TC#632 격자 저장 안내는 피치가 재료 4종 최소 피�
   lu.assertEquals(block.saved_notice({ pitch = 200, cars = 5, car_gap = 7 }), { code = "grid_saved" })
   for _, lang in ipairs({ "en", "ko" }) do
     local text = io.open("mod/locale/" .. lang .. "/locale.cfg"):read("*a")
-    lu.assertNotNil(text:find("\ngrid_saved_four=", 1, true), lang .. " grid_saved_four")
+    lu.assertNotNil(text:find("\ngrid_saved_four=[^\n]*__1__"), lang .. " grid_saved_four")
   end
 end
