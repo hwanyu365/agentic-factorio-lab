@@ -745,6 +745,13 @@ local function production_shape(input, f)
       if i.spoils then return nil, { code = "does_not_fit", reason = "spoils" } end
     end
   end
+  local items, fluids = 0, 0
+  for _, list in ipairs({ recipe.ingredients, recipe.results }) do
+    for _, i in ipairs(list) do
+      if i.type ~= "item" then fluids = fluids + 1 elseif list == recipe.results then items = items + 1 end
+    end
+  end
+  if items >= 2 and fluids == 0 then return nil, { code = "does_not_fit", reason = "too_many_results" } end
   -- 재료를 받는 정거장 띠가 북·서·동 셋뿐이다 → 재료 넷은 기계·모양을 바꿔도 받을 자리가 없다 (D#82).
   -- 고체 넷만은 동쪽 띠에 정거장 둘이 들어가는 피치에서 받는다 (D#118).
   if #recipe.ingredients >= 4 then

@@ -32,6 +32,7 @@ local PARAMS = {
   ["does_not_fit-fluid"] = {},
   ["does_not_fit-too_many_ingredients"] = {},
   ["does_not_fit-too_many_inputs"] = {},
+  ["does_not_fit-too_many_results"] = {},
   ["does_not_fit-inputs_pitch"] = { "min" },
   ["does_not_fit-spoils"] = {},
   ["does_not_fit-machine_too_big"] = {},

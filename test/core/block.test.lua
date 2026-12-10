@@ -5803,3 +5803,36 @@ TestBlock["test TC#623 채굴에 유체가 필요한 자원 블록은 펌프·�
   end
   lu.assertNil(block.unlock_error(acid_mining()))
 end
+
+TestBlock["test TC#625 고체 결과 2종 레시피는 too_many_results 로 거부하고 상하는 결과는 spoils 가 먼저다"] = function()
+  local function two(extra)
+    local results = {
+      { type = "item", name = "uranium-235", amount = 1 }, { type = "item", name = "uranium-238", amount = 1 },
+    }
+    for k, v in pairs(extra or {}) do results[2][k] = v end
+    return F.production({ recipe = {
+      name = "uranium-processing", energy = 12, enabled = true,
+      ingredients = { { type = "item", name = "uranium-ore", amount = 10 } }, results = results,
+    } })
+  end
+  local plan, err = block.generate(two())
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "too_many_results" })
+  plan, err = block.generate(two({ spoils = true }))
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "spoils" })
+  local liquefy = F.production({ recipe = {
+    name = "coal-liquefaction", energy = 5, enabled = true,
+    ingredients = {
+      { type = "item", name = "coal", amount = 10 }, { type = "fluid", name = "heavy-oil", amount = 25 },
+      { type = "fluid", name = "steam", amount = 50 },
+    },
+    results = {
+      { type = "fluid", name = "heavy-oil", amount = 90 }, { type = "fluid", name = "light-oil", amount = 20 },
+      { type = "fluid", name = "petroleum-gas", amount = 10 },
+    },
+  } })
+  plan, err = block.generate(liquefy)
+  lu.assertNil(plan)
+  lu.assertEquals(err, { code = "does_not_fit", reason = "fluid" })
+end
