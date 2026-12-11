@@ -70,6 +70,7 @@ local PARAMS = {
   outpost_placed = { "covered", "total", "lowered" },
   outpost_no_ore = {},
   oilfield_placed = { "covered", "total", "pipes", "subs", "lowered" },
+  waterfield_placed = { "covered", "pipes", "lowered" },
   outpost_no_room = {},
   trunk_placed = { "length" },
   trunk_no_unload = {},

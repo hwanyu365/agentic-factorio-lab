@@ -43,10 +43,19 @@ end
 
 function M.bases(list)
   local out = {}
-  for _, kind in ipairs({ "mining", "oilfield" }) do
+  for _, kind in ipairs({ "mining", "oilfield", "waterfield" }) do
     for _, e in ipairs(list(kind)) do out[#out + 1] = e end
   end
   return out
+end
+
+function M.unload_for(name, unloads)
+  local want = "Main Base " .. name
+  for _, e in ipairs(unloads) do
+    for _, s in ipairs(e.info.stops) do
+      if s.name == want then return e, s end
+    end
+  end
 end
 
 function M.place(r, center, p)

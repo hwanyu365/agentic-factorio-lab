@@ -14,6 +14,7 @@
   {"key": "mixed_wall_roboport", "kind": "city_defense", "variant": "roboport", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Wall", "label": "wall maintenance roboport"},
   {"key": "rb_artillery", "kind": "city_defense", "variant": "artillery", "page": "-OLexShcZSLG8qYkOLiy", "book": "Defense", "label": "Artillery 1x Grid"},
   {"key": "mine_oil_cbb", "kind": "oilfield", "variant": "crude-oil", "page": "-NnwKfmYBonMAPum74-h", "book": "Mining", "label": "Oil Mining Base"},
+  {"key": "mine_water_cbb", "kind": "waterfield", "variant": "water", "page": "-NnwKfmYBonMAPum74-h", "book": "Mining", "label": "Water Mining Base"},
   {"key": "unload_iron_cbb", "kind": "unload", "variant": "iron-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Main Base", "label": "(x-3,y5) Iron Ore Unload Station"},
   {"key": "unload_copper_cbb", "kind": "unload", "variant": "copper-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Main Base", "label": "(x-3,y-3) Copper Ore Unload Station"},
   {"key": "unload_coal_cbb", "kind": "unload", "variant": "coal", "page": "-NnwKfmYBonMAPum74-h", "book": "Main Base", "label": "(x3,y-3) Coal Unload Station"},
