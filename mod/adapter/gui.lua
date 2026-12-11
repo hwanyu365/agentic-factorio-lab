@@ -173,13 +173,6 @@ local function progress_tab(pane, r)
   r.city_table.style.horizontal_spacing = 12
   flow = tool("rail")
   heading(flow, { "afl-gui.rail-title" })
-  local tabs = line_row(flow)
-  tabs.add({
-    type = "button", name = "afl-rail-grid", caption = { "afl-gui.rail-grid" }, tooltip = { "afl-gui.rail-grid-tip" },
-  })
-  tabs.add({
-    type = "button", name = "afl-rail-plan", caption = { "afl-gui.rail-plan" }, tooltip = { "afl-gui.rail-plan-tip" },
-  })
   local mine = line_row(flow)
   mine.add({
     type = "button", name = "afl-give-unload",
@@ -562,16 +555,6 @@ end
 
 function M.window_closed(element)
   return element ~= nil and element.valid and element.name == M.WINDOW
-end
-
-local GO_TAB = { ["afl-rail-grid"] = "grid_tab", ["afl-rail-plan"] = "plan_tab" }
-
-function M.go_tab(player, button)
-  local r = refs(player.index)
-  local key = GO_TAB[button]
-  if not (key and alive(r.pane) and r[key]) then return false end
-  r.pane.selected_tab_index = r[key]
-  return true
 end
 
 function M.window_open(player)

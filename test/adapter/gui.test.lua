@@ -581,23 +581,20 @@ TestGui["test TC#586 창 열림 조회는 창이 열려 있을 때만 참이다"
   lu.assertTrue(gui.window_open(player))
 end
 
-TestGui["test TC#590 6단계 시티블록 줄의 두 버튼이 격자·블록 계획 탭을 고른다"] = function()
+TestGui["test TC#662 6~8단계 진행 탭은 기차와 도시 줄만 보이고 그 줄에 옛 격자·블록 탭 버튼이 없다"] = function()
   local _, r, gui, player = open_window()
   local tool = r.tools.rail
-  lu.assertNotNil(tool)
-  local grid = find(tool, function(e) return e.name == "afl-rail-grid" end)
-  local plan = find(tool, function(e) return e.name == "afl-rail-plan" end)
-  lu.assertEquals(grid.tooltip, { "afl-gui.rail-grid-tip" })
-  lu.assertEquals(plan.tooltip, { "afl-gui.rail-plan-tip" })
-  lu.assertTrue(gui.go_tab(player, "afl-rail-plan"))
-  lu.assertEquals(r.pane.selected_tab_index, r.plan_tab)
-  lu.assertEquals(r.pane.tabs[r.plan_tab].tab.caption, { "afl-gui.tab-plan" })
-  lu.assertTrue(gui.go_tab(player, "afl-rail-grid"))
-  lu.assertEquals(r.pane.tabs[r.pane.selected_tab_index].tab.caption, { "afl-gui.tab-grid" })
-  lu.assertFalse(gui.go_tab(player, "afl-progress-refresh"))
-  gui.show_progress(player, { title = "", goals = {}, shown = 6, tool = "rail" })
-  lu.assertTrue(r.tools.rail.visible)
-  lu.assertFalse(r.tools.city.visible)
+  for _, name in ipairs({ "afl-give-unload", "afl-pick-outpost", "afl-pick-trunk", "afl-pick-city" }) do
+    lu.assertNotNil(find(tool, function(e) return e.name == name end), name)
+  end
+  for _, name in ipairs({ "afl-rail-grid", "afl-rail-plan", "afl-city-calc" }) do
+    lu.assertNil(find(tool, function(e) return e.name == name end), name)
+  end
+  for _, stage in ipairs({ 6, 7, 8 }) do
+    gui.show_progress(player, { title = "", goals = {}, shown = stage, tool = "rail" })
+    lu.assertTrue(r.tools.rail.visible, stage)
+    lu.assertFalse(r.tools.city.visible, stage)
+  end
 end
 
 TestGui["test TC#597 다음 할 일 줄 옆 연구 대기열 버튼은 view.queue 가 있을 때만 있다"] = function()

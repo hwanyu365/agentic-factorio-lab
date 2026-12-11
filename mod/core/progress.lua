@@ -40,16 +40,17 @@ M.STAGES = {
   },
   {
     id = "rail", tool = "rail", how = true,
-    techs = { "railway", "automated-rail-transportation" }, items = {}, city = 3,
+    techs = { "railway", "automated-rail-transportation" }, items = {}, trains = { unload = 1, outposts = 2 },
   },
   {
-    id = "science", tool = "city", how = true, techs = { "production-science-pack", "utility-science-pack" },
+    id = "science", tool = "rail", calc = true, how = true, citygrid = true,
+    techs = { "production-science-pack", "elevated-rail", "utility-science-pack" },
     items = each_science(60),
   },
-  { id = "megabase", tool = "city", techs = {}, items = each_science(1000) },
+  { id = "megabase", tool = "rail", calc = true, techs = {}, items = each_science(1000) },
 }
 
-local NO_BLOCKS = { grid = false, done = 0 }
+local NO_TRAINS = { unload = 0, outposts = 0, citygrid = false }
 
 local function goals_of(stage, researched, production, built)
   local goals, all = {}, true
@@ -58,21 +59,25 @@ local function goals_of(stage, researched, production, built)
     goals[#goals + 1] = { kind = "tech", name = name, done = done }
     all = all and done
   end
+  built = built or NO_TRAINS
+  if stage.trains then
+    for _, k in ipairs({ "unload", "outposts" }) do
+      local current = built[k] or 0
+      local done = current >= stage.trains[k]
+      goals[#goals + 1] = { kind = k, name = k, target = stage.trains[k], current = current, done = done }
+      all = all and done
+    end
+  end
+  if stage.citygrid then
+    local done = built.citygrid == true
+    goals[#goals + 1] = { kind = "citygrid", name = "citygrid", done = done }
+    all = all and done
+  end
   for _, g in ipairs(stage.items) do
     local current = production[g.name] or 0
     local done = current >= g.target
     goals[#goals + 1] = { kind = "item", name = g.name, target = g.target, current = current, done = done }
     all = all and done
-  end
-  if stage.city then
-    built = built or NO_BLOCKS
-    goals[#goals + 1] = { kind = "grid", name = "grid", done = built.grid == true }
-    local blocks_done = built.done >= stage.city
-    goals[#goals + 1] = {
-      kind = "blocks", name = "blocks", target = stage.city, current = built.done, building = built.building,
-      done = blocks_done,
-    }
-    all = all and built.grid == true and blocks_done
   end
   return goals, all
 end
@@ -102,9 +107,9 @@ end
 
 function M.city_target(i)
   local stage = M.STAGES[i]
-  if stage and stage.tool == "city" then return stage.items[1].target end
+  if stage and stage.calc then return stage.items[1].target end
   for _, s in ipairs(M.STAGES) do
-    if s.tool == "city" then return s.items[1].target end
+    if s.calc then return s.items[1].target end
   end
 end
 
@@ -123,12 +128,10 @@ function M.view(result, shown)
   for i, g in ipairs(shown.goals) do
     if g.kind == "tech" then
       goals[i] = { "afl-progress.goal-tech", mark(g.done), names.tech(g.name) }
-    elseif g.kind == "grid" then
-      goals[i] = { "afl-progress.goal-grid", mark(g.done) }
-    elseif g.kind == "blocks" and (g.building or 0) > 0 then
-      goals[i] = { "afl-progress.goal-blocks-building", mark(g.done), g.current, g.target, g.building }
-    elseif g.kind == "blocks" then
-      goals[i] = { "afl-progress.goal-blocks", mark(g.done), g.current, g.target }
+    elseif g.kind == "unload" or g.kind == "outposts" then
+      goals[i] = { "afl-progress.goal-" .. g.kind, mark(g.done), g.current, g.target }
+    elseif g.kind == "citygrid" then
+      goals[i] = { "afl-progress.goal-citygrid", mark(g.done) }
     else
       goals[i] = { "afl-progress.goal-item", mark(g.done), { "item-name." .. g.name }, math.floor(g.current), g.target }
       average = { "afl-progress.average" }
@@ -186,13 +189,20 @@ function M.production(flow)
   return out
 end
 
-function M.built(summary, has_grid)
-  local done, building = 0, 0
-  for _, states in pairs(summary or {}) do
-    done = done + (states.done or 0)
-    building = building + (states.planned or 0) + (states.building or 0)
+function M.built(trains)
+  trains = trains or {}
+  return { unload = trains.unload or 0, outposts = trains.outposts or 0, citygrid = trains.citygrid == true }
+end
+
+function M.stations(stops, mines, unloads)
+  local m, u = {}, {}
+  for _, n in ipairs(mines) do m[n] = true end
+  for _, n in ipairs(unloads) do u[n] = true end
+  local out = { unload = 0, outposts = 0 }
+  for _, n in ipairs(stops) do
+    if u[n] then out.unload = out.unload + 1 elseif m[n] then out.outposts = out.outposts + 1 end
   end
-  return { grid = has_grid == true, done = done, building = building }
+  return out
 end
 
 function M.mark(dirty, surface_name, forces)

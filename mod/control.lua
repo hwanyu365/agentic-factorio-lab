@@ -798,10 +798,19 @@ local function nauvis_stats(force)
   return nauvis, stats, flow
 end
 
+local function train_stations(surface, force)
+  local names = {}
+  for _, e in ipairs(surface.find_entities_filtered({ type = "train-stop", force = force })) do
+    names[#names + 1] = e.backer_name
+  end
+  local r = progress.stations(names, trunks.stop_names("mining"), trunks.stop_names("unload"))
+  r.citygrid = storage.cityblock ~= nil and storage.cityblock[surface.index] ~= nil
+  return r
+end
+
 local function progress_inputs(force)
   local nauvis, _, flow = nauvis_stats(force)
-  local summary = nauvis and blocks.summary(storage.blocks[nauvis.index], force.name)
-  local built = progress.built(summary, nauvis ~= nil and storage.grids[nauvis.index] ~= nil)
+  local built = progress.built(nauvis and train_stations(nauvis, force))
   return progress.researched(force.technologies), progress.production(flow), built
 end
 
@@ -1112,7 +1121,6 @@ local CLICKS = {
   ["afl-run"] = run_directive,
   ["afl-todo-clear"] = clear_todos,
   ["afl-progress-refresh"] = function(player) show_progress(player, true) end,
-  ["afl-rail-grid"] = function(player) gui.go_tab(player, "afl-rail-grid") end,
   ["afl-pick-outpost"] = function(player) give_tool(player, "rail_msg", "outpost") end,
   ["afl-pick-trunk"] = function(player) give_tool(player, "rail_msg", "trunk") end,
   ["afl-pick-city"] = function(player) give_tool(player, "rail_msg", "city") end,
@@ -1124,7 +1132,6 @@ local CLICKS = {
       bp.give_book(player.cursor_stack, UNLOAD_BOOK, "Unload & ore trains (City Block Base)")
     end)
   end,
-  ["afl-rail-plan"] = function(player) gui.go_tab(player, "afl-rail-plan") end,
   ["afl-consult-export"] = export_consult,
   ["afl-early-give"] = early_give,
   ["afl-steam-give"] = steam_give,
@@ -1404,6 +1411,7 @@ function RUN.city(player, surface, area)
   notify(player, "rail_msg", r and {
     code = "city_placed", cells = r.cells, skipped = r.skipped, ports = r.ports, blocked = r.blocked,
   } or err)
+  if r then progress.mark(storage.progress_dirty, surface.name, force_names()) end
   return r ~= nil
 end
 

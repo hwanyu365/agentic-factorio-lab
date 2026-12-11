@@ -69,13 +69,25 @@ local function blocked(surface, a, b)
   return out
 end
 
+local SUPPLY = "Mining Base Supply"
+
 local function mine_of(stop)
   local name = stop_name(stop)
   for _, entry in ipairs(catalog.list("mining")) do
     for _, s in ipairs(entry.info.stops) do
-      if s.name == name and s.name ~= "Mining Base Supply" then return entry, s end
+      if s.name == name and s.name ~= SUPPLY then return entry, s end
     end
   end
+end
+
+function M.stop_names(kind)
+  local out = {}
+  for _, entry in ipairs(catalog.list(kind)) do
+    for _, s in ipairs(entry.info.stops) do
+      if s.name ~= SUPPLY then out[#out + 1] = s.name end
+    end
+  end
+  return out
 end
 
 local function unload_of(variant)

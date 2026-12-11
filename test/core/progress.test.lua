@@ -14,7 +14,7 @@ local function all_done()
       production[g.name] = math.max(production[g.name] or 0, g.target)
     end
   end
-  return researched, production, { grid = true, done = 3 }
+  return researched, production, { grid = true, done = 3, unload = 1, outposts = 2, citygrid = true }
 end
 
 local function locale_keys(lang)
@@ -54,7 +54,7 @@ TestProgress["test TC#269 단계 표는 8단계 순서와 단계마다 기술·�
   lu.assertEquals(s[5].items, {})
   lu.assertEquals(s[6].techs, { "railway", "automated-rail-transportation" })
   lu.assertEquals(s[6].items, {})
-  lu.assertEquals(s[7].techs, { "production-science-pack", "utility-science-pack" })
+  lu.assertEquals(s[7].techs, { "production-science-pack", "elevated-rail", "utility-science-pack" })
   lu.assertEquals(s[8].techs, {})
   for i, name in ipairs(SCIENCE) do
     lu.assertEquals(s[7].items[i], { name = name, target = 60 })
@@ -189,7 +189,7 @@ end
 
 TestProgress["test TC#478 4단계를 마친 세력의 다음 단계는 건설 로봇이고 철도는 그 다음이다"] = function()
   local researched, production = through_oil()
-  local built = { grid = true, done = 3 }
+  local built = { grid = true, done = 3, unload = 1, outposts = 2, citygrid = true }
   local r = progress.evaluate(researched, production)
   lu.assertEquals({ r.index, r.stage }, { 5, "robots" })
   researched.railway, researched["automated-rail-transportation"] = true, true
@@ -206,7 +206,7 @@ end
 
 TestProgress["test TC#479 단계 번호 기록은 1~4단계를 마친 기록 6 이어도 내려가지 않고 7단계에서 알린다"] = function()
   local researched, production = through_oil()
-  local built = { grid = true, done = 3 }
+  local built = { grid = true, done = 3, unload = 1, outposts = 2, citygrid = true }
   researched.railway, researched["automated-rail-transportation"] = true, true
   local msg, best = progress.advance(6, progress.evaluate(researched, production, built))
   lu.assertNil(msg)
@@ -245,12 +245,12 @@ TestProgress["test TC#276 어댑터 변환은 연구 완료 기술만, 생산 �
   lu.assertEquals(zero["iron-plate"], 0)
 end
 
-TestProgress["test TC#337 단계 도구는 §4.1 대로이고 science·megabase 는 메가시티, rail 은 시티블록이다"] = function()
+TestProgress["test TC#337 단계 도구는 §4.1 대로이고 rail·science·megabase 는 기차와 도시 줄이다"] = function()
   local tools = {}
   for _, s in ipairs(progress.STAGES) do tools[s.id] = s.tool or false end
   lu.assertEquals(tools, {
     start = "early", power = "steam", logistics = "bus", oil = "oil", rail = "rail", robots = "robots",
-    science = "city", megabase = "city",
+    science = "rail", megabase = "rail",
   })
 end
 
@@ -424,7 +424,7 @@ TestProgress["test TC#493 메가시티 목표 기본값은 보이는 단계의 �
   local want = { 60, 60, 60, 60, 60, 60, 60, 1000 }
   for i, v in ipairs(want) do lu.assertEquals(progress.city_target(i), v, "stage " .. i) end
   for i, stage in ipairs(progress.STAGES) do
-    if stage.tool == "city" then
+    if stage.calc then
       for _, g in ipairs(stage.items) do lu.assertEquals(g.target, progress.city_target(i), stage.id) end
     end
   end
@@ -461,59 +461,71 @@ local function through_robots()
   return researched, production
 end
 
-TestProgress["test TC#574 6단계는 격자와 다 지은 블록 3개를 채워야 끝난다"] = function()
+TestProgress["test TC#658 6단계는 두 연구와 광석 하역 정거장 1·채굴 기지 정거장 2를 채워야 끝난다"] = function()
   local researched, production = through_robots()
   local r = progress.evaluate(researched, production)
   lu.assertEquals({ r.index, r.stage, r.next }, { 6, "rail", 3 })
-  lu.assertEquals(r.goals[3], { kind = "grid", name = "grid", done = false })
-  lu.assertEquals(r.goals[4], { kind = "blocks", name = "blocks", target = 3, current = 0, done = false })
-  r = progress.evaluate(researched, production, { grid = false, done = 3 })
-  lu.assertEquals({ r.index, r.next }, { 6, 3 })
-  r = progress.evaluate(researched, production, { grid = true, done = 2 })
+  lu.assertEquals(r.goals[3], { kind = "unload", name = "unload", target = 1, current = 0, done = false })
+  lu.assertEquals(r.goals[4], { kind = "outposts", name = "outposts", target = 2, current = 0, done = false })
+  r = progress.evaluate(researched, production, { unload = 1, outposts = 1 })
   lu.assertEquals({ r.index, r.next }, { 6, 4 })
-  lu.assertEquals(r.goals[4], { kind = "blocks", name = "blocks", target = 3, current = 2, done = false })
-  r = progress.evaluate(researched, production, { grid = true, done = 3 })
+  lu.assertEquals(r.goals[4].current, 1)
+  r = progress.evaluate(researched, production, { unload = 0, outposts = 3 })
+  lu.assertEquals({ r.index, r.next }, { 6, 3 })
+  r = progress.evaluate(researched, production, { unload = 1, outposts = 2 })
   lu.assertEquals({ r.index, r.stage }, { 7, "science" })
-  r = progress.evaluate(researched, production, { grid = true, done = 4 })
-  lu.assertEquals(r.index, 7)
   researched.railway = nil
-  r = progress.evaluate(researched, production, { grid = true, done = 3 })
+  r = progress.evaluate(researched, production, { unload = 1, outposts = 2 })
   lu.assertEquals({ r.index, r.next }, { 6, 1 })
   local kinds = {}
   for _, g in ipairs(progress.goals_at(6, {}, {}).goals) do kinds[#kinds + 1] = g.kind end
-  lu.assertEquals(kinds, { "tech", "tech", "grid", "blocks" })
+  lu.assertEquals(kinds, { "tech", "tech", "unload", "outposts" })
   lu.assertEquals(#progress.goals_at(5, {}, {}).goals, 3)
 end
 
-TestProgress["test TC#575 격자·블록 목표 줄과 방법 안내 키"] = function()
+TestProgress["test TC#659 7단계는 고가 철도 연구와 도시 격자를 과학 팩 생산보다 앞 목표로 둔다"] = function()
   local researched, production = through_robots()
-  local v = progress.view(progress.evaluate(researched, production))
-  lu.assertEquals(v.goals[3], { "afl-progress.goal-grid", { "afl-progress.todo" } })
-  lu.assertEquals(v.goals[4], { "afl-progress.goal-blocks", { "afl-progress.todo" }, 0, 3 })
-  lu.assertEquals(v.how, { "afl-progress.how-rail-grid-grid" })
+  local built = { unload = 1, outposts = 2 }
+  for _, t in ipairs({ "production-science-pack", "elevated-rail", "utility-science-pack" }) do researched[t] = true end
+  local r = progress.evaluate(researched, production, built)
+  lu.assertEquals({ r.index, r.next }, { 7, 4 })
+  lu.assertEquals(r.goals[4], { kind = "citygrid", name = "citygrid", done = false })
+  lu.assertEquals(r.goals[5].kind, "item")
+  built.citygrid = true
+  r = progress.evaluate(researched, production, built)
+  lu.assertEquals({ r.index, r.next }, { 7, 5 })
+  local kinds = {}
+  for _, g in ipairs(progress.goals_at(8, {}, {}).goals) do kinds[#kinds + 1] = g.kind end
+  lu.assertEquals(kinds, { "item", "item", "item", "item", "item" })
+end
+
+TestProgress["test TC#660 정거장 목표 줄·격자 목표 줄과 방법 안내 키가 en·ko 에 있다"] = function()
+  local researched, production = through_robots()
+  local v = progress.view(progress.evaluate(researched, production, { unload = 1, outposts = 1 }))
+  lu.assertEquals(v.goals[3], { "afl-progress.goal-unload", { "afl-progress.done" }, 1, 1 })
+  lu.assertEquals(v.goals[4], { "afl-progress.goal-outposts", { "afl-progress.todo" }, 1, 2 })
+  lu.assertEquals(v.how, { "afl-progress.how-rail-outposts-outposts" })
   lu.assertNil(v.average)
-  v = progress.view(progress.evaluate(researched, production, { grid = true, done = 1 }))
-  lu.assertEquals(v.goals[3], { "afl-progress.goal-grid", { "afl-progress.done" } })
-  lu.assertEquals(v.goals[4], { "afl-progress.goal-blocks", { "afl-progress.todo" }, 1, 3 })
-  lu.assertEquals(v.how, { "afl-progress.how-rail-blocks-blocks" })
-end
-
-TestProgress["test TC#576 시티블록 상태는 종류마다 done 수를 더한다"] = function()
-  lu.assertEquals(progress.built(nil, false), { grid = false, done = 0, building = 0 })
-  lu.assertEquals(progress.built({}, true), { grid = true, done = 0, building = 0 })
-  local summary = {
-    production = { done = 2, planned = 1 }, mining = { done = 1, building = 4 }, depot = { planned = 1 },
-  }
-  lu.assertEquals(progress.built(summary, true), { grid = true, done = 3, building = 6 })
-end
-
-TestProgress["test TC#578 격자·블록 목표 로캘 키"] = function()
+  local shown = progress.goals_at(7, {}, {}, { citygrid = true })
+  shown.index = 7
+  v = progress.view(progress.evaluate(researched, production), shown)
+  lu.assertEquals(v.goals[4], { "afl-progress.goal-citygrid", { "afl-progress.done" } })
   for _, lang in ipairs({ "en", "ko" }) do
     local keys = locale_keys(lang)
-    for _, k in ipairs({ "goal-grid", "goal-blocks", "how-rail-grid-grid", "how-rail-blocks-blocks" }) do
+    for _, k in ipairs({ "goal-unload", "goal-outposts", "goal-citygrid" }) do
       lu.assertTrue(keys["afl-progress." .. k], lang .. " " .. k)
     end
   end
+end
+
+TestProgress["test TC#661 정거장 수는 카탈로그 하역·채굴 기지 이름과 같은 정거장만 종류별로 센다"] = function()
+  local names = { "IRON DROP", "Iron Mine", "Iron Mine", "Copper Mine", "Depot", "COAL DROP" }
+  lu.assertEquals(progress.stations(names, { "Iron Mine", "Copper Mine" }, { "IRON DROP", "COAL DROP" }),
+    { unload = 2, outposts = 3 })
+  lu.assertEquals(progress.stations({}, { "a" }, { "b" }), { unload = 0, outposts = 0 })
+  lu.assertEquals(progress.built(nil), { unload = 0, outposts = 0, citygrid = false })
+  lu.assertEquals(progress.built({ unload = 2, outposts = 1, citygrid = true }),
+    { unload = 2, outposts = 1, citygrid = true })
 end
 
 TestProgress["test TC#580 보기의 current 는 판정의 현재 단계다"] = function()
@@ -523,29 +535,6 @@ TestProgress["test TC#580 보기의 current 는 판정의 현재 단계다"] = f
   shown.index = 4
   local v = progress.view(result, shown)
   lu.assertEquals({ v.shown, v.current }, { 4, 1 })
-end
-
-TestProgress["test TC#584 짓는 중 블록은 표시만 하고 판정에 넣지 않는다"] = function()
-  local summary = {
-    production = { done = 1, building = 1, empty = 2 }, depot = { planned = 1 }, mining = { done = 1 },
-  }
-  lu.assertEquals(progress.built(summary, true), { grid = true, done = 2, building = 2 })
-  lu.assertEquals(progress.built(nil, false), { grid = false, done = 0, building = 0 })
-  local researched, production = through_robots()
-  local r = progress.evaluate(researched, production, { grid = true, done = 2, building = 5 })
-  lu.assertEquals(r.index, 6)
-  lu.assertEquals(r.goals[4], { kind = "blocks", name = "blocks", target = 3, current = 2, building = 5, done = false })
-end
-
-TestProgress["test TC#585 블록 목표 줄은 짓는 중이 있으면 그 수를 함께 보인다"] = function()
-  local researched, production = through_robots()
-  local v = progress.view(progress.evaluate(researched, production, { grid = true, done = 1, building = 2 }))
-  lu.assertEquals(v.goals[4], { "afl-progress.goal-blocks-building", { "afl-progress.todo" }, 1, 3, 2 })
-  v = progress.view(progress.evaluate(researched, production, { grid = true, done = 1, building = 0 }))
-  lu.assertEquals(v.goals[4], { "afl-progress.goal-blocks", { "afl-progress.todo" }, 1, 3 })
-  for _, lang in ipairs({ "en", "ko" }) do
-    lu.assertTrue(locale_keys(lang)["afl-progress.goal-blocks-building"], lang)
-  end
 end
 
 TestProgress["test TC#592 갱신 표시는 나우비스 표면의 세력만 표시한다"] = function()
