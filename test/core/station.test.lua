@@ -264,4 +264,14 @@ TestStation["test TC#726 기관차 연료 요청을 설정 연료 한 묶음으�
   lu.assertEquals(ents[2].items[1].id.name, "nuclear-fuel")
   lu.assertEquals(ents[3].items[1].id.name, "iron-plate")
   lu.assertNil(ents[4].items)
+  local slots = { { inventory = 1, stack = 0 }, { inventory = 1, stack = 1 }, { inventory = 1, stack = 2 } }
+  local two = {
+    name = "locomotive",
+    items = { req("iron-plate", 2)[1], { id = { name = "nuclear-fuel" }, items = { in_inventory = slots } } },
+  }
+  lu.assertEquals(station.refuel({ two }, "solid-fuel", 50), 1)
+  lu.assertEquals(two.items[1].id.name, "iron-plate")
+  lu.assertNil(two.items[1].items.in_inventory[1].count)
+  lu.assertEquals(two.items[2].id.name, "solid-fuel")
+  for _, slot in ipairs(slots) do lu.assertEquals(slot.count, 50) end
 end
