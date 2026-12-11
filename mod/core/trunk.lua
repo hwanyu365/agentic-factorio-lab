@@ -4,7 +4,27 @@ local M = {}
 
 local TRACK = 6
 local VEC = { [0] = { 0, -1 }, [4] = { 1, 0 }, [8] = { 0, 1 }, [12] = { -1, 0 } }
-local TURNS = { {}, { 4 }, { 12 }, { 4, 4 }, { 4, 12 }, { 12, 4 }, { 12, 12 } }
+local WIDEN = { 0, 60, 120, 200, 300 }
+local PASS = {
+  tree = true, ["simple-entity"] = true, resource = true, cliff = true, fish = true, character = true,
+  ["item-entity"] = true,
+}
+local TURNS = { {} }
+do
+  local last = { {} }
+  for _ = 1, 4 do
+    local grown = {}
+    for _, t in ipairs(last) do
+      for _, d in ipairs({ 4, 12 }) do
+        local n = { table.unpack(t) }
+        n[#n + 1] = d
+        grown[#grown + 1] = n
+        TURNS[#TURNS + 1] = n
+      end
+    end
+    last = grown
+  end
+end
 
 function M.ports(ends)
   local out = {}
@@ -100,10 +120,10 @@ local function lengths(heads, rx, ry)
         local t = a.s * R
         if t < 0 then return {} end
         choices = { { [a.i] = t, [b.i] = 0 }, { [a.i] = 0, [b.i] = t } }
-      elseif a.s * R >= 0 then
-        choices = { { [a.i] = a.s * R, [b.i] = 0 } }
       else
-        choices = { { [a.i] = 0, [b.i] = b.s * R } }
+        local la, lb = math.max(a.s * R, 0), math.max(b.s * R, 0)
+        choices = {}
+        for _, wide in ipairs(WIDEN) do choices[#choices + 1] = { [a.i] = la + wide, [b.i] = lb + wide } end
       end
     end
     local next = {}
@@ -191,6 +211,19 @@ function M.free(goals, taken)
 end
 
 -- `blocked` 가 함수면 출입구마다 막힌 칸을 따로 받는다 → 경로마다 물을 찾는 범위가 다르다.
+function M.solid(kind, ghost_kind)
+  if kind == "entity-ghost" then return not PASS[ghost_kind] end
+  return not PASS[kind]
+end
+
+function M.goals(unload, plates, taken)
+  if #M.free(plates, taken) > 0 then return plates end
+  local out = {}
+  for _, g in ipairs(unload) do out[#out + 1] = g end
+  for _, g in ipairs(plates) do out[#out + 1] = g end
+  return out
+end
+
 function M.pick(start, goals, taken, P, blocked)
   local best, goal
   for _, g in ipairs(M.free(goals, taken)) do
