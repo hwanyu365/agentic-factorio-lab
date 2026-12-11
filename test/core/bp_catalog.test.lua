@@ -94,7 +94,7 @@ TestBpCatalog["test TC#652 광석마다 하역 정거장·열차 일정이 채�
   end
 end
 
-TestBpCatalog["test TC#704 판 하역 조각은 판 4개이고 정거장 하나에 판 이름이 들고 남은 매개변수가 없다"] = function()
+TestBpCatalog["test TC#704 판 하역 조각은 판 6개이고 정거장 하나에 판 이름이 들고 남은 매개변수가 없다"] = function()
   local got = {}
   for _, e in ipairs(catalog.list("plate_unload")) do
     got[#got + 1] = e.variant
@@ -103,10 +103,10 @@ TestBpCatalog["test TC#704 판 하역 조각은 판 4개이고 정거장 하나�
     lu.assertEquals(e.info.params, {}, e.key)
   end
   table.sort(got)
-  lu.assertEquals(got, { "copper-plate", "iron-plate", "steel-plate", "stone-brick" })
+  lu.assertEquals(got, { "copper-plate", "iron-plate", "plastic-bar", "steel-plate", "stone-brick", "sulfur" })
 end
 
-TestBpCatalog["test TC#709 판 적재 조각은 판 4개이고 정거장 하나에 판 이름이 들고 남은 매개변수가 없다"] = function()
+TestBpCatalog["test TC#709 판 적재 조각은 판 6개이고 정거장 하나에 판 이름이 들고 남은 매개변수가 없다"] = function()
   local got = {}
   for _, e in ipairs(catalog.list("plate_load")) do
     got[#got + 1] = e.variant
@@ -115,7 +115,7 @@ TestBpCatalog["test TC#709 판 적재 조각은 판 4개이고 정거장 하나�
     lu.assertEquals(e.info.params, {}, e.key)
   end
   table.sort(got)
-  lu.assertEquals(got, { "copper-plate", "iron-plate", "steel-plate", "stone-brick" })
+  lu.assertEquals(got, { "copper-plate", "iron-plate", "plastic-bar", "steel-plate", "stone-brick", "sulfur" })
 end
 
 TestBpCatalog["test TC#716 판 하역·적재 조각에는 터보 벨트가 없다"] = function()

@@ -4,8 +4,8 @@ local outpost = require("core.outpost")
 
 TestPlate = {}
 
-TestPlate["test TC#705 판 차례는 철판 구리판 강철판 돌 벽돌이고 하역이 있는 판을 건너뛰며 모두 있으면 철판이다"] = function()
-  lu.assertEquals(plate.ORDER, { "iron-plate", "copper-plate", "steel-plate", "stone-brick" })
+TestPlate["test TC#705 판 차례는 철판 구리판 강철판 돌 벽돌 플라스틱 황이고 하역이 있는 판을 건너뛰며 모두 있으면 철판이다"] = function()
+  lu.assertEquals(plate.ORDER, { "iron-plate", "copper-plate", "steel-plate", "stone-brick", "plastic-bar", "sulfur" })
   lu.assertEquals(plate.next({}), "iron-plate")
   lu.assertEquals(plate.next({ ["iron-plate"] = true }), "copper-plate")
   lu.assertEquals(plate.next({ ["iron-plate"] = true, ["copper-plate"] = true }), "steel-plate")
@@ -55,3 +55,14 @@ TestPlate["test TC#715 제련 칸 키마다 판이 하나이고 제련 칸 목�
   lu.assertEquals(seen, want)
   lu.assertNil(plate.product("unload_iron_cbb"))
 end
+
+TestPlate["test TC#747 적재 칸 품목은 제련 칸이 판 둘이고 정유 칸이 플라스틱과 황이다"] = function()
+  local catalog = require("core.bp_catalog")
+  for _, e in ipairs(catalog.list("smelt")) do
+    local p = plate.product(e.key)
+    lu.assertEquals(plate.products(e.key), { p, p }, e.key)
+  end
+  lu.assertEquals(plate.products("refine_oil_cbb"), { "plastic-bar", "sulfur" })
+  lu.assertNil(plate.products("unload_oil_cbb"))
+end
+

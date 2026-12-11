@@ -45,7 +45,7 @@ end
 
 -- 줄마다 서쪽으로 가다 북쪽 입구로 올라간다 → 북쪽 줄일수록 동쪽 입구를 맡아야 엇갈리지 않는다.
 -- 뒤 조각 줄은 조각 동쪽에서 남쪽으로 내려가 뒤쪽 입구 아래를 돌아 들어간다 → 남쪽 줄일수록 바깥(동쪽·남쪽)을 돈다.
-function M.layout(exits, prov, line)
+function M.layout(exits, prov, line, tail)
   if #exits < M.ROWS * 2 then return nil end
   local rows = {}
   for i, e in ipairs(exits) do rows[i] = e.y end
@@ -70,14 +70,24 @@ function M.layout(exits, prov, line)
     west(belts, ex - 1, c + 1, rows[k])
     north(belts, c, rows[k], a + iy)
   end
-  local vbase = ox + prov.box.r
-  for k = 1, M.ROWS do
-    local r, v, s = rows[M.ROWS + k], vbase + k - 1, b + iy + k
-    local c = ox + inputs[k].x
-    west(belts, ex - 1, v + 1, r)
-    south(belts, v, r, s - 1)
-    west(belts, v, c + 1, s)
-    north(belts, c, s, b + iy)
+  local used = {}
+  for k = 1, M.ROWS do used[k] = k end
+  if tail then
+    local c = ox + inputs[1].x
+    west(belts, ex - 1, c + 1, rows[#rows])
+    north(belts, c, rows[#rows], b + iy)
+    used[#used + 1] = #rows
+  else
+    local vbase = ox + prov.box.r
+    for k = 1, M.ROWS do
+      local r, v, s = rows[M.ROWS + k], vbase + k - 1, b + iy + k
+      local c = ox + inputs[k].x
+      west(belts, ex - 1, v + 1, r)
+      south(belts, v, r, s - 1)
+      west(belts, v, c + 1, s)
+      north(belts, c, s, b + iy)
+      used[#used + 1] = M.ROWS + k
+    end
   end
   local ly = math.floor(a + prov.box.t - line.top)
   if not odd(ly + line.rail) then ly = ly - 1 end
@@ -86,6 +96,7 @@ function M.layout(exits, prov, line)
     provs = { { x = ox, y = a }, { x = ox, y = b } },
     line = { x = track - line.lane, y = ly },
     belts = belts,
+    used = used,
   }
 end
 
