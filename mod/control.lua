@@ -1702,9 +1702,7 @@ local function apply_schedule(train)
 end
 
 function apply_new_trains()
-  local ids = storage.new_trains
-  storage.new_trains = {}
-  for _, id in ipairs(ids) do
+  for _, id in ipairs(station.take_new_trains(storage.new_trains)) do
     local train = game.train_manager.get_train_by_id(id)
     if train and train.valid then apply_schedule(train) end
   end

@@ -239,3 +239,11 @@ TestStation["test TC#610 범용 일정 설정이 꺼져 있으면 하역 정거�
   lu.assertTrue(station.has_unload(false, {}, "하역 [item=iron-ore]"))
   lu.assertFalse(station.has_unload(true, {}, "하역 [item=iron-ore]"))
 end
+
+TestStation["test TC#720 새 열차 목록은 처음 나온 차례대로 중복 없이 꺼내고 목록을 비운다"] = function()
+  local q = { 7, 3, 7, 9, 3 }
+  lu.assertEquals(station.take_new_trains(q), { 7, 3, 9 })
+  lu.assertEquals(#q, 0)
+  lu.assertEquals(station.take_new_trains(q), {})
+  lu.assertEquals(station.take_new_trains(nil), {})
+end
