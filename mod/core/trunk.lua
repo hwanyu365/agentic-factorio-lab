@@ -175,4 +175,28 @@ function M.route(start, goal, P, blocked)
   return best
 end
 
+function M.front(port)
+  local v = VEC[port.dir]
+  return { x = port.x + v[1], y = port.y + v[2] }
+end
+
+-- 앞자리에 선로가 있는 출입구는 다른 간선이 이미 쓰는 것이다.
+function M.free(goals, taken)
+  local out = {}
+  for _, g in ipairs(goals) do
+    local f = M.front(g)
+    if not taken[f.x .. "," .. f.y] then out[#out + 1] = g end
+  end
+  return out
+end
+
+function M.pick(start, goals, taken, P, blocked)
+  local best, goal
+  for _, g in ipairs(M.free(goals, taken)) do
+    local r = M.route(start, g, P, blocked)
+    if r and (not best or r.length < best.length) then best, goal = r, g end
+  end
+  return best, goal
+end
+
 return M

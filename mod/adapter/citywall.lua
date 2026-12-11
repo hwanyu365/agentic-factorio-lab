@@ -2,6 +2,7 @@ local catalog = require("core.bp_catalog")
 local cityblock = require("core.cityblock")
 local citywall = require("core.citywall")
 local outpost = require("core.outpost")
+local trunks = require("adapter.trunk")
 
 local M = {}
 
@@ -40,27 +41,40 @@ local function footprint(name, pos, dir)
 end
 
 -- 나무·바위가 덮은 자리는 수동 유령 판정이 막으므로, 막는 것이 철거 표시 대상뿐이면 유령을 놓는다.
-local function only_cleared(surface, name, pos, dir)
+local function blockers_at(surface, name, pos, dir)
   local area = footprint(name, pos, dir)
   local mask = prototypes.entity[name].collision_mask.layers
   local wet = mask.water_tile and surface.count_tiles_filtered({ area = area, collision_mask = "water_tile" }) > 0
   local blockers = {}
-  for _, e in ipairs(surface.find_entities_filtered({ area = area })) do blockers[#blockers + 1] = e.type end
-  return citywall.placeable(name, blockers, wet)
+  for _, e in ipairs(surface.find_entities_filtered({ area = area })) do
+    blockers[#blockers + 1] = e.type == "entity-ghost" and e.ghost_type or e.type
+  end
+  return blockers, wet
 end
 
 local function ghost(surface, force, name, pos, dir, extra)
+  local layer = extra and extra.rail_layer and defines.rail_layer[extra.rail_layer]
   local spec = {
     name = name, position = pos, direction = dir, force = force,
     build_check_type = defines.build_check_type.manual_ghost,
   }
-  if not surface.can_place_entity(spec) then
-    local same = surface.find_entity(name, pos)
+  -- 자리 판정은 지상 층만 보므로, 고가 층 신호는 조각이 놓는 고가 선로를 믿고 바로 놓는다.
+  if layer or not surface.can_place_entity(spec) then
+    if surface.find_entity(name, pos) then return true end
+    -- 갈래 선로 유령이 같은 자리를 덮고 있어도 같은 이름 유령이 따로 있으면 이미 놓인 것이다.
+    local same = surface.find_entities_filtered({ ghost_name = name, position = pos, radius = 0.3, limit = 1 })[1]
       or surface.find_entity({ name = "entity-ghost", quality = "normal" }, pos)
-    if same then return same.name == name or same.ghost_name == name end
-    if not only_cleared(surface, name, pos, dir) then return false end
+    if same and same.ghost_name == name then return true end
+    if layer then
+      if same then return false end
+    else
+      local blockers, wet = blockers_at(surface, name, pos, dir)
+      if not citywall.placeable(name, blockers, wet) then return false, citywall.overlapped(blockers, wet) end
+    end
   end
-  local g = { name = "entity-ghost", inner_name = name, position = pos, direction = dir, force = force }
+  local g = {
+    name = "entity-ghost", inner_name = name, position = pos, direction = dir, force = force, rail_layer = layer,
+  }
   if extra and extra.type then g.type = extra.type end
   return surface.create_entity(g) ~= nil
 end
@@ -77,14 +91,15 @@ local function clean(surface, force, key, at)
   end
 end
 
-local function put(surface, force, key, at, skip)
+local function put(surface, force, key, at, skip, overlay)
   clean(surface, force, key, at)
   local placed, failed = 0, 0
   for _, e in ipairs(ents_of(key)) do
     if not (skip and skip[e.name]) then
-      if ghost(surface, force, e.name, world(at, e), ((e.direction or 0) + at.dir) % 16, e) then
+      local ok, overlapped = ghost(surface, force, e.name, world(at, e), ((e.direction or 0) + at.dir) % 16, e)
+      if ok then
         placed = placed + 1
-      else
+      elseif not (overlay and overlapped) then
         failed = failed + 1
       end
     end
@@ -128,7 +143,8 @@ function M.teardown(player, surface, grid)
   local spots = citywall.teardown(grid)
   for _, s in ipairs(spots) do clear(surface, player, s.key, s.square and arty_at(s) or s) end
   for _, l in ipairs(grid.lines or {}) do
-    for _, found in ipairs(surface.find_entities_filtered({ position = { l.fill.x, l.fill.y }, radius = 0.3 })) do
+    local fill = l.fill and surface.find_entities_filtered({ position = { l.fill.x, l.fill.y }, radius = 0.3 }) or {}
+    for _, found in ipairs(fill) do
       if (found.name == "entity-ghost" and found.ghost_name or found.name) == "straight-rail" then
         if found.name == "entity-ghost" then found.destroy() else found.order_deconstruction(player.force, player) end
       end
@@ -195,6 +211,51 @@ function M.line(player, surface, area)
   end
   if lines == 0 then return nil, last_err or { code = "wall_no_port" } end
   return { lines = lines, failed = failed }
+end
+
+local function trunk_ends()
+  return { exit = catalog.get("rails_exit_mr").info.ends, entry = catalog.get("rails_entry_lm").info.ends }
+end
+
+function M.trunk(player, surface, area)
+  local grid, ports = setup(surface)
+  if not grid then return nil, { code = "city_no_grid" } end
+  local a, b = area.left_top, area.right_bottom
+  local last_err
+  for _, p in ipairs(ports) do
+    if p.x >= a.x and p.x <= b.x and p.y >= a.y and p.y <= b.y then
+      local r, err = citywall.trunk_line(p, grid.wall, trunk_ends(), M.EXTRA)
+      if r then
+        local swap = citywall.swap_gate(grid, r.gate)
+        if swap then clear(surface, player, KEYS.wall, grid.wall.tiles[r.gate]) end
+        local failed = 0
+        for _, pc in ipairs(r.pieces) do
+          local _, f = put(surface, player.force, pc.key, pc, nil, true)
+          failed = failed + f
+        end
+        grid.lines = grid.lines or {}
+        local again
+        for i, l in ipairs(grid.lines) do
+          if l.port and l.port.x == r.port.x and l.port.y == r.port.y then
+            again = l.goal
+            table.remove(grid.lines, i)
+            break
+          end
+        end
+        grid.lines[#grid.lines + 1] = r
+        if r.gate then
+          grid.gates[r.gate] = true
+          if swap then put(surface, player.force, KEYS.gate, grid.wall.tiles[r.gate], RAILWAY) end
+        end
+        local t, terr = trunks.connect_port(player, surface, r.port, again)
+        if not t then return nil, { code = terr.code, parts = terr.parts, failed = failed } end
+        r.goal = t.goal
+        return { failed = failed, length = t.length }
+      end
+      last_err = err
+    end
+  end
+  return nil, last_err or { code = "wall_no_port" }
 end
 
 return M

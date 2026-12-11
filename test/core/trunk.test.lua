@@ -99,3 +99,20 @@ TestTrunk["test TC#650 맞지 않는 배치와 모두 막힌 배치는 nil, 일�
   lu.assertEquals(open_ends(r, P), expect(s, g))
   for _, rl in ipairs(r.rails) do lu.assertNil(water[math.floor(rl.x) .. "," .. math.floor(rl.y)]) end
 end
+
+TestTrunk["test TC#700 앞자리가 막힌 출입구는 건너뛰고 남은 출입구 가운데 가장 짧은 경로를 고른다"] = function()
+  local P = pieces()
+  local s = { x = 0, y = 0, dir = 8 }
+  local near, far = { x = 0, y = 500, dir = 0 }, { x = 0, y = 900, dir = 0 }
+  local r, goal = trunk.pick(s, { far, near }, {}, P, {})
+  lu.assertIs(goal, near)
+  lu.assertEquals(r.length, 500)
+  local front = trunk.front(near)
+  lu.assertEquals(front, { x = 0, y = 499 })
+  local _, far_goal = trunk.pick(s, { far, near }, { [front.x .. "," .. front.y] = true }, P, {})
+  lu.assertIs(far_goal, far)
+  lu.assertNil((trunk.pick(s, { near }, { [front.x .. "," .. front.y] = true }, P, {})))
+  lu.assertEquals(trunk.front({ x = 10, y = 20, dir = 4 }), { x = 11, y = 20 })
+  lu.assertEquals(trunk.free({ far, near }, { [front.x .. "," .. front.y] = true }), { far })
+  lu.assertEquals(trunk.free({ near }, { [front.x .. "," .. front.y] = true }), {})
+end

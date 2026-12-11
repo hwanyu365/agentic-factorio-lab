@@ -37,5 +37,10 @@
   {"key": "sci_purple_tile", "kind": "science", "variant": "production-science-pack", "rate": 0.75, "page": "-KnQ865j-qQ21WoUPbd3", "book": "Tileable Science - Early/Mid Game v0.17", "label": "Production Science 0.75/s"},
   {"key": "sci_yellow_tile", "kind": "science", "variant": "utility-science-pack", "rate": 0.75, "page": "-KnQ865j-qQ21WoUPbd3", "book": "Tileable Science - Early/Mid Game v0.17", "label": "Utility Science 0.75/s"},
   {"key": "labs_tile", "kind": "labs", "variant": "lab", "page": "-N3-piim7SncGF3GuRbo", "book": "Tileable Science Labs", "label": "Tileable Science Labs"},
-  {"key": "labs_tile_end", "kind": "labs", "variant": "end", "page": "-N3-piim7SncGF3GuRbo", "book": "Tileable Science Labs", "label": "Tileable Science Labs end"}
+  {"key": "labs_tile_end", "kind": "labs", "variant": "end", "page": "-N3-piim7SncGF3GuRbo", "book": "Tileable Science Labs", "label": "Tileable Science Labs end"},
+  {"key": "rails_converter", "kind": "city_trunk", "variant": "converter", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Stackers 2-Headed", "label": "Converter (Single)"},
+  {"key": "rails_hyper_straight", "kind": "city_trunk", "variant": "straight", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "]Hyper- modular", "label": "[virtual-signal=shape-cross] Straight"},
+  {"key": "rails_hyper_uturn", "kind": "city_trunk", "variant": "uturn", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "]Hyper- modular", "label": "[virtual-signal=shape-cross] U-Turn"},
+  {"key": "rails_exit_mr", "kind": "city_trunk", "variant": "exit", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Ground Entry/Exit", "label": "[virtual-signal=shape-cross]Exit MR"},
+  {"key": "rails_entry_lm", "kind": "city_trunk", "variant": "entry", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Ground Entry/Exit", "label": "[virtual-signal=shape-cross]Entry LM"}
 ]

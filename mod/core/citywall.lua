@@ -1,4 +1,5 @@
 local outpost = require("core.outpost")
+local trunk = require("core.trunk")
 
 local M = {}
 
@@ -28,6 +29,18 @@ function M.outer(port, rect)
   if port.dir == 0 then return port.y < rect.content.t end
   if port.dir == 4 then return port.x > rect.content.r end
   return false
+end
+
+function M.beyond(port, rect)
+  if port.dir == 8 then return port.y >= rect.content.b end
+  if port.dir == 12 then return port.x <= rect.content.l end
+  return M.outer(port, rect)
+end
+
+-- 남·서쪽 성벽 조각은 180°·270° 돌아 있어 자리 기준점이 조각의 반대쪽 끝이다.
+function M.crossing(port)
+  local along = (port.dir == 0 or port.dir == 8) and port.x or port.y
+  return along - M.LINE_GROUND + ((port.dir == 8 or port.dir == 12) and M.STEP or 0)
 end
 
 function M.ring(grid, ext, ports)
@@ -69,7 +82,9 @@ local function key_of(t) return (t.dir == 0 or t.dir == 8) and t.x or t.y end
 function M.maintenance(ring, ports)
   local lines = {}
   for _, p in ipairs(ports) do
-    if M.outer(p, ring) then lines[p.dir .. ":" .. (p.dir == 0 and p.x or p.y) - M.LINE_GROUND] = true end
+    if M.beyond(p, ring) then
+      lines[p.dir .. ":" .. M.crossing(p)] = true
+    end
   end
   local out = {}
   for _, dir in ipairs({ 0, 4, 8, 12 }) do
@@ -133,17 +148,83 @@ function M.line(port, ring, extra)
   return { pieces = pieces, gate = gate, length = n, lead = lead }
 end
 
+-- 남쪽 끝 기준(끝에서 남쪽으로 뻗음) 조각 자리. 서쪽 끝은 이 배치를 시계 방향 90° 돌린다.
+-- 빈 칸 남쪽 끝은 지상 선이 고가 선보다 4칸 안쪽에서 끝나, 첫 조각을 4칸 당겨 지상 선을 잇는다.
+local TRUNK_LEAD = -4
+local TRUNK_GROUND, CONV_AT, HYPER, EXIT_AT, ENTRY_AT, UTURN_AT = -11, 30, 7, 72, 78, { x = 3, y = 142 }
+
+local function trunk_end(ends)
+  for _, e in ipairs(ends) do
+    if e.dir == 0 then return e end
+  end
+end
+
+function M.trunk_line(port, ring, ends, extra)
+  if port.dir ~= 8 and port.dir ~= 12 then return nil, { code = "trunk_line_side" } end
+  if not M.beyond(port, ring) then return nil, { code = "wall_line_inner" } end
+  local turn = port.dir == 12 and 4 or 0
+  local function place(key, dx, dy, dir)
+    local x, y = outpost.rotate(dx, dy + TRUNK_LEAD, turn)
+    return { key = key, x = port.x + x, y = port.y + y, dir = (dir + turn) % 16 }
+  end
+  local reach = port.dir == 8 and (ring.S + 5 - port.y) or (port.x - (ring.W - 5))
+  local n = math.ceil(reach / M.STEP) + (extra or 0)
+  local S = M.STEP * n
+  local pieces = {}
+  for k = 1, n do pieces[#pieces + 1] = place("mixed_straight", TRUNK_GROUND, M.STEP * (k - 1), 0) end
+  pieces[#pieces + 1] = place("rails_converter", TRUNK_GROUND, S + CONV_AT, 12)
+  local exit = place("rails_exit_mr", TRUNK_GROUND, S + EXIT_AT, 12)
+  local entry = place("rails_entry_lm", TRUNK_GROUND, S + ENTRY_AT, 12)
+  pieces[#pieces + 1] = exit
+  pieces[#pieces + 1] = entry
+  for k = 1, HYPER do
+    pieces[#pieces + 1] = place("rails_hyper_straight", TRUNK_GROUND, S + CONV_AT + M.STEP * k, 12)
+  end
+  pieces[#pieces + 1] = place("rails_hyper_uturn", UTURN_AT.x, S + UTURN_AT.y, 8)
+  local stubs = {}
+  for _, pair in ipairs({ { exit, ends.exit }, { entry, ends.entry } }) do
+    local e = trunk_end(pair[2])
+    local x, y = outpost.rotate(e.x, e.y, pair[1].dir)
+    stubs[#stubs + 1] = { x = pair[1].x + x, y = pair[1].y + y, dir = (e.dir + pair[1].dir) % 16 }
+  end
+  local gate
+  for i, tile in ipairs(ring.tiles) do
+    if tile.kind == "wall" and tile.dir == port.dir then
+      if key_of(tile) == M.crossing(port) then gate = i end
+    end
+  end
+  return { pieces = pieces, gate = gate, length = n, port = trunk.ports(stubs)[1] }
+end
+
 M.KEYS = {
   wall = "mixed_wall", corner = "mixed_wall_corner", gate = "mixed_wall_gate",
   maint = "mixed_wall_roboport", arty = "rb_artillery",
 }
 
 local CLEARED = { tree = true, ["simple-entity"] = true, resource = true, cliff = true }
+-- 공개 조각끼리 갈래 선로가 겹쳐 놓이도록 설계돼 있다.
+local GROUND_RAIL = {
+  ["straight-rail"] = true, ["curved-rail-a"] = true, ["curved-rail-b"] = true, ["half-diagonal-rail"] = true,
+}
+local BESIDE_RAIL = { ["rail-signal"] = true, ["rail-chain-signal"] = true }
+for k in pairs(GROUND_RAIL) do BESIDE_RAIL[k] = true end
+
+local OVERLAY = { ["electric-pole"] = true }
+for k in pairs(BESIDE_RAIL) do OVERLAY[k] = true end
+
+function M.overlapped(blockers, wet)
+  if wet then return false end
+  local rail = false
+  for _, t in ipairs(blockers) do
+    if OVERLAY[t] then rail = true elseif not CLEARED[t] then return false end
+  end
+  return rail
+end
 
 function M.placeable(name, blockers, wet)
   if wet or name == "rail-support" or name:find("^elevated%-") then return false end
   for _, t in ipairs(blockers) do
-    if not CLEARED[t] then return false end
+    if not (CLEARED[t] or GROUND_RAIL[name] and BESIDE_RAIL[t]) then return false end
   end
   return true
 end

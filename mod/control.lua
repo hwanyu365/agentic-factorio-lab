@@ -1136,6 +1136,7 @@ local CLICKS = {
     notify(player, "rail_msg", msg or err)
   end,
   ["afl-pick-city-line"] = function(player) give_tool(player, "rail_msg", "city_line") end,
+  ["afl-pick-city-trunk"] = function(player) give_tool(player, "rail_msg", "city_trunk") end,
   ["afl-pick-smelt"] = function(player) give_tool(player, "rail_msg", "smelt") end,
   ["afl-pick-solar-cbb"] = function(player) give_tool(player, "rail_msg", "solar_cbb") end,
   ["afl-pick-solar-city"] = function(player) give_tool(player, "rail_msg", "solar_city") end,
@@ -1442,6 +1443,12 @@ function RUN.city_st3(player, surface, area) return city_station(player, surface
 function RUN.city_line(player, surface, area)
   local r, err = walls.line(player, surface, area)
   notify(player, "rail_msg", r and { code = "wall_lines", lines = r.lines, failed = r.failed } or err)
+  return r ~= nil
+end
+
+function RUN.city_trunk(player, surface, area)
+  local r, err = walls.trunk(player, surface, area)
+  notify(player, "rail_msg", r and { code = "wall_trunk", failed = r.failed, length = r.length } or err)
   return r ~= nil
 end
 
