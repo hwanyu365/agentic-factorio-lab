@@ -148,15 +148,15 @@ TestTrunk["test TC#769 U자 구간이 막히면 더 넓게 돌아가는 경로�
 end
 
 TestTrunk["test TC#770 간선 경로를 막는 것은 지나갈 수 있는 종류 밖의 건물과 그 유령이다"] = function()
-  local pass = {
-    "tree", "simple-entity", "resource", "cliff", "fish", "character",
-    "straight-rail", "curved-rail-a", "rail-signal", "rail-chain-signal", "item-entity",
-  }
+  local pass = { "tree", "simple-entity", "resource", "cliff", "fish", "character", "item-entity" }
   for _, t in ipairs(pass) do
     lu.assertFalse(trunk.solid(t), t)
     lu.assertFalse(trunk.solid("entity-ghost", t), "ghost " .. t)
   end
-  local solid = { "assembling-machine", "storage-tank", "pipe", "electric-pole", "wall", "train-stop", "container" }
+  local solid = {
+    "assembling-machine", "storage-tank", "pipe", "electric-pole", "wall", "train-stop", "container",
+    "straight-rail", "curved-rail-a", "elevated-straight-rail", "rail-support", "rail-ramp", "rail-signal",
+  }
   for _, t in ipairs(solid) do
     lu.assertTrue(trunk.solid(t), t)
     lu.assertTrue(trunk.solid("entity-ghost", t), "ghost " .. t)

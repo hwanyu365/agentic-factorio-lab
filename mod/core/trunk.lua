@@ -7,10 +7,7 @@ local VEC = { [0] = { 0, -1 }, [4] = { 1, 0 }, [8] = { 0, 1 }, [12] = { -1, 0 } 
 local WIDEN = { 0, 60, 120, 200, 300 }
 local PASS = {
   tree = true, ["simple-entity"] = true, resource = true, cliff = true, fish = true, character = true,
-  ["item-entity"] = true, ["rail-signal"] = true, ["rail-chain-signal"] = true,
-  ["straight-rail"] = true, ["half-diagonal-rail"] = true, ["curved-rail-a"] = true, ["curved-rail-b"] = true,
-  ["elevated-straight-rail"] = true, ["elevated-half-diagonal-rail"] = true,
-  ["elevated-curved-rail-a"] = true, ["elevated-curved-rail-b"] = true, ["rail-ramp"] = true, ["rail-support"] = true,
+  ["item-entity"] = true,
 }
 local TURNS = { {} }
 do
