@@ -44,4 +44,20 @@ function M.plan(smelt_center, smelt_cell, unload_stop, unload_cell, stop_world)
   return trunk.locate(center, stop, stop_world)
 end
 
+function M.jobs(stops, smelts, unloads, center_of)
+  local jobs, none = {}, 0
+  for _, s in ipairs(stops) do
+    local p = M.pair(s.name, smelts, unloads)
+    if p then
+      jobs[#jobs + 1] = {
+        smelt = p.smelt,
+        at = M.plan(center_of(p.smelt), M.cell(p.smelt.label), p.stop, M.cell(p.unload.label), s),
+      }
+    else
+      none = none + 1
+    end
+  end
+  return jobs, none
+end
+
 return M

@@ -80,3 +80,23 @@ TestSmelt["test TC#678 제련 칸은 100칸 절대 맞춤 전기로 칸이고 �
   for _, e in ipairs(catalog.list("unload")) do lu.assertTrue(book[e.key], e.key) end
   for _, e in ipairs(catalog.list("train")) do lu.assertTrue(book[e.key], e.key) end
 end
+
+TestSmelt["test TC#679 하역 정거장마다 놓을 제련 칸과 짝 없는 수를 센다"] = function()
+  local smelts, unloads = catalog.list("smelt"), catalog.list("unload")
+  local function center() return { x = 50, y = 50 } end
+  local west = catalog.get("unload_iron_cbb").info.stops[1]
+  local stops = {
+    { name = "Main Base Iron Ore", x = west.x, y = west.y, dir = west.dir },
+    { name = "Main Base Coal", x = 0, y = 0, dir = 0 },
+    { name = "Main Base Copper Ore", x = -281, y = -229, dir = 8 },
+  }
+  local jobs, none = smelt.jobs(stops, smelts, unloads, center)
+  lu.assertEquals(none, 1)
+  lu.assertEquals(#jobs, 2)
+  lu.assertEquals(jobs[1].smelt.key, "smelt_iron_cbb")
+  lu.assertEquals(jobs[1].at, { x = 150, y = 50, dir = 8 })
+  lu.assertEquals(jobs[2].smelt.key, "smelt_copper_cbb")
+  lu.assertEquals(jobs[2].at, { x = -150, y = -250, dir = 0 })
+  local empty, zero = smelt.jobs({}, smelts, unloads, center)
+  lu.assertEquals({ #empty, zero }, { 0, 0 })
+end

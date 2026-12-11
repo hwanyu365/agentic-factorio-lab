@@ -62,21 +62,18 @@ end
 function M.attach(player, surface, area)
   local found = stops(surface, area)
   if #found == 0 then return nil, { code = "smelt_no_unload" } end
-  local cells, placed, failed, none = 0, 0, 0, 0
-  for _, stop in ipairs(found) do
-    local p = smelt.pair(stop.backer_name, catalog.list("smelt"), catalog.list("unload"))
-    if not p then
-      none = none + 1
-    else
-      local at = smelt.plan(center(p.smelt), smelt.cell(p.smelt.label), p.stop, smelt.cell(p.unload.label),
-        { x = stop.position.x, y = stop.position.y, dir = stop.direction })
-      local n, total = build(player, surface, p.smelt, at)
-      cells = cells + 1
-      placed = placed + n
-      failed = failed + (total - n)
-    end
+  local list = {}
+  for i, e in ipairs(found) do
+    list[i] = { name = e.backer_name, x = e.position.x, y = e.position.y, dir = e.direction }
   end
-  return { cells = cells, placed = placed, failed = failed, none = none }
+  local jobs, none = smelt.jobs(list, catalog.list("smelt"), catalog.list("unload"), center)
+  local placed, failed = 0, 0
+  for _, j in ipairs(jobs) do
+    local n, total = build(player, surface, j.smelt, j.at)
+    placed = placed + n
+    failed = failed + (total - n)
+  end
+  return { cells = #jobs, placed = placed, failed = failed, none = none }
 end
 
 return M
