@@ -30,6 +30,8 @@ return {
     train_copper_cbb = require("blueprints.train_copper_cbb"),
     train_coal_cbb = require("blueprints.train_coal_cbb"),
     train_stone_cbb = require("blueprints.train_stone_cbb"),
+    power_solar_cbb = require("blueprints.power_solar_cbb"),
+    power_solar_mixed = require("blueprints.power_solar_mixed"),
   },
   order = {
     "mine_iron_cbb",
@@ -62,5 +64,7 @@ return {
     "train_copper_cbb",
     "train_coal_cbb",
     "train_stone_cbb",
+    "power_solar_cbb",
+    "power_solar_mixed",
   },
 }

@@ -20,6 +20,7 @@ local outposts = require("adapter.outpost")
 local trunks = require("adapter.trunk")
 local walls = require("adapter.citywall")
 local smelts = require("adapter.smelt")
+local solars = require("adapter.solar")
 local smelt_core = require("core.smelt")
 local cities = require("adapter.cityblock")
 local bp = require("adapter.bp")
@@ -1135,6 +1136,8 @@ local CLICKS = {
   end,
   ["afl-pick-city-line"] = function(player) give_tool(player, "rail_msg", "city_line") end,
   ["afl-pick-smelt"] = function(player) give_tool(player, "rail_msg", "smelt") end,
+  ["afl-pick-solar-cbb"] = function(player) give_tool(player, "rail_msg", "solar_cbb") end,
+  ["afl-pick-solar-city"] = function(player) give_tool(player, "rail_msg", "solar_city") end,
   ["afl-give-unload"] = function(player)
     cancel_cursor(player, "rail_msg")
     give(player, "rail_msg", function()
@@ -1444,6 +1447,23 @@ function RUN.smelt(player, surface, area)
   local r, err = smelts.attach(player, surface, area)
   notify(player, "rail_msg", r and {
     code = "smelt_placed", cells = r.cells, placed = r.placed, failed = r.failed, none = r.none,
+  } or err)
+  return r ~= nil
+end
+
+function RUN.solar_cbb(player, surface, area)
+  local r = solars.cbb(player, surface, area)
+  notify(player, "rail_msg", {
+    code = "solar_cbb_placed", cells = r.cells, skipped = r.skipped, placed = r.placed, failed = r.failed,
+  })
+  return r.cells > 0
+end
+
+function RUN.solar_city(player, surface, area)
+  local r, err = solars.city(player, surface, area)
+  notify(player, "rail_msg", r and {
+    code = r.linked and "solar_city_placed" or "solar_city_unlinked",
+    tiles = r.tiles, placed = r.placed, failed = r.failed,
   } or err)
   return r ~= nil
 end

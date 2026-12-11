@@ -28,5 +28,7 @@
   {"key": "train_iron_cbb", "kind": "train", "variant": "iron-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Iron Ore Train"},
   {"key": "train_copper_cbb", "kind": "train", "variant": "copper-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Copper Ore Train"},
   {"key": "train_coal_cbb", "kind": "train", "variant": "coal", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Coal Train"},
-  {"key": "train_stone_cbb", "kind": "train", "variant": "stone", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Stone Train"}
+  {"key": "train_stone_cbb", "kind": "train", "variant": "stone", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Stone Train"},
+  {"key": "power_solar_cbb", "kind": "power", "variant": "solar", "page": "-NnwKfmYBonMAPum74-h", "book": "Energy", "label": "Solar Block"},
+  {"key": "power_solar_mixed", "kind": "power", "variant": "solar_tile", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Solar Arrays", "label": "Nauvis with paths"}
 ]

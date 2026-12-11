@@ -1,4 +1,6 @@
 local catalog = require("core.bp_catalog")
+local outpost = require("core.outpost")
+local outposts = require("adapter.outpost")
 
 local M = {}
 
@@ -82,6 +84,49 @@ function M.put(stack, surface, player, at, want)
     x, y = x - dx, y - dy
   end
   return false
+end
+
+local shapes = {}
+
+-- 청사진 건물 목록·놓기 가운데·건물 상자 → 키마다 한 번만 읽는다.
+function M.shape(entry)
+  local s = shapes[entry.key]
+  if s then return s end
+  local inv = game.create_inventory(1)
+  inv[1].import_stack(entry.string)
+  local ents = inv[1].get_blueprint_entities()
+  inv.destroy()
+  local boxes = {}
+  for i, e in ipairs(ents) do boxes[i] = outposts.box(e) end
+  s = { ents = ents, center = outposts.center_of(ents), boxes = boxes }
+  shapes[entry.key] = s
+  return s
+end
+
+-- 칸 가장자리 건물은 옆 칸과 같은 자리에 겹친다 → 같은 이름이 이미 있으면 놓인 것으로 센다.
+local function present(surface, name, w)
+  return surface.count_entities_filtered({ position = w, radius = 0.3, name = name }) > 0
+    or surface.count_entities_filtered({ position = w, radius = 0.3, ghost_name = name }) > 0
+end
+
+-- 격자 맞춤을 끄고 놓는다 → 청사진 좌표 p 의 건물은 at + 회전(p - center) 자리다.
+function M.place_counted(string, surface, player, at, center)
+  local inv = game.create_inventory(1)
+  inv[1].import_stack(string)
+  inv[1].blueprint_snap_to_grid = nil
+  local ents = inv[1].get_blueprint_entities()
+  inv[1].build_blueprint({
+    surface = surface, force = player.force, position = { at.x, at.y }, direction = at.dir or 0,
+    build_mode = defines.build_mode.forced, by_player = player,
+  })
+  inv.destroy()
+  local n = 0
+  for _, e in ipairs(ents) do
+    if present(surface, e.name, outpost.place({ x = at.x, y = at.y, dir = at.dir or 0 }, center, e.position)) then
+      n = n + 1
+    end
+  end
+  return n, #ents
 end
 
 return M
