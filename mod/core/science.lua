@@ -21,6 +21,14 @@ local function expand(recipes, item, rate, inside, acc, top)
   for _, i in ipairs(r.ing) do expand(recipes, i[1], rate * i[2] / r.out, inside, acc) end
 end
 
+function M.given(lists)
+  local out = {}
+  for _, list in ipairs(lists) do
+    for _, e in ipairs(list) do out[e.variant] = true end
+  end
+  return out
+end
+
 function M.demand(recipes, packs, modules, given)
   local need, total, by = {}, {}, {}
   for _, p in ipairs(packs) do expand(recipes, p.item, p.rate, p.inside, need, true) end

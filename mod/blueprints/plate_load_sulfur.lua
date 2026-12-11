@@ -47,6 +47,7 @@ return {
         y = 19,
       },
     },
+    wagon = 10.0,
   },
   key = "plate_load_sulfur",
   kind = "plate_load",

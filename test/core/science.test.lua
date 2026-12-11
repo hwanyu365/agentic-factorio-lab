@@ -219,3 +219,13 @@ TestScience["test TC#753 노랑 팩 수요는 처리 장치·배터리 모듈로
   lu.assertAlmostEquals(r.need["lubricant"], 15, 1e-9)
   lu.assertEquals(r.lacking, { "lubricant", "plastic-bar", "sulfuric-acid" })
 end
+
+TestScience["test TC#758 과학 구역이 받는 품목은 묶음의 판 하역·광석 하역 조각 품목이다"] = function()
+  local got = science.given({ catalog.list("plate_unload"), catalog.list("unload") })
+  for _, item in ipairs({ "iron-plate", "plastic-bar", "sulfur", "sulfuric-acid", "lubricant", "iron-ore", "coal" }) do
+    lu.assertTrue(got[item], item)
+  end
+  lu.assertNil(got["processing-unit"])
+  lu.assertNil(got["battery"])
+  lu.assertEquals(science.given({}), {})
+end

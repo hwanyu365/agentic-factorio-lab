@@ -40,13 +40,23 @@ function M.unload(player, surface, area)
   for _, e in ipairs(sh.ents) do
     if bp.STRAIGHT[e.name] then want[#want + 1] = outpost.place(at, sh.center, e.position) end
   end
+  local size = catalog.get(cities.EMPTY).info.snap.w
+  local poles = {}
+  for _, f in ipairs({ { type = "electric-pole" }, { ghost_type = "electric-pole" } }) do
+    f.area = { { cell.x, cell.y }, { cell.x + size, cell.y + size } }
+    for _, p in ipairs(surface.find_entities_filtered(f)) do
+      local cb = prototypes.entity[p.name == "entity-ghost" and p.ghost_name or p.name].collision_box
+      poles[#poles + 1] = { x = p.position.x, y = p.position.y, h = cb.right_bottom.x }
+    end
+  end
   local inv = game.create_inventory(1)
   inv[1].import_stack(entry.string)
   inv[1].blueprint_snap_to_grid = nil
   bp.put(inv[1], surface, player, at, want)
   inv.destroy()
   cell.plate = item
-  return { item = item, missing = #sh.ents - bp.count(surface, sh.ents, at, sh.center) }
+  local absent = bp.absent(surface, sh.ents, at, sh.center)
+  return { item = item, icon = plate.icon(item), missing = plate.missing(absent, poles) }
 end
 
 -- 공개 Main Bus 칸은 제련 칸 지하 벨트 입구에서 7칸 뒤에 출구를 둔다.

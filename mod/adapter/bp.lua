@@ -140,6 +140,19 @@ function M.place_counted(string, surface, player, at, center)
   return M.count(surface, ents, { x = at.x + d.x, y = at.y + d.y, dir = at.dir }, center), #ents
 end
 
+function M.absent(surface, ents, at, center)
+  local out = {}
+  for _, e in ipairs(ents) do
+    local w = outpost.place({ x = at.x, y = at.y, dir = at.dir or 0 }, center, e.position)
+    if not present(surface, e.name, w) then
+      local cb = prototypes.entity[e.name].collision_box
+      local h = math.max(-cb.left_top.x, -cb.left_top.y, cb.right_bottom.x, cb.right_bottom.y)
+      out[#out + 1] = { x = w.x, y = w.y, h = h }
+    end
+  end
+  return out
+end
+
 function M.count(surface, ents, at, center)
   local n = 0
   for _, e in ipairs(ents) do

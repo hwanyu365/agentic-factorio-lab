@@ -4,8 +4,10 @@ local outpost = require("core.outpost")
 
 TestPlate = {}
 
-TestPlate["test TC#705 판 차례는 철판 구리판 강철판 돌 벽돌 플라스틱 황이고 하역이 있는 판을 건너뛰며 모두 있으면 철판이다"] = function()
-  lu.assertEquals(plate.ORDER, { "iron-plate", "copper-plate", "steel-plate", "stone-brick", "plastic-bar", "sulfur" })
+TestPlate["test TC#705 판 차례는 철판 구리판 강철판 돌 벽돌 플라스틱 황 황산 윤활유이고 하역이 있는 판을 건너뛰며 모두 있으면 철판이다"] = function()
+  lu.assertEquals(plate.ORDER, {
+    "iron-plate", "copper-plate", "steel-plate", "stone-brick", "plastic-bar", "sulfur", "sulfuric-acid", "lubricant",
+  })
   lu.assertEquals(plate.next({}), "iron-plate")
   lu.assertEquals(plate.next({ ["iron-plate"] = true }), "copper-plate")
   lu.assertEquals(plate.next({ ["iron-plate"] = true, ["copper-plate"] = true }), "steel-plate")
@@ -76,3 +78,21 @@ TestPlate["test TC#750 적재 칸 알림은 품목이 다르면 두 품목을 �
     { "afl-notice.plate_load_placed2", "plastic-bar", "sulfur", 1, 2 })
 end
 
+TestPlate["test TC#755 하역 알림 아이콘은 판이면 품목, 황산·윤활유면 유체다"] = function()
+  lu.assertEquals(plate.icon("iron-plate"), "[item=iron-plate]")
+  lu.assertEquals(plate.icon("sulfur"), "[item=sulfur]")
+  lu.assertEquals(plate.icon("sulfuric-acid"), "[fluid=sulfuric-acid]")
+  lu.assertEquals(plate.icon("lubricant"), "[fluid=lubricant]")
+end
+
+TestPlate["test TC#757 못 놓은 하역 건물 가운데 칸 전신주와 겹친 자리는 세지 않는다"] = function()
+  local absent = { { x = 10.5, y = 5.5, h = 1.5 }, { x = 20.5, y = 5.5, h = 1.5 }, { x = 30.5, y = 5.5, h = 0.5 } }
+  local pole = function(x, y) return { x = x, y = y, h = 0.25 } end
+  lu.assertEquals(plate.missing(absent, {}), 3)
+  lu.assertEquals(plate.missing(absent, { pole(11.5, 4.5) }), 2)
+  lu.assertEquals(plate.missing(absent, { pole(12.25, 5.5) }), 3)
+  lu.assertEquals(plate.missing(absent, { pole(12.5, 5.5) }), 3)
+  lu.assertEquals(plate.missing(absent, { pole(10.5, 7.2) }), 2)
+  lu.assertEquals(plate.missing(absent, { pole(11.5, 4.5), pole(20.5, 6.5), pole(30.5, 5.5) }), 0)
+  lu.assertEquals(plate.missing({}, { pole(0, 0) }), 0)
+end

@@ -1,6 +1,25 @@
 local M = {}
 
-M.ORDER = { "iron-plate", "copper-plate", "steel-plate", "stone-brick", "plastic-bar", "sulfur" }
+M.ORDER = {
+  "iron-plate", "copper-plate", "steel-plate", "stone-brick", "plastic-bar", "sulfur", "sulfuric-acid", "lubricant",
+}
+local FLUIDS = { ["sulfuric-acid"] = true, lubricant = true }
+
+function M.missing(absent, poles)
+  local n = 0
+  for _, a in ipairs(absent) do
+    local kept = false
+    for _, p in ipairs(poles) do
+      if math.abs(p.x - a.x) < a.h + p.h and math.abs(p.y - a.y) < a.h + p.h then kept = true break end
+    end
+    if not kept then n = n + 1 end
+  end
+  return n
+end
+
+function M.icon(name)
+  return (FLUIDS[name] and "[fluid=" or "[item=") .. name .. "]"
+end
 
 M.SMELTED = {
   smelt_iron_cbb = "iron-plate", smelt_copper_cbb = "copper-plate",

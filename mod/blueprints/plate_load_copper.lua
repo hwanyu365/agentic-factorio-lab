@@ -47,6 +47,7 @@ return {
         y = 19,
       },
     },
+    wagon = 10.0,
   },
   key = "plate_load_copper",
   kind = "plate_load",

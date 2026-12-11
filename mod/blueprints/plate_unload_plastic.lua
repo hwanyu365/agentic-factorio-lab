@@ -47,6 +47,7 @@ return {
         y = 3,
       },
     },
+    wagon = 10.0,
   },
   key = "plate_unload_plastic",
   kind = "plate_unload",

@@ -1468,7 +1468,7 @@ end
 
 function RUN.plate_unload(player, surface, area)
   local r, err = plates.unload(player, surface, area)
-  notify(player, "rail_msg", r and { code = "plate_unload_placed", item = r.item, missing = r.missing } or err)
+  notify(player, "rail_msg", r and { code = "plate_unload_placed", item = r.icon, missing = r.missing } or err)
   return r ~= nil
 end
 
