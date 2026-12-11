@@ -17,6 +17,7 @@ TestBpCatalog["test TC#637 목록의 모든 키가 항목을 돌려주고 없는
     local n = 0
     for _, c in pairs(e.info.counts) do n = n + c end
     lu.assertTrue(n > 0, key)
+    lu.assertEquals(e.info.counts["train-stop"] or 0, #e.info.stops, key)
     for _, s in ipairs(e.info.stops) do
       lu.assertEquals(type(s.name), "string", key)
       lu.assertEquals(s.dir % 4, 0, key)
@@ -47,6 +48,9 @@ TestBpCatalog["test TC#638 채굴 기지 4종은 채굴기 200대·정거장을 
   end
   lu.assertEquals(#catalog.get("mixed_6car_1st").info.stops, 1)
   lu.assertEquals(#catalog.get("mixed_3car_3st").info.stops, 3)
+  local uturn = catalog.get("mixed_uturn").info
+  lu.assertNil(uturn.snap)
+  lu.assertEquals(#uturn.stops, 0)
   local s = catalog.get("mixed_straight").info.snap
   lu.assertEquals({ s.w, s.h, s.absolute }, { 14, 14, true })
 end

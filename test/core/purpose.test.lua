@@ -74,3 +74,11 @@ TestPurpose["test TC#59 정해진 용도 밖의 이름은 저장하지 않는다
   lu.assertFalse(purpose.set(players, 1, "deconstruct"))
   lu.assertEquals(purpose.selected(players, 1, { has_grid = true, blocks = ONE }), { notice = "choose-purpose" })
 end
+
+TestPurpose["test TC#645 용도 outpost 는 격자 설정 없이도 끈 범위로 실행된다"] = function()
+  local players = {}
+  lu.assertTrue(purpose.set(players, 1, "outpost"))
+  lu.assertEquals(purpose.selected(players, 1, { has_grid = false, blocks = {} }), { run = "outpost" })
+  lu.assertTrue(purpose.set(players, 1, "place"))
+  lu.assertEquals(purpose.selected(players, 1, { has_grid = false, blocks = {} }), { notice = "no-grid" })
+end
