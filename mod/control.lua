@@ -1475,7 +1475,8 @@ function RUN.science(player, surface, area)
   local r, err = sciences.district(player, surface, area, spm)
   notify(player, "city_msg", r and {
     code = r.unpowered > 0 and "science_unpowered" or "science_placed",
-    cells = r.cells, modules = r.modules, labs = r.labs, short = r.short, unpowered = r.unpowered,
+    cells = r.cells, modules = r.modules, labs = r.labs, short = r.short, placed = r.placed, failed = r.failed,
+    unpowered = r.unpowered,
   } or err)
   return r ~= nil
 end

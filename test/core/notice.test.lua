@@ -44,3 +44,24 @@ TestNotice["test TC#632 재료 4종 최소 피치 저장 안내는 최소 피치
   lu.assertEquals(notice.localise({ code = "grid_saved_four", min = 166 }), { "afl-notice.grid_saved_four", 166 })
   lu.assertEquals(notice.localise({ code = "grid_saved" }), { "afl-notice.grid_saved" })
 end
+
+local function notice_text(lang, key)
+  for line in io.lines("mod/locale/" .. lang .. "/locale.cfg") do
+    local k, v = line:match("^([%w_%-]+)=(.*)$")
+    if k == key then return v end
+  end
+end
+
+TestNotice["test TC#696 과학 구역 알림은 놓은 건물 수와 못 놓은 건물 수를 넘기고 문구가 둘 다 쓴다"] = function()
+  local n = { cells = 2, modules = 3, labs = 35, short = 1, placed = 900, failed = 7, unpowered = 2 }
+  n.code = "science_placed"
+  lu.assertEquals(notice.localise(n), { "afl-notice.science_placed", 2, 3, 35, 1, 900, 7 })
+  n.code = "science_unpowered"
+  lu.assertEquals(notice.localise(n), { "afl-notice.science_unpowered", 2, 3, 35, 1, 900, 7, 2 })
+  for _, lang in ipairs({ "ko", "en" }) do
+    for key, top in pairs({ science_placed = 6, science_unpowered = 7 }) do
+      local text = notice_text(lang, key)
+      for i = 1, top do lu.assertStrContains(text, "__" .. i .. "__", lang .. " " .. key .. " " .. i) end
+    end
+  end
+end
