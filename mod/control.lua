@@ -17,6 +17,14 @@ local preview = require("core.preview")
 local input = require("adapter.input")
 local place = require("adapter.place")
 local outposts = require("adapter.outpost")
+local trunks = require("adapter.trunk")
+local bp = require("adapter.bp")
+local outpost_core = require("core.outpost")
+
+local UNLOAD_BOOK = {
+  "unload_iron_cbb", "unload_copper_cbb", "unload_coal_cbb", "unload_stone_cbb",
+  "train_iron_cbb", "train_copper_cbb", "train_coal_cbb", "train_stone_cbb",
+}
 local render = require("adapter.render")
 local gui = require("adapter.gui")
 local validate = require("directive.validate")
@@ -1105,6 +1113,13 @@ local CLICKS = {
   ["afl-progress-refresh"] = function(player) show_progress(player, true) end,
   ["afl-rail-grid"] = function(player) gui.go_tab(player, "afl-rail-grid") end,
   ["afl-pick-outpost"] = function(player) give_tool(player, "rail_msg", "outpost") end,
+  ["afl-pick-trunk"] = function(player) give_tool(player, "rail_msg", "trunk") end,
+  ["afl-give-unload"] = function(player)
+    cancel_cursor(player, "rail_msg")
+    give(player, "rail_msg", function()
+      bp.give_book(player.cursor_stack, UNLOAD_BOOK, "Unload & ore trains (City Block Base)")
+    end)
+  end,
   ["afl-rail-plan"] = function(player) gui.go_tab(player, "afl-rail-plan") end,
   ["afl-consult-export"] = export_consult,
   ["afl-early-give"] = early_give,
@@ -1356,6 +1371,12 @@ function RUN.place(player, surface, _, list)
   return true
 end
 
+local function connect_trunk(player, surface, stop)
+  local t, err = trunks.connect(player, surface, stop)
+  notify(player, "rail_msg", t and { code = "trunk_placed", length = t.length } or err)
+  return t ~= nil
+end
+
 function RUN.outpost(player, surface, area)
   local r, err = outposts.place(player, surface, area)
   if not r then
@@ -1363,7 +1384,24 @@ function RUN.outpost(player, surface, area)
     return false
   end
   notify(player, "rail_msg", { code = "outpost_placed", covered = r.covered, total = r.total, lowered = r.lowered })
+  local stop
+  for _, s in ipairs(r.cand.entry.info.stops) do
+    if s.name ~= "Mining Base Supply" then
+      local w = outpost_core.place(r.at, r.cand.center, s)
+      stop = surface.find_entities_filtered({ position = { w.x, w.y }, radius = 0.5, ghost_type = "train-stop" })[1]
+    end
+  end
+  if stop then connect_trunk(player, surface, stop) end
   return true
+end
+
+function RUN.trunk(player, surface, area)
+  local stop = trunks.outpost_stop(surface, area)
+  if not stop then
+    notify(player, "rail_msg", { code = "trunk_no_outpost" })
+    return false
+  end
+  return connect_trunk(player, surface, stop)
 end
 
 function RUN.clear(player, surface, _, list)

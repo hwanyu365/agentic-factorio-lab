@@ -32,13 +32,66 @@ def walk(obj, path, out):
         out.append((path, obj))
 
 
-def find(book, path_part, label):
+def find(book, path_part, label, nth=None):
     found = []
     walk(book, [], found)
     hits = [o for p, o in found if o["blueprint"].get("label") == label and any(path_part in x for x in p)]
+    if nth is not None:
+        return hits[nth]
     if len(hits) != 1:
         raise SystemExit("청사진 %r / %r 가 %d 개" % (path_part, label, len(hits)))
     return hits[0]
+
+
+STRAIGHTS = ("straight-rail", "legacy-straight-rail")
+
+
+def rail_ends(ents):
+    """직교 직선 선로의 끝 가운데 다른 선로와 닿지 않고 선로 범위 가장자리에 있는 것 → 조각을 잇는 자리."""
+    ends = {}
+    for e in ents:
+        if e["name"] not in STRAIGHTS:
+            continue
+        x, y, d = e["position"]["x"], e["position"]["y"], e.get("direction", 0)
+        if d in (0, 8):
+            pts = [(x, y - 1, 0), (x, y + 1, 8)]
+        elif d in (4, 12):
+            pts = [(x - 1, y, 12), (x + 1, y, 4)]
+        else:
+            continue
+        for px, py, out in pts:
+            k = (px, py)
+            ends[k] = (ends[k][0] + 1, out) if k in ends else (1, out)
+    if not ends:
+        return []
+    xs = [p[0] for p in ends]
+    ys = [p[1] for p in ends]
+    out = []
+    edge = {0: ("y", min(ys)), 4: ("x", max(xs)), 8: ("y", max(ys)), 12: ("x", min(xs))}
+    for (x, y), (n, d) in sorted(ends.items()):
+        axis, at = edge[d]
+        if n == 1 and (x if axis == "x" else y) == at:
+            out.append({"x": x, "y": y, "dir": d})
+    return out
+
+
+ROLLING = ("locomotive", "cargo-wagon", "fluid-wagon", "artillery-wagon")
+
+
+def strip_trains(bp):
+    """칸 청사진에 세워 둔 열차는 연료 없이 선로를 막는다 → 열차는 열차 청사진으로만 준다."""
+    keep, remap = [], {}
+    for e in bp.get("entities", []) or []:
+        if e["name"] in ROLLING:
+            continue
+        remap[e["entity_number"]] = len(keep) + 1
+        e["entity_number"] = len(keep) + 1
+        keep.append(e)
+    bp["entities"] = keep
+    bp.pop("schedules", None)
+    bp.pop("stock_connections", None)
+    if "wires" in bp:
+        bp["wires"] = [[remap[w[0]], w[1], remap[w[2]], w[3]] for w in bp["wires"] if w[0] in remap and w[2] in remap]
 
 
 def info(bp):
@@ -59,6 +112,11 @@ def info(bp):
         "drills": [
             {"name": e["name"], "x": e["position"]["x"], "y": e["position"]["y"]}
             for e in ents if e["name"] in ("electric-mining-drill", "big-mining-drill", "burner-mining-drill")
+        ],
+        "ends": rail_ends(ents),
+        "schedule": [
+            r.get("station", "")
+            for s in bp.get("schedules", []) or [] for r in (s.get("schedule", {}).get("records", []) or [])
         ],
     }
     if bp.get("snap-to-grid"):
@@ -100,7 +158,9 @@ def main():
             page = json.load(open(os.path.join(raw, m["page"] + ".json"), encoding="utf-8"))
             page["_book"] = decode(page["blueprintString"])
             books[m["page"]] = page
-        obj = find(page["_book"], m["book"], m["label"])
+        obj = find(page["_book"], m["book"], m["label"], m.get("nth"))
+        if m["kind"] != "train":
+            strip_trains(obj["blueprint"])
         entry = {
             "key": m["key"], "kind": m["kind"], "label": m["label"], "variant": m.get("variant", ""),
             "source": {"title": page["title"], "url": "https://factorioprints.com/view/" + m["page"]},

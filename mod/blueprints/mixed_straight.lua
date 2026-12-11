@@ -8,6 +8,18 @@ return {
       ["straight-rail"] = 7,
     },
     drills = {},
+    ends = {
+      {
+        dir = 0,
+        x = 11,
+        y = 0,
+      },
+      {
+        dir = 8,
+        x = 11,
+        y = 14,
+      },
+    },
     max = {
       x = 12.5,
       y = 14,
@@ -16,6 +28,7 @@ return {
       x = 1.5,
       y = 0,
     },
+    schedule = {},
     snap = {
       absolute = true,
       h = 14,

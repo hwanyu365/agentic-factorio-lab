@@ -12,6 +12,7 @@ return {
       ["rail-support"] = 5,
     },
     drills = {},
+    ends = {},
     max = {
       x = 1632.5,
       y = 201,
@@ -20,6 +21,7 @@ return {
       x = 1605,
       y = 153,
     },
+    schedule = {},
     stops = {},
   },
   key = "mixed_uturn",
