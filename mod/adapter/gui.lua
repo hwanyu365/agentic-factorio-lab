@@ -181,7 +181,15 @@ local function progress_tab(pane, r)
     type = "button", name = "afl-rail-plan", caption = { "afl-gui.rail-plan" }, tooltip = { "afl-gui.rail-plan-tip" },
   })
   local mine = line_row(flow)
+  mine.add({
+    type = "button", name = "afl-give-unload",
+    caption = { "afl-gui.give-unload" }, tooltip = { "afl-gui.give-unload-tip" },
+  })
   primary(mine, "afl-pick-outpost", { "afl-gui.pick-outpost" }, { "afl-gui.pick-outpost-tip" })
+  mine.add({
+    type = "button", name = "afl-pick-trunk",
+    caption = { "afl-gui.pick-trunk" }, tooltip = { "afl-gui.pick-trunk-tip" },
+  })
   r.rail_msg = message(flow)
   flow = tool("robots")
   heading(flow, { "afl-gui.robots-title" })

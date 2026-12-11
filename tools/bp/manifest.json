@@ -7,5 +7,16 @@
   {"key": "mixed_6car_1st", "kind": "city_cell", "variant": "station", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "6 Car 1 Station"},
   {"key": "mixed_3car_3st", "kind": "city_cell", "variant": "station", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "3 Car 3 Stations"},
   {"key": "mixed_straight", "kind": "city_line", "variant": "straight", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "Straight"},
-  {"key": "mixed_uturn", "kind": "city_line", "variant": "uturn", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "U-Turn"}
+  {"key": "mixed_uturn", "kind": "city_line", "variant": "uturn", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "U-Turn"},
+  {"key": "unload_iron_cbb", "kind": "unload", "variant": "iron-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Main Base", "label": "(x-3,y5) Iron Ore Unload Station"},
+  {"key": "unload_copper_cbb", "kind": "unload", "variant": "copper-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Main Base", "label": "(x-3,y-3) Copper Ore Unload Station"},
+  {"key": "unload_coal_cbb", "kind": "unload", "variant": "coal", "page": "-NnwKfmYBonMAPum74-h", "book": "Main Base", "label": "(x3,y-3) Coal Unload Station"},
+  {"key": "unload_stone_cbb", "kind": "unload", "variant": "stone", "page": "-NnwKfmYBonMAPum74-h", "book": "Main Base", "label": "(x-3,y6) Stone Unload Station"},
+  {"key": "trunk_straight", "kind": "trunk", "variant": "straight", "page": "-NnwKfmYBonMAPum74-h", "book": "Free Move", "label": "Straight", "nth": 1},
+  {"key": "trunk_half", "kind": "trunk", "variant": "half", "page": "-NnwKfmYBonMAPum74-h", "book": "Free Move", "label": "Half Straight", "nth": 1},
+  {"key": "trunk_corner", "kind": "trunk", "variant": "corner", "page": "-NnwKfmYBonMAPum74-h", "book": "Free Move", "label": "Corner", "nth": 1},
+  {"key": "train_iron_cbb", "kind": "train", "variant": "iron-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Iron Ore Train"},
+  {"key": "train_copper_cbb", "kind": "train", "variant": "copper-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Copper Ore Train"},
+  {"key": "train_coal_cbb", "kind": "train", "variant": "coal", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Coal Train"},
+  {"key": "train_stone_cbb", "kind": "train", "variant": "stone", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Stone Train"}
 ]

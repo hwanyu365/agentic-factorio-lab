@@ -1,6 +1,6 @@
 local M = {}
 
-M.NAMES = { origin = true, rails = true, place = true, clear = true, outpost = true }
+M.NAMES = { origin = true, rails = true, place = true, clear = true, outpost = true, trunk = true }
 
 function M.set(players, player_index, name)
   if not M.NAMES[name] then return false end
@@ -20,7 +20,7 @@ function M.selected(players, player_index, ctx)
   local p = players[player_index]
   local name = p and p.purpose
   if not name then return { notice = "choose-purpose" } end
-  if name ~= "origin" and name ~= "outpost" then
+  if name ~= "origin" and name ~= "outpost" and name ~= "trunk" then
     if not ctx.has_grid then return { notice = "no-grid" } end
     if #ctx.blocks == 0 then return { notice = "no-blocks" } end
   end

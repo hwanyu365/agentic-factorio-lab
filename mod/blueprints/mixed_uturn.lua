@@ -12,6 +12,7 @@ return {
       ["rail-support"] = 5,
     },
     drills = {},
+    ends = {},
     max = {
       x = 1632.5,
       y = 201,
