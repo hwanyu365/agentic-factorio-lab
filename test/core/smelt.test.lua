@@ -100,3 +100,35 @@ TestSmelt["test TC#679 하역 정거장마다 놓을 제련 칸과 짝 없는 �
   local empty, zero = smelt.jobs({}, smelts, unloads, center)
   lu.assertEquals({ #empty, zero }, { 0, 0 })
 end
+
+TestSmelt["test TC#728 원유 하역 칸의 짝은 정유 칸이고 정유 칸·원유 칸·원유 열차가 책에 든다"] = function()
+  local cells = {}
+  for _, k in ipairs({ "smelt", "refine" }) do
+    for _, e in ipairs(catalog.list(k)) do cells[#cells + 1] = e end
+  end
+  local p = smelt.pair("Main Base Oil", cells, catalog.list("unload"))
+  lu.assertEquals(p.smelt.key, "refine_oil_cbb")
+  lu.assertEquals(p.unload.key, "unload_oil_cbb")
+  local r = catalog.get("refine_oil_cbb")
+  lu.assertEquals({ r.info.snap.w, r.info.snap.h, r.info.snap.absolute }, { 100, 100, true })
+  lu.assertEquals(#r.info.stops, 0)
+  lu.assertTrue((r.info.counts["oil-refinery"] or 0) > 0)
+  local book = {}
+  for _, k in ipairs(smelt.BOOK) do book[k] = true end
+  for _, k in ipairs({ "refine_oil_cbb", "unload_oil_cbb", "train_oil_cbb", "train_water_cbb" }) do
+    lu.assertTrue(book[k], k)
+  end
+end
+
+TestSmelt["test TC#729 원유·물 열차와 원유·물 하역 칸 정거장"] = function()
+  for key, fluid in pairs({ train_oil_cbb = "Oil", train_water_cbb = "Water" }) do
+    local t = catalog.get(key)
+    lu.assertEquals(t.info.counts["fluid-wagon"], 4, key)
+    lu.assertEquals(t.info.counts.locomotive, 1, key)
+    lu.assertEquals(t.info.schedule, { fluid, "Main Base " .. fluid }, key)
+  end
+  local names = {}
+  for _, s in ipairs(catalog.get("unload_oil_cbb").info.stops) do names[#names + 1] = s.name end
+  table.sort(names)
+  lu.assertEquals(names, { "Main Base Oil", "Main Base Water" })
+end

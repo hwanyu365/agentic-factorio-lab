@@ -6,8 +6,10 @@ local CELL = 100
 
 M.BOOK = {
   "unload_iron_cbb", "unload_iron_east_cbb", "unload_copper_cbb", "unload_coal_cbb", "unload_stone_cbb",
-  "smelt_iron_cbb", "smelt_steel_cbb", "smelt_copper_cbb", "smelt_stone_cbb",
-  "train_iron_cbb", "train_copper_cbb", "train_coal_cbb", "train_stone_cbb",
+  "unload_oil_cbb",
+  "smelt_iron_cbb", "smelt_steel_cbb", "smelt_copper_cbb", "smelt_stone_cbb", "refine_oil_cbb",
+  "train_iron_cbb", "train_copper_cbb", "train_coal_cbb", "train_stone_cbb", "train_oil_cbb",
+  "train_water_cbb",
 }
 
 function M.cell(label)
