@@ -211,3 +211,26 @@ TestOilfield["test TC#737 저장 탱크로 넣는 펌프의 뒤 칸만 펌프잭
   }
   lu.assertEquals(oilfield.inlets(pumps, tank), { [k(5, 11)] = true, [k(1, 7)] = true })
 end
+
+TestOilfield["test TC#738 채굴 기지 목록은 광석·유전 기지이고 정거장 이름이 겹치지 않으며 원유 기지는 원유 하역 칸과 짝이다"] = function()
+  local outpost = require("core.outpost")
+  local list = outpost.bases(catalog.list)
+  local seen, names = {}, {}
+  for _, e in ipairs(list) do
+    seen[e.key] = true
+    for _, s in ipairs(e.info.stops) do
+      if s.name ~= "Mining Base Supply" then
+        lu.assertNil(names[s.name], s.name)
+        names[s.name] = e
+      end
+    end
+  end
+  for _, e in ipairs(catalog.list("mining")) do lu.assertTrue(seen[e.key], e.key) end
+  lu.assertTrue(seen.mine_oil_cbb)
+  lu.assertEquals(names.Oil.key, "mine_oil_cbb")
+  local unload
+  for _, u in ipairs(catalog.list("unload")) do
+    if u.variant == names.Oil.variant then unload = unload or u end
+  end
+  lu.assertEquals(unload.info.stops[1].name, "Main Base Oil")
+end
