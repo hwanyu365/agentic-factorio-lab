@@ -167,6 +167,8 @@ def main():
             "info": info(obj["blueprint"]),
             "string": encode(obj),
         }
+        if "rate" in m:
+            entry["rate"] = m["rate"]
         with open(os.path.join(OUT, m["key"] + ".lua"), "w", encoding="utf-8", newline="\n") as f:
             f.write("return " + lua(entry) + "\n")
         keys.append(m["key"])

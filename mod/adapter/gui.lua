@@ -158,6 +158,10 @@ local function progress_tab(pane, r)
   r.city_target = number(city, "afl-city-target", tostring(progress.city_target(1)))
   r.city_auto = r.city_target.text
   primary(city, "afl-city-calc", { "afl-gui.city-calc" })
+  city.add({
+    type = "button", name = "afl-pick-science",
+    caption = { "afl-gui.pick-science" }, tooltip = { "afl-gui.pick-science-tip" },
+  })
   local rail = line_row(flow)
   rail.add({ type = "label", caption = { "afl-gui.city-distance" } })
   r.city_distance = number(rail, "afl-city-distance", "400")

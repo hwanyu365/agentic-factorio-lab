@@ -21,6 +21,7 @@ local trunks = require("adapter.trunk")
 local walls = require("adapter.citywall")
 local smelts = require("adapter.smelt")
 local solars = require("adapter.solar")
+local sciences = require("adapter.science")
 local smelt_core = require("core.smelt")
 local cities = require("adapter.cityblock")
 local bp = require("adapter.bp")
@@ -1138,6 +1139,7 @@ local CLICKS = {
   ["afl-pick-smelt"] = function(player) give_tool(player, "rail_msg", "smelt") end,
   ["afl-pick-solar-cbb"] = function(player) give_tool(player, "rail_msg", "solar_cbb") end,
   ["afl-pick-solar-city"] = function(player) give_tool(player, "rail_msg", "solar_city") end,
+  ["afl-pick-science"] = function(player) give_tool(player, "city_msg", "science") end,
   ["afl-give-unload"] = function(player)
     cancel_cursor(player, "rail_msg")
     give(player, "rail_msg", function()
@@ -1464,6 +1466,16 @@ function RUN.solar_city(player, surface, area)
   notify(player, "rail_msg", r and {
     code = r.linked and "solar_city_placed" or "solar_city_unlinked",
     tiles = r.tiles, placed = r.placed, failed = r.failed,
+  } or err)
+  return r ~= nil
+end
+
+function RUN.science(player, surface, area)
+  local spm = gui.city_input(player)
+  local r, err = sciences.district(player, surface, area, spm)
+  notify(player, "city_msg", r and {
+    code = r.unpowered > 0 and "science_unpowered" or "science_placed",
+    cells = r.cells, modules = r.modules, labs = r.labs, short = r.short, unpowered = r.unpowered,
   } or err)
   return r ~= nil
 end

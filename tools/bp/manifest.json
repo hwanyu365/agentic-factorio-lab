@@ -30,5 +30,12 @@
   {"key": "train_coal_cbb", "kind": "train", "variant": "coal", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Coal Train"},
   {"key": "train_stone_cbb", "kind": "train", "variant": "stone", "page": "-NnwKfmYBonMAPum74-h", "book": "Trains", "label": "Stone Train"},
   {"key": "power_solar_cbb", "kind": "power", "variant": "solar", "page": "-NnwKfmYBonMAPum74-h", "book": "Energy", "label": "Solar Block"},
-  {"key": "power_solar_mixed", "kind": "power", "variant": "solar_tile", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Solar Arrays", "label": "Nauvis with paths"}
+  {"key": "power_solar_mixed", "kind": "power", "variant": "solar_tile", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Solar Arrays", "label": "Nauvis with paths"},
+  {"key": "sci_red_tile", "kind": "science", "variant": "automation-science-pack", "rate": 1.5, "page": "-KnQ865j-qQ21WoUPbd3", "book": "Tileable Science - Early/Mid Game v0.17", "label": "Automation Science 1.5/s"},
+  {"key": "sci_green_tile", "kind": "science", "variant": "logistic-science-pack", "rate": 1.5, "page": "-KnQ865j-qQ21WoUPbd3", "book": "Tileable Science - Early/Mid Game v0.17", "label": "Logistic Science 1.5/s"},
+  {"key": "sci_blue_tile", "kind": "science", "variant": "chemical-science-pack", "rate": 0.75, "page": "-KnQ865j-qQ21WoUPbd3", "book": "Tileable Science - Early/Mid Game v0.17", "label": "Chemical Science 0.75/s"},
+  {"key": "sci_purple_tile", "kind": "science", "variant": "production-science-pack", "rate": 0.75, "page": "-KnQ865j-qQ21WoUPbd3", "book": "Tileable Science - Early/Mid Game v0.17", "label": "Production Science 0.75/s"},
+  {"key": "sci_yellow_tile", "kind": "science", "variant": "utility-science-pack", "rate": 0.75, "page": "-KnQ865j-qQ21WoUPbd3", "book": "Tileable Science - Early/Mid Game v0.17", "label": "Utility Science 0.75/s"},
+  {"key": "labs_tile", "kind": "labs", "variant": "lab", "page": "-N3-piim7SncGF3GuRbo", "book": "Tileable Science Labs", "label": "Tileable Science Labs"},
+  {"key": "labs_tile_end", "kind": "labs", "variant": "end", "page": "-N3-piim7SncGF3GuRbo", "book": "Tileable Science Labs", "label": "Tileable Science Labs end"}
 ]
