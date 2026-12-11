@@ -166,10 +166,10 @@ TestScience["test TC#721 팩 모듈 중간재 수요를 레시피로 펼치고 �
   lu.assertEquals(none.lacking, {})
 end
 
-TestScience["test TC#722 중간재 모듈은 전자 회로 6/s·고급 회로 1.25/s 이고 정보에 레시피가 있다"] = function()
-  local want = { ["electronic-circuit"] = 6, ["advanced-circuit"] = 1.25 }
+TestScience["test TC#722 중간재 모듈은 전자 회로 6/s·고급 회로 1.25/s·처리 장치 1.35/s·배터리 0.5/s 이고 정보에 레시피가 있다"] = function()
+  local want = { ["electronic-circuit"] = 6, ["advanced-circuit"] = 1.25, ["processing-unit"] = 1.35, battery = 0.5 }
   local list = catalog.list("intermediate")
-  lu.assertEquals(#list, 2)
+  lu.assertEquals(#list, 4)
   for _, e in ipairs(list) do
     lu.assertEquals(e.rate, want[e.variant], e.key)
     lu.assertTrue(e.info.recipes[e.variant] > 0, e.key)
@@ -177,4 +177,45 @@ TestScience["test TC#722 중간재 모듈은 전자 회로 6/s·고급 회로 1.
   end
   lu.assertEquals(want, {})
   for _, e in ipairs(catalog.list("science")) do lu.assertTrue(e.info.recipes[e.variant] > 0, e.key) end
+end
+
+local function keys(t)
+  local out = {}
+  for k in pairs(t) do out[k] = true end
+  return out
+end
+
+TestScience["test TC#753 노랑 팩 수요는 처리 장치·배터리 모듈로 펼쳐지고 그 입력이 회로 모듈 수에 더해진다"] = function()
+  local recipes = {}
+  for k, v in pairs(RECIPES) do recipes[k] = v end
+  recipes["utility-science-pack"] = {
+    out = 3, ing = { { "low-density-structure", 3 }, { "processing-unit", 2 }, { "flying-robot-frame", 1 } },
+  }
+  recipes["low-density-structure"] = {
+    out = 1, ing = { { "steel-plate", 2 }, { "copper-plate", 20 }, { "plastic-bar", 5 } },
+  }
+  recipes["flying-robot-frame"] = {
+    out = 1,
+    ing = { { "electric-engine-unit", 1 }, { "battery", 2 }, { "steel-plate", 1 }, { "electronic-circuit", 3 } },
+  }
+  recipes["electric-engine-unit"] = {
+    out = 1, ing = { { "engine-unit", 1 }, { "lubricant", 15 }, { "electronic-circuit", 2 } },
+  }
+  recipes["processing-unit"] = {
+    out = 1, ing = { { "electronic-circuit", 20 }, { "advanced-circuit", 2 }, { "sulfuric-acid", 5 } },
+  }
+  recipes["battery"] = {
+    out = 1, ing = { { "sulfuric-acid", 20 }, { "iron-plate", 1 }, { "copper-plate", 1 } },
+  }
+  local yellow = catalog.get("sci_yellow_tile")
+  local pack = { item = yellow.variant, rate = 3, inside = keys(yellow.info.recipes) }
+  local mods = {}
+  for _, e in ipairs(catalog.list("intermediate")) do
+    mods[#mods + 1] = { key = e.key, item = e.variant, rate = e.rate, inside = keys(e.info.recipes) }
+  end
+  local r = science.demand(recipes, { pack }, mods, PLATES)
+  lu.assertEquals(r.counts, { int_blue_tile = 2, int_battery_tile = 4, int_red_tile = 4, int_green_tile = 9 })
+  lu.assertAlmostEquals(r.need["sulfuric-acid"], 50, 1e-9)
+  lu.assertAlmostEquals(r.need["lubricant"], 15, 1e-9)
+  lu.assertEquals(r.lacking, { "lubricant", "plastic-bar", "sulfuric-acid" })
 end
