@@ -151,12 +151,12 @@ local function taken_cells(surface, range, cliffs)
   return out
 end
 
-local function ghost(player, surface, name, x, y, dir)
+local function ghost(player, surface, name, x, y, dir, cliffs)
   local proto = prototypes.entity[name]
   local cb = proto.collision_box
   local area = { { x + cb.left_top.x, y + cb.left_top.y }, { x + cb.right_bottom.x, y + cb.right_bottom.y } }
-  for _, t in ipairs(surface.find_entities_filtered({ area = area, type = { "tree", "simple-entity" } })) do
-    t.order_deconstruction(player.force, player)
+  for _, t in ipairs(surface.find_entities_filtered({ area = area })) do
+    if outpost.removable(t.type, cliffs) then t.order_deconstruction(player.force, player) end
   end
   return surface.create_entity({
     name = "entity-ghost", inner_name = name, position = { x, y }, direction = dir,
@@ -213,24 +213,24 @@ local function place_oil(player, surface, area, wells)
   for k in pairs(inlets) do
     free[k] = nil
     local x, y = k:match("^(-?%d+),(-?%d+)$")
-    ghost(player, surface, "pipe", tonumber(x) + 0.5, tonumber(y) + 0.5, 0)
+    ghost(player, surface, "pipe", tonumber(x) + 0.5, tonumber(y) + 0.5, 0, cliffs)
     feed = feed + 1
   end
   local laid = oilfield.pipes(wells, free, inlets, ptg)
   for _, j in ipairs(laid.jacks) do
-    ghost(player, surface, "pumpjack", j.x, j.y, j.dir)
+    ghost(player, surface, "pumpjack", j.x, j.y, j.dir, cliffs)
     for dx = -1, 1 do
       for dy = -1, 1 do free[key(j.x + dx, j.y + dy)] = nil end
     end
   end
   for _, e in ipairs(laid.ents) do
-    ghost(player, surface, e.name, e.x + 0.5, e.y + 0.5, e.dir or 0)
+    ghost(player, surface, e.name, e.x + 0.5, e.y + 0.5, e.dir or 0, cliffs)
     free[key(e.x, e.y)] = nil
   end
   local subs = {}
   for i, s in ipairs(best.subs) do subs[i] = outpost.place(r, best.center, s) end
   local added = oilfield.power(laid.jacks, free, subs)
-  for _, s in ipairs(added) do ghost(player, surface, "substation", s.x, s.y, 0) end
+  for _, s in ipairs(added) do ghost(player, surface, "substation", s.x, s.y, 0, cliffs) end
   return {
     ore = "crude-oil", covered = #laid.jacks, total = #wells, pipes = #laid.ents + feed, subs = #added,
     lowered = lowered, at = r, cand = best,
@@ -378,14 +378,14 @@ local function place_water(player, surface, area)
   local feed = 0
   for k in pairs(inlets) do
     local x, y = k:match("^(-?%d+),(-?%d+)$")
-    ghost(player, surface, "pipe", tonumber(x) + 0.5, tonumber(y) + 0.5, 0)
+    ghost(player, surface, "pipe", tonumber(x) + 0.5, tonumber(y) + 0.5, 0, cliffs)
     feed = feed + 1
   end
   for _, u in ipairs(laid.used) do
     local p = u.source.pump
-    ghost(player, surface, "offshore-pump", p.x, p.y, p.dir)
+    ghost(player, surface, "offshore-pump", p.x, p.y, p.dir, cliffs)
   end
-  for _, e in ipairs(laid.ents) do ghost(player, surface, e.name, e.x + 0.5, e.y + 0.5, e.dir or 0) end
+  for _, e in ipairs(laid.ents) do ghost(player, surface, e.name, e.x + 0.5, e.y + 0.5, e.dir or 0, cliffs) end
   return {
     ore = "water", covered = #laid.used, pipes = #laid.ents + feed, lowered = lowered, at = r, cand = best,
   }
