@@ -130,3 +130,29 @@ TestPlateload["test TC#748 뒤 조각이 맨 뒤 출구 하나만 아래에서 �
   for k = 1, 4 do lu.assertEquals(at[(a.x + PROV.inputs[5 - k].x) .. "," .. (a.y + 42.5)], 0, k) end
 end
 
+
+local function busy_of(list)
+  local t = {}
+  for _, c in ipairs(list) do t[c[1] .. "," .. c[2]] = true end
+  return t
+end
+
+TestPlateload["test TC#762 정거장 행은 남쪽부터 조각 칸이 빈 자리에 겹치지 않게 홀짝을 지켜 고른다"] = function()
+  local cells = { { 2, -3 } }
+  for dy = -10, 1 do cells[#cells + 1] = { 0, dy } end
+  lu.assertEquals(plateload.slots({}, 0, 40, cells, 2, 1), { 39, 27 })
+  lu.assertEquals(plateload.slots({}, 0, 40, cells, 2, 0), { 38, 26 })
+  lu.assertEquals(plateload.slots(busy_of({ { 2, 36 } }), 0, 40, cells, 1, 1), { 37 })
+  lu.assertEquals(plateload.slots(busy_of({ { 1, 36 } }), 0, 40, cells, 1, 1), { 39 })
+  lu.assertEquals(plateload.slots(busy_of({ { 0, 20 } }), 0, 40, cells, 2, 1), { 39, 17 })
+  lu.assertEquals(plateload.slots({}, 0, 5, cells, 2, 1), {})
+end
+
+TestPlateload["test TC#763 다른 유체 칸과 맞닿거나 겹치는 칸은 빠지고 대각선 칸은 남는다"] = function()
+  local free = {}
+  for _, k in ipairs({ "0,0", "1,0", "2,0", "0,1", "1,1", "2,2", "5,5" }) do free[k] = true end
+  local want = {}
+  for _, k in ipairs({ "0,0", "2,0", "2,2", "5,5" }) do want[k] = true end
+  lu.assertEquals(plateload.fluid_free(free, { ["1,1"] = true }), want)
+  lu.assertEquals(plateload.fluid_free(free, {}), free)
+end
