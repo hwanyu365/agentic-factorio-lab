@@ -41,18 +41,23 @@ local function footprint(name, pos, dir)
 end
 
 -- 나무·바위가 덮은 자리는 수동 유령 판정이 막으므로, 막는 것이 철거 표시 대상뿐이면 유령을 놓는다.
-local function blockers_at(surface, name, pos, dir)
+local function spot(name, pos, dir) return name .. "@" .. pos.x .. "," .. pos.y .. ":" .. dir end
+
+local function blockers_at(surface, name, pos, dir, own)
   local area = footprint(name, pos, dir)
   local mask = prototypes.entity[name].collision_mask.layers
   local wet = mask.water_tile and surface.count_tiles_filtered({ area = area, collision_mask = "water_tile" }) > 0
   local blockers = {}
   for _, e in ipairs(surface.find_entities_filtered({ area = area })) do
-    blockers[#blockers + 1] = e.type == "entity-ghost" and e.ghost_type or e.type
+    local ghosted = e.type == "entity-ghost"
+    local t = ghosted and e.ghost_type or e.type
+    local mine = own and own[spot(ghosted and e.ghost_name or e.name, e.position, e.direction)]
+    blockers[#blockers + 1] = mine and { type = t, own = true } or t
   end
   return blockers, wet
 end
 
-local function ghost(surface, force, name, pos, dir, extra)
+local function ghost(surface, force, name, pos, dir, extra, own)
   local layer = extra and extra.rail_layer and defines.rail_layer[extra.rail_layer]
   local spec = {
     name = name, position = pos, direction = dir, force = force,
@@ -68,7 +73,7 @@ local function ghost(surface, force, name, pos, dir, extra)
     if layer then
       if same then return false end
     else
-      local blockers, wet = blockers_at(surface, name, pos, dir)
+      local blockers, wet = blockers_at(surface, name, pos, dir, own)
       if not citywall.placeable(name, blockers, wet) then return false, citywall.overlapped(blockers, wet) end
     end
   end
@@ -91,15 +96,15 @@ local function clean(surface, force, key, at)
   end
 end
 
-local function put(surface, force, key, at, skip, overlay)
+local function put(surface, force, key, at, skip, own)
   clean(surface, force, key, at)
   local placed, failed = 0, 0
   for _, e in ipairs(ents_of(key)) do
     if not (skip and skip[e.name]) then
-      local ok, overlapped = ghost(surface, force, e.name, world(at, e), ((e.direction or 0) + at.dir) % 16, e)
+      local ok, overlapped = ghost(surface, force, e.name, world(at, e), ((e.direction or 0) + at.dir) % 16, e, own)
       if ok then
         placed = placed + 1
-      elseif not (overlay and overlapped) then
+      elseif not overlapped then
         failed = failed + 1
       end
     end
@@ -226,30 +231,36 @@ function M.trunk(player, surface, area)
     if p.x >= a.x and p.x <= b.x and p.y >= a.y and p.y <= b.y then
       local r, err = citywall.trunk_line(p, grid.wall, trunk_ends(), M.EXTRA)
       if r then
+        grid.lines = grid.lines or {}
+        local again, old
+        for i, l in ipairs(grid.lines) do
+          if l.port and l.port.x == r.port.x and l.port.y == r.port.y then again, old = l.goal, i end
+        end
+        -- 이을 하역 칸 출입구를 먼저 정해, 못 이으면 성벽·조각을 건드리지 않고 알린다.
+        local plan, perr = trunks.plan_port(surface, r.port, again)
+        if not plan then return nil, perr end
+        if old then table.remove(grid.lines, old) end
+        local own = {}
+        for _, pc in ipairs(r.pieces) do
+          for _, e in ipairs(ents_of(pc.key)) do
+            own[spot(e.name, world(pc, e), ((e.direction or 0) + pc.dir) % 16)] = true
+          end
+        end
         local swap = citywall.swap_gate(grid, r.gate)
         if swap then clear(surface, player, KEYS.wall, grid.wall.tiles[r.gate]) end
         local failed = 0
         for _, pc in ipairs(r.pieces) do
-          local _, f = put(surface, player.force, pc.key, pc, nil, true)
+          local _, f = put(surface, player.force, pc.key, pc, nil, own)
           failed = failed + f
         end
-        grid.lines = grid.lines or {}
-        local again
-        for i, l in ipairs(grid.lines) do
-          if l.port and l.port.x == r.port.x and l.port.y == r.port.y then
-            again = l.goal
-            table.remove(grid.lines, i)
-            break
-          end
-        end
+        r.goal = plan.goal
         grid.lines[#grid.lines + 1] = r
         if r.gate then
           grid.gates[r.gate] = true
           if swap then put(surface, player.force, KEYS.gate, grid.wall.tiles[r.gate], RAILWAY) end
         end
-        local t, terr = trunks.connect_port(player, surface, r.port, again)
-        if not t then return nil, { code = terr.code, parts = terr.parts, failed = failed } end
-        r.goal = t.goal
+        local t, terr = trunks.lay(player, surface, plan.route)
+        if not t then return nil, { code = terr.code, parts = terr.parts } end
         return { failed = failed, length = t.length }
       end
       last_err = err

@@ -96,8 +96,6 @@ local function unload_of(variant)
   end
 end
 
-local lay
-
 function M.connect(player, surface, mine_stop)
   local mine, mine_bp = mine_of(mine_stop)
   if not mine then return nil, { code = "trunk_no_outpost" } end
@@ -114,7 +112,7 @@ function M.connect(player, surface, mine_stop)
     end
   end
   if not best then return nil, { code = "trunk_no_route" } end
-  return lay(player, surface, best)
+  return M.lay(player, surface, best)
 end
 
 -- 하역 칸 출입구 앞 두 선로 자리에 선로가 있으면 다른 간선이 쓰는 출입구다.
@@ -129,13 +127,11 @@ local function taken(surface, port)
 end
 
 -- 같은 끝을 다시 끌면 지난번 출입구로 잇는다 → 자기 간선이 그 출입구를 쓰고 있어 건너뛰면 간선이 둘이 된다.
-function M.connect_port(player, surface, start, again)
+function M.plan_port(surface, start, again)
   if again then
     local r = trunk.route(start, again, pieces(), blocked(surface, start, again))
     if not r then return nil, { code = "trunk_no_route" } end
-    local out, err = lay(player, surface, r)
-    if out then out.goal = again end
-    return out, err
+    return { route = r, goal = again }
   end
   local goals, used = {}, {}
   for _, entry in ipairs(catalog.list("unload")) do
@@ -153,20 +149,13 @@ function M.connect_port(player, surface, start, again)
     end
   end
   if #goals == 0 then return nil, { code = "trunk_no_unload" } end
-  local free = trunk.free(goals, used)
-  if #free == 0 then return nil, { code = "trunk_unload_full" } end
-  local best, goal
-  for _, g in ipairs(free) do
-    local r = trunk.route(start, g, pieces(), blocked(surface, start, g))
-    if r and (not best or r.length < best.length) then best, goal = r, g end
-  end
-  if not best then return nil, { code = "trunk_no_route" } end
-  local out, err = lay(player, surface, best)
-  if out then out.goal = goal end
-  return out, err
+  if #trunk.free(goals, used) == 0 then return nil, { code = "trunk_unload_full" } end
+  local r, goal = trunk.pick(start, goals, used, pieces(), function(g) return blocked(surface, start, g) end)
+  if not r then return nil, { code = "trunk_no_route" } end
+  return { route = r, goal = goal }
 end
 
-lay = function(player, surface, best)
+function M.lay(player, surface, best)
   local inv = game.create_inventory(1)
   local blocked_parts = 0
   for _, pc in ipairs(best.pieces) do

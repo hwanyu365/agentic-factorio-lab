@@ -281,22 +281,31 @@ TestCitywall["test TC#699 북·동 끝과 안쪽 끝은 성 밖 간선을 알리
   lu.assertEquals(dirs, { [0] = true, [4] = true, [8] = true, [12] = true })
 end
 
-TestCitywall["test TC#702 지상 선로는 나무·광맥과 함께 겹치는 지상 선로만 있으면 유령을 놓고, 다른 건물은 여전히 막는다"] = function()
-  local cross = { "tree", "resource", "curved-rail-a", "straight-rail", "curved-rail-b", "half-diagonal-rail" }
+local function own(t) return { type = t, own = true } end
+
+TestCitywall["test TC#702 지상 선로는 나무·광맥과 같은 선의 조각이 놓은 지상 선로·신호만 겹치면 유령을 놓고, 다른 것은 여전히 막는다"] = function()
+  local cross = {
+    "tree", "resource", own("curved-rail-a"), own("straight-rail"), own("curved-rail-b"), own("half-diagonal-rail"),
+  }
   lu.assertTrue(citywall.placeable("curved-rail-b", cross, false))
-  lu.assertTrue(citywall.placeable("straight-rail", { "tree", "curved-rail-a" }, false))
-  lu.assertTrue(citywall.placeable("curved-rail-b", { "tree", "rail-chain-signal", "rail-signal" }, false))
-  lu.assertFalse(citywall.placeable("curved-rail-b", { "tree", "curved-rail-a", "wall" }, false))
-  lu.assertFalse(citywall.placeable("curved-rail-b", { "elevated-straight-rail" }, false))
-  lu.assertFalse(citywall.placeable("stone-wall", { "tree", "straight-rail" }, false))
-  lu.assertFalse(citywall.placeable("curved-rail-b", { "straight-rail" }, true))
+  lu.assertTrue(citywall.placeable("straight-rail", { "tree", own("curved-rail-a") }, false))
+  lu.assertTrue(citywall.placeable("curved-rail-b", { "tree", own("rail-chain-signal"), own("rail-signal") }, false))
+  lu.assertFalse(citywall.placeable("curved-rail-b", { "tree", "curved-rail-a" }, false))
+  lu.assertFalse(citywall.placeable("curved-rail-b", { "tree", own("curved-rail-a"), "wall" }, false))
+  lu.assertFalse(citywall.placeable("curved-rail-b", { own("elevated-straight-rail") }, false))
+  lu.assertFalse(citywall.placeable("stone-wall", { "tree", own("straight-rail") }, false))
+  lu.assertFalse(citywall.placeable("curved-rail-b", { own("straight-rail") }, true))
+  lu.assertTrue(citywall.placeable("stone-wall", { "tree", own("tree") }, false))
 end
 
-TestCitywall["test TC#703 겹쳐 놓는 조각끼리 선로·신호·전신주에 막힌 것은 겹침이고, 다른 건물·물이 막으면 겹침이 아니다"] = function()
-  lu.assertTrue(citywall.overlapped({ "curved-rail-b", "resource" }, false))
-  lu.assertTrue(citywall.overlapped({ "rail-chain-signal", "curved-rail-a", "electric-pole", "tree" }, false))
+TestCitywall["test TC#703 같은 선의 조각이 놓은 선로·신호·전신주에 막힌 것은 겹침이고, 다른 데서 온 것·다른 건물·물이 막으면 겹침이 아니다"] = function()
+  lu.assertTrue(citywall.overlapped({ own("curved-rail-b"), "resource" }, false))
+  local pieces = { own("rail-chain-signal"), own("curved-rail-a"), own("electric-pole"), "tree" }
+  lu.assertTrue(citywall.overlapped(pieces, false))
+  lu.assertFalse(citywall.overlapped({ "curved-rail-b", "resource" }, false))
+  lu.assertFalse(citywall.overlapped({ own("curved-rail-b"), "electric-pole" }, false))
   lu.assertFalse(citywall.overlapped({ "tree", "resource" }, false))
   lu.assertFalse(citywall.overlapped({}, false))
-  lu.assertFalse(citywall.overlapped({ "curved-rail-b", "assembling-machine" }, false))
-  lu.assertFalse(citywall.overlapped({ "curved-rail-b" }, true))
+  lu.assertFalse(citywall.overlapped({ own("curved-rail-b"), "assembling-machine" }, false))
+  lu.assertFalse(citywall.overlapped({ own("curved-rail-b") }, true))
 end

@@ -202,7 +202,7 @@ M.KEYS = {
 }
 
 local CLEARED = { tree = true, ["simple-entity"] = true, resource = true, cliff = true }
--- 공개 조각끼리 갈래 선로가 겹쳐 놓이도록 설계돼 있다.
+-- 공개 조각끼리 갈래 선로가 겹쳐 놓이도록 설계돼 있다. 같은 선의 조각이 놓은 것(`own`)만 겹침으로 본다.
 local GROUND_RAIL = {
   ["straight-rail"] = true, ["curved-rail-a"] = true, ["curved-rail-b"] = true, ["half-diagonal-rail"] = true,
 }
@@ -212,19 +212,26 @@ for k in pairs(GROUND_RAIL) do BESIDE_RAIL[k] = true end
 local OVERLAY = { ["electric-pole"] = true }
 for k in pairs(BESIDE_RAIL) do OVERLAY[k] = true end
 
+local function kind(b)
+  if type(b) == "table" then return b.type, b.own end
+  return b, false
+end
+
 function M.overlapped(blockers, wet)
   if wet then return false end
   local rail = false
-  for _, t in ipairs(blockers) do
-    if OVERLAY[t] then rail = true elseif not CLEARED[t] then return false end
+  for _, b in ipairs(blockers) do
+    local t, own = kind(b)
+    if own and OVERLAY[t] then rail = true elseif not CLEARED[t] then return false end
   end
   return rail
 end
 
 function M.placeable(name, blockers, wet)
   if wet or name == "rail-support" or name:find("^elevated%-") then return false end
-  for _, t in ipairs(blockers) do
-    if not (CLEARED[t] or GROUND_RAIL[name] and BESIDE_RAIL[t]) then return false end
+  for _, b in ipairs(blockers) do
+    local t, own = kind(b)
+    if not (CLEARED[t] or own and GROUND_RAIL[name] and BESIDE_RAIL[t]) then return false end
   end
   return true
 end

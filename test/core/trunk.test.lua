@@ -115,4 +115,14 @@ TestTrunk["test TC#700 앞자리가 막힌 출입구는 건너뛰고 남은 출�
   lu.assertEquals(trunk.front({ x = 10, y = 20, dir = 4 }), { x = 11, y = 20 })
   lu.assertEquals(trunk.free({ far, near }, { [front.x .. "," .. front.y] = true }), { far })
   lu.assertEquals(trunk.free({ near }, { [front.x .. "," .. front.y] = true }), {})
+  local water = {}
+  for y = 200, 300 do for x = -10, 10 do water[x .. "," .. y] = true end end
+  local seen = {}
+  local function per_goal(g)
+    seen[#seen + 1] = g
+    return g == near and water or {}
+  end
+  local _, around = trunk.pick(s, { near, far }, {}, P, per_goal)
+  lu.assertIs(around, far)
+  lu.assertEquals(#seen, 2)
 end

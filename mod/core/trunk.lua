@@ -190,10 +190,11 @@ function M.free(goals, taken)
   return out
 end
 
+-- `blocked` 가 함수면 출입구마다 막힌 칸을 따로 받는다 → 경로마다 물을 찾는 범위가 다르다.
 function M.pick(start, goals, taken, P, blocked)
   local best, goal
   for _, g in ipairs(M.free(goals, taken)) do
-    local r = M.route(start, g, P, blocked)
+    local r = M.route(start, g, P, type(blocked) == "function" and blocked(g) or blocked)
     if r and (not best or r.length < best.length) then best, goal = r, g end
   end
   return best, goal
