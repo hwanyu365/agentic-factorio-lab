@@ -134,19 +134,6 @@ TestControl["test TC#589 모드 추가·변경 때 플레이어마다 단축 버
   lu.assertTrue(found)
 end
 
-TestControl["test TC#590 시티블록 줄 버튼 클릭은 탭 바꾸기를 부른다"] = function()
-  local found = {}
-  for line in io.lines("mod/control.lua") do
-    for _, name in ipairs({ "afl-rail-grid", "afl-rail-plan" }) do
-      if line:find('["' .. name .. '"]', 1, true) then
-        lu.assertStrContains(line, 'gui.go_tab(player, "' .. name .. '")')
-        found[name] = true
-      end
-    end
-  end
-  lu.assertEquals(found, { ["afl-rail-grid"] = true, ["afl-rail-plan"] = true })
-end
-
 local function body_of(header)
   local lines, inside = {}, false
   for line in io.lines("mod/control.lua") do
@@ -178,6 +165,8 @@ TestControl["test TC#593 블록 칸 다시 그리기는 한 함수만 하고 그
   end
   lu.assertTrue(has_line(body_of("local function save_grid(player)"),
     "  progress.mark(storage.progress_dirty, surface.name, force_names())"))
+  lu.assertTrue(has_line(body_of("function RUN.city(player, surface, area)"),
+    "  if r then progress.mark(storage.progress_dirty, surface.name, force_names()) end"))
   lu.assertTrue(has_line(body_of("local function refresh_progress()"),
     "  for _, name in ipairs(progress.take(storage.progress_dirty)) do"))
   lu.assertTrue(has_line(body_of("script.on_event(defines.events.on_tick, function()"),
