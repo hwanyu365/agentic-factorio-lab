@@ -92,9 +92,23 @@ function M.place(player, surface, area)
   end
   stack.import_stack(best.entry.string)
   local list = ents[best]
-  local lowered = 0
-  for _, e in ipairs(list) do
-    local name = tiers.pick(e.name, on)
+  local lowered, names = 0, {}
+  local ug, at = {}, {}
+  for i, e in ipairs(list) do
+    if prototypes.entity[e.name] and prototypes.entity[e.name].type == "underground-belt" then
+      ug[#ug + 1] = e
+      at[#ug] = i
+    end
+  end
+  for _, pair in ipairs(tiers.underground_pairs(ug)) do
+    local name = tiers.pick(ug[pair.input].name, on, function(c)
+      return pair.gap <= prototypes.entity[c].max_underground_distance
+    end)
+    names[at[pair.input]], names[at[pair.output]] = name, name
+  end
+  for i, e in ipairs(list) do
+    local name = names[i] or (not (prototypes.entity[e.name] and prototypes.entity[e.name].type == "underground-belt")
+      and tiers.pick(e.name, on)) or e.name
     if name ~= e.name then
       e.name = name
       lowered = lowered + 1
