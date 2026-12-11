@@ -100,4 +100,39 @@ function M.layout(exits, prov, line, tail)
   }
 end
 
+function M.slots(busy, top, bottom, cells, n, parity)
+  local lo, hi = math.huge, -math.huge
+  for _, c in ipairs(cells) do lo, hi = math.min(lo, c[2]), math.max(hi, c[2]) end
+  local taken, out = {}, {}
+  for k in pairs(busy) do taken[k] = true end
+  local s = bottom - hi
+  if s % 2 ~= parity then s = s - 1 end
+  while s + lo >= top and #out < n do
+    local ok = true
+    for _, c in ipairs(cells) do
+      if taken[c[1] .. "," .. (s + c[2])] then ok = false break end
+    end
+    if ok then
+      out[#out + 1] = s
+      for _, c in ipairs(cells) do taken[c[1] .. "," .. (s + c[2])] = true end
+    end
+    s = s - 2
+  end
+  return out
+end
+
+function M.fluid_free(free, others)
+  local out = {}
+  for k in pairs(free) do
+    local x, y = k:match("^(-?%d+),(-?%d+)$")
+    x, y = tonumber(x), tonumber(y)
+    local touch = others[k]
+    for _, d in ipairs({ { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } }) do
+      if others[(x + d[1]) .. "," .. (y + d[2])] then touch = true end
+    end
+    if not touch then out[k] = true end
+  end
+  return out
+end
+
 return M

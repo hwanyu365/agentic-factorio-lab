@@ -152,12 +152,14 @@ def attach(book, base, spec):
     part_rail_y = [e["position"]["y"] for e in part["entities"] if e["name"] in STRAIGHTS]
     dx = st["position"]["x"] + gap - first_wagon(part["entities"], None)
     dy = rail_y[0] - part_rail_y[0]
-    taken = {(e["name"], e["position"]["x"], e["position"]["y"]) for e in ents}
+    taken = {(e["name"], e["position"]["x"], e["position"]["y"]): e["entity_number"] for e in ents}
     top = max(e["entity_number"] for e in ents)
     remap = {}
     for e in part["entities"]:
         q = dict(e, position={"x": e["position"]["x"] + dx, "y": e["position"]["y"] + dy})
-        if (q["name"], q["position"]["x"], q["position"]["y"]) in taken:
+        same = taken.get((q["name"], q["position"]["x"], q["position"]["y"]))
+        if same is not None:
+            remap[e["entity_number"]] = same
             continue
         top += 1
         remap[e["entity_number"]] = top
@@ -166,6 +168,61 @@ def attach(book, base, spec):
     base["wires"] = (base.get("wires") or []) + [
         [remap[w[0]], w[1], remap[w[2]], w[3]] for w in part.get("wires") or [] if w[0] in remap and w[2] in remap
     ]
+
+
+FLUID_PARTS = ("pump", "storage-tank", "pipe", "pipe-to-ground")
+UNDER_STEP = {0: (0, -1), 4: (1, 0), 8: (0, 1), 12: (-1, 0)}
+
+
+def partner(e, ents):
+    d = (e.get("direction", 0) + 8) % 16
+    sx, sy = UNDER_STEP[d]
+    for k in range(1, 11):
+        x, y = e["position"]["x"] + sx * k, e["position"]["y"] + sy * k
+        for o in ents:
+            if o["name"] == "pipe-to-ground" and o["position"]["x"] == x and o["position"]["y"] == y                     and o.get("direction", 0) == (d + 8) % 16 and o is not e:
+                return o
+    return None
+
+
+def stop_side(bp):
+    """복선의 다른 차선과 겹치는 정거장 반대쪽 유체 건물과, 짝이 그쪽에 있던 지하 파이프를 뺀다."""
+    ents = bp["entities"]
+    axis = [e["position"]["y"] for e in ents if e["name"] in STRAIGHTS][0]
+    side = stop_of(ents)["position"]["y"] - axis
+    drop = {id(e) for e in ents if e["name"] in FLUID_PARTS and (e["position"]["y"] - axis) * side < 0}
+    for e in ents:
+        if e["name"] == "pipe-to-ground" and id(e) not in drop:
+            o = partner(e, ents)
+            if o is not None and id(o) in drop:
+                drop.add(id(e))
+    keep = [e for e in ents if id(e) not in drop]
+    remap = {}
+    for i, e in enumerate(keep, 1):
+        remap[e["entity_number"]] = i
+        e["entity_number"] = i
+    bp["entities"] = keep
+    bp["wires"] = [[remap[w[0]], w[1], remap[w[2]], w[3]] for w in bp.get("wires") or [] if w[0] in remap and w[2] in remap]
+
+
+COPPER = (5, 6)
+
+
+def tanks_wired(bp):
+    """회로 건물은 입력·출력을 거쳐 신호를 넘기므로 건물 단위로 잇고, 전선은 신호를 나르지 않아 뺀다."""
+    ents = bp["entities"]
+    root = {e["entity_number"]: e["entity_number"] for e in ents}
+
+    def find(n):
+        while root[n] != n:
+            n = root[n]
+        return n
+    for w in bp.get("wires") or []:
+        if w[1] not in COPPER and w[3] not in COPPER:
+            root[find(w[0])] = find(w[2])
+    stop = find(stop_of(ents)["entity_number"])
+    tanks = [e for e in ents if e["name"] == "storage-tank"]
+    return bool(tanks) and all(find(e["entity_number"]) == stop for e in tanks)
 
 
 def info(bp):
@@ -245,6 +302,12 @@ def main():
         if "attach" in m:
             obj = {"blueprint": json.loads(json.dumps(obj["blueprint"]))}
             attach(page["_book"], obj["blueprint"], m["attach"])
+        wagon = None
+        if m["kind"] in ("plate_unload", "plate_load", "fluid_load"):
+            ents = obj["blueprint"]["entities"]
+            wagon = first_wagon(ents, stop_of(ents)) - stop_of(ents)["position"]["x"]
+        if m.get("side") == "stop":
+            stop_side(obj["blueprint"])
         if "params" in m:
             obj = {"blueprint": fill({k: v for k, v in obj["blueprint"].items() if k != "parameters"}, m["params"],
                                      m.get("types"))}
@@ -258,9 +321,10 @@ def main():
         }
         if "rate" in m:
             entry["rate"] = m["rate"]
-        if m["kind"] in ("plate_unload", "plate_load"):
-            ents = obj["blueprint"]["entities"]
-            entry["info"]["wagon"] = first_wagon(ents, stop_of(ents)) - stop_of(ents)["position"]["x"]
+        if wagon is not None:
+            entry["info"]["wagon"] = wagon
+        if "attach" in m:
+            entry["info"]["tanks_wired"] = tanks_wired(obj["blueprint"])
         with open(os.path.join(OUT, m["key"] + ".lua"), "w", encoding="utf-8", newline="\n") as f:
             f.write("return " + lua(entry) + "\n")
         keys.append(m["key"])

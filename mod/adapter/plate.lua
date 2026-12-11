@@ -7,6 +7,8 @@ local cities = require("adapter.cityblock")
 local trunks = require("adapter.trunk")
 local smelts = require("adapter.smelt")
 local plateload = require("core.plateload")
+local fluidnet = require("core.fluidnet")
+local oilfield = require("core.oilfield")
 
 local M = {}
 
@@ -202,6 +204,238 @@ local function cells()
   return storage.plate_cells, storage.plate_ports
 end
 
+local LOADS = { "sulfuric-acid", "lubricant" }
+local STRIP = 8
+local REACH = 12
+local STEP4 = { [0] = { 0, -1 }, [4] = { 1, 0 }, [8] = { 0, 1 }, [12] = { -1, 0 } }
+
+local fluid_boxes = {}
+local function boxes(name)
+  if fluid_boxes[name] == nil then
+    local out = {}
+    local p = prototypes.entity[name]
+    for _, fb in ipairs(p and p.fluidbox_prototypes or {}) do
+      local cs = {}
+      for _, c in ipairs(fb.pipe_connections) do
+        cs[#cs + 1] = {
+          positions = c.positions, direction = c.direction, type = c.connection_type, max = c.max_underground_distance,
+        }
+      end
+      out[#out + 1] = { production = fb.production_type, connections = cs }
+    end
+    fluid_boxes[name] = out
+  end
+  return fluid_boxes[name]
+end
+
+local function products(recipe)
+  local out = {}
+  local r = prototypes.recipe[recipe]
+  for _, p in ipairs(r and r.products or {}) do
+    if p.type == "fluid" then out[#out + 1] = p.name end
+  end
+  return out
+end
+
+local function cell(x, y) return math.floor(x) .. "," .. math.floor(y) end
+
+local function box_cells(b, set)
+  for x = math.floor(b.left_top.x + 0.01), math.ceil(b.right_bottom.x - 0.01) - 1 do
+    for y = math.floor(b.left_top.y + 0.01), math.ceil(b.right_bottom.y - 0.01) - 1 do set[x .. "," .. y] = true end
+  end
+end
+
+local function fluid_entry(fluid)
+  for _, e in ipairs(catalog.list("fluid_load")) do
+    if e.variant == fluid then return e end
+  end
+end
+
+local function fluid_geo(sh, far)
+  local st, rail
+  for _, e in ipairs(sh.ents) do
+    if e.name == "train-stop" then st = e.position end
+    if bp.STRAIGHT[e.name] then rail = e.position end
+  end
+  local sx, sy = outpost.rotate(st.x, st.y, SOUTH)
+  local rx, ry = outpost.rotate(rail.x, rail.y, SOUTH)
+  local out, seen = {}, {}
+  for i, b in ipairs(sh.boxes) do
+    if not bp.STRAIGHT[sh.ents[i].name] then
+      local ax, ay = outpost.rotate(b[1], b[2], SOUTH)
+      local bx, by = outpost.rotate(b[3], b[4], SOUTH)
+      local x1, x2 = far - rx + math.min(ax, bx), far - rx + math.max(ax, bx)
+      local y1, y2 = math.min(ay, by) - sy, math.max(ay, by) - sy
+      for x = math.floor(x1 + 0.01), math.ceil(x2 - 0.01) - 1 do
+        for y = math.floor(y1 + 0.01), math.ceil(y2 - 0.01) - 1 do
+          if not seen[x .. "," .. y] then
+            seen[x .. "," .. y] = true
+            out[#out + 1] = { x, y }
+          end
+        end
+      end
+    end
+  end
+  return { sx = sx, sy = sy, rx = rx, ry = ry, cells = out }
+end
+
+local function lanes(line_sh, at_line, q)
+  local far, near, top, bottom, ry = math.huge, -math.huge, math.huge, -math.huge, nil
+  for _, e in ipairs(line_sh.ents) do
+    if bp.STRAIGHT[e.name] then
+      local w = outpost.place(at_line, line_sh.center, e.position)
+      local x, y = outpost.rotate(w.x, w.y, q)
+      far, near = math.min(far, x), math.max(near, x)
+      top, bottom, ry = math.min(top, y - 1), math.max(bottom, y + 1), y
+    end
+  end
+  return { far = far, near = near, top = top, bottom = bottom, rail = ry }
+end
+
+local function world_rect(x1, y1, x2, y2, back)
+  local ax, ay = outpost.rotate(x1, y1, back)
+  local bx, by = outpost.rotate(x2, y2, back)
+  return { { math.min(ax, bx), math.min(ay, by) }, { math.max(ax, bx), math.max(ay, by) } }
+end
+
+local function busy_cells(surface, lane, back, q)
+  local busy, set = {}, {}
+  local area = world_rect(lane.far - STRIP, lane.top, lane.near + 1, lane.bottom, back)
+  for _, e in ipairs(surface.find_entities_filtered({ area = area })) do
+    if not outpost.clearable(e.type, false) or e.type == "entity-ghost" then box_cells(e.bounding_box, set) end
+  end
+  for k in pairs(set) do
+    local x, y = k:match("^(-?%d+),(-?%d+)$")
+    local cx, cy = outpost.rotate(tonumber(x) + 0.5, tonumber(y) + 0.5, q)
+    busy[math.floor(cx) .. "," .. math.floor(cy)] = true
+  end
+  return busy
+end
+
+local function route_fluid(player, surface, cliffs, srcs, piece, corridor)
+  local goals, own, bounds = {}, {}, { math.huge, math.huge, -math.huge, -math.huge }
+  local function grow(x, y)
+    bounds = { math.min(bounds[1], x), math.min(bounds[2], y), math.max(bounds[3], x), math.max(bounds[4], y) }
+  end
+  for _, e in ipairs(piece.sh.ents) do
+    local w = outpost.place(piece.at, piece.sh.center, e.position)
+    local b = outposts.box({ name = e.name, position = w, direction = ((e.direction or 0) + piece.at.dir) % 16 })
+    box_cells({ left_top = { x = b[1], y = b[2] }, right_bottom = { x = b[3], y = b[4] } }, own)
+    if e.name == "pipe" then
+      goals[cell(w.x, w.y)] = true
+      grow(w.x, w.y)
+    end
+  end
+  for _, s in ipairs(srcs) do
+    own[cell(s.x, s.y)] = true
+    grow(s.x, s.y)
+  end
+  local x1, y1 = math.floor(bounds[1]) - REACH, math.floor(bounds[2]) - REACH
+  local x2, y2 = math.floor(bounds[3]) + REACH, math.floor(bounds[4]) + REACH
+  local range = { { x1, y1 }, { x2 + 1, y2 + 1 } }
+  local taken = outposts.taken_cells(surface, range, cliffs, true)
+  local water = outposts.water_of(surface, range)
+  local others, ptg, ptgs = {}, {}, {}
+  for _, e in ipairs(surface.find_entities_filtered({ area = range })) do
+    local name = e.type == "entity-ghost" and e.ghost_name or e.name
+    if #boxes(name) > 0 then
+      local set = {}
+      box_cells(e.bounding_box, set)
+      for k in pairs(set) do
+        if not own[k] then others[k] = true end
+      end
+    end
+    if name == "pipe-to-ground" then
+      ptg[#ptg + 1] = { x = math.floor(e.position.x), y = math.floor(e.position.y), dir = e.direction }
+      ptgs[cell(e.position.x, e.position.y)] = true
+    end
+  end
+  local free = {}
+  for x = x1, x2 do
+    for y = y1, y2 do
+      local k = x .. "," .. y
+      if not taken[k] and not water[k] and not corridor[k] then free[k] = true end
+    end
+  end
+  free = plateload.fluid_free(free, others)
+  for k in pairs(goals) do free[k] = nil end
+  local sources = {}
+  for _, s in ipairs(srcs) do
+    local u, ex, ey = STEP4[s.dir], math.floor(s.x), math.floor(s.y)
+    local outs = {}
+    for d = 1, 10 do
+      local px, py = ex + u[1] * d, ey + u[2] * d
+      local ox, oy = px + u[1], py + u[2]
+      if free[px .. "," .. py] and free[ox .. "," .. oy] then
+        outs[#outs + 1] = { x = ox, y = oy, dir = s.dir, partner = { x = px, y = py } }
+      end
+      if ptgs[px .. "," .. py] then break end
+    end
+    sources[#sources + 1] = { cells = {}, outs = outs }
+  end
+  local laid = oilfield.feed(sources, free, goals, ptg)
+  for _, u in ipairs(laid.used) do
+    local p = u.out.partner
+    outposts.ghost(player, surface, "pipe-to-ground", p.x + 0.5, p.y + 0.5, u.out.dir, cliffs)
+  end
+  for _, e in ipairs(laid.ents) do
+    outposts.ghost(player, surface, e.name, e.x + 0.5, e.y + 0.5, e.dir or 0, cliffs)
+  end
+  return #srcs - #laid.used
+end
+
+local function load_fluids(player, surface, j, line_sh, at_line, back, q)
+  local shape = bp.shape(j.smelt)
+  local exits = {}
+  for _, e in ipairs(fluidnet.exits(shape.ents, boxes, products)) do
+    if e.fluid then
+      local w = outpost.place(j.at, shape.center, e)
+      exits[#exits + 1] = { x = w.x, y = w.y, dir = (e.dir + j.at.dir) % 16, fluid = e.fluid }
+    end
+  end
+  local lane = lanes(line_sh, at_line, q)
+  local failed, pieces = 0, {}
+  local first = bp.shape(fluid_entry(LOADS[1]))
+  local g = fluid_geo(first, lane.far)
+  local slots = plateload.slots(busy_cells(surface, lane, back, q), math.floor(lane.top), math.ceil(lane.bottom) - 1,
+    g.cells, #LOADS, (lane.rail + g.sy - g.ry) % 2)
+  for k, fluid in ipairs(LOADS) do
+    local entry = fluid_entry(fluid)
+    local sh = bp.shape(entry)
+    local s = slots[k]
+    if s then
+      local at = pose(sh, { x = lane.far - g.rx, y = s - g.sy }, back, SOUTH)
+      failed = failed + put_piece(player, surface, sh, at, entry.string)
+      pieces[#pieces + 1] = { fluid = fluid, sh = sh, at = at }
+    else
+      failed = failed + #sh.ents
+    end
+  end
+  local corridor = {}
+  local reach = REACH * 4
+  for x = math.floor(lane.far) - 2, math.ceil(lane.near) + 1 do
+    for _, span in ipairs({ { lane.top - reach, lane.top - 1 }, { lane.bottom, lane.bottom + reach } }) do
+      for y = math.floor(span[1]), math.ceil(span[2]) do
+        local wx, wy = outpost.rotate(x + 0.5, y + 0.5, back)
+        corridor[cell(wx, wy)] = true
+      end
+    end
+  end
+  local cliffs = outposts.cliffs(player.force)
+  for _, piece in ipairs(pieces) do
+    local srcs = {}
+    for _, e in ipairs(exits) do
+      if e.fluid == piece.fluid then srcs[#srcs + 1] = e end
+    end
+    if #srcs == 0 then
+      failed = failed + 1
+    else
+      failed = failed + route_fluid(player, surface, cliffs, srcs, piece, corridor)
+    end
+  end
+  return failed
+end
+
 function M.load(player, surface, area)
   local jobs = smelts.jobs(surface, area)
   if not jobs or #jobs == 0 then return nil, { code = "plate_load_no_smelt" } end
@@ -264,6 +498,7 @@ function M.load(player, surface, area)
   registered[surface.index] = {}
   for _, c in pairs(list) do table.insert(registered[surface.index], c.port) end
   if not t then return nil, { code = terr.code, parts = terr.parts } end
+  if j.smelt.kind == "refine" then failed = failed + load_fluids(player, surface, j, line_sh, at_line, back, q) end
   return plate.placed(items, failed, t.length)
 end
 

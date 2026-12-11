@@ -140,10 +140,10 @@ local function oil_cand(entry, list)
   return c
 end
 
-local function taken_cells(surface, range, cliffs)
+local function taken_cells(surface, range, cliffs, ghosts)
   local out = {}
   for _, e in ipairs(surface.find_entities_filtered({ area = range })) do
-    if not outpost.clearable(e.type, cliffs) then
+    if not outpost.clearable(e.type, cliffs) or (ghosts and e.type == "entity-ghost") then
       local b = e.bounding_box
       cells_of({ b.left_top.x, b.left_top.y, b.right_bottom.x, b.right_bottom.y }, out)
     end
@@ -433,6 +433,14 @@ function M.place(player, surface, area)
   })
   inv.destroy()
   return { ore = ore, covered = r.covered, total = #best.drills, lowered = lowered, at = r, cand = best }
+end
+
+M.taken_cells = taken_cells
+M.ghost = ghost
+M.water_of = water_of
+
+function M.cliffs(force)
+  return enabled(force)["cliff-explosives"] == true
 end
 
 return M
