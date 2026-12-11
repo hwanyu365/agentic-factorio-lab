@@ -58,3 +58,14 @@ TestSolar["test TC#685 조각 변전소가 칸 전신주에 닿는 여유 이동
   lu.assertNil(solar.link(sq, 42, subs, { { x = 200, y = 200, reach = 30 } }, 18))
   lu.assertNil(solar.link({ x = 0, y = 0, size = 41 }, 42, subs, { { x = 21, y = 8, reach = 30 } }, 18))
 end
+
+TestSolar["test TC#686 정거장 칸·놓은 칸·빈 자리 없음은 거절하고 빈 칸은 받는다"] = function()
+  local tiles = { { x = 0, y = 0 } }
+  lu.assertEquals(solar.check({ key = "mixed_st6" }, "mixed_empty", tiles), "solar_cell_busy")
+  lu.assertEquals(solar.check({ solar = true }, "mixed_empty", tiles), "solar_cell_done")
+  lu.assertEquals(solar.check({ key = "mixed_empty", solar = true }, "mixed_empty", tiles), "solar_cell_done")
+  lu.assertEquals(solar.check({}, "mixed_empty", {}), "solar_no_space")
+  lu.assertEquals(solar.check({}, "mixed_empty", nil), "solar_no_space")
+  lu.assertNil(solar.check({}, "mixed_empty", tiles))
+  lu.assertNil(solar.check({ key = "mixed_empty" }, "mixed_empty", tiles))
+end

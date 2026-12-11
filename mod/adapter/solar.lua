@@ -53,6 +53,10 @@ end
 local function plan(empty, tile)
   if layout then return layout end
   local square = solar.free_square(bp.shape(empty).boxes)
+  if not square then
+    layout = { tiles = {}, linked = false }
+    return layout
+  end
   local poles, subs, sub_reach = {}, {}, 0
   for _, e in ipairs(bp.shape(empty).ents) do
     local r = reach(e.name)
@@ -78,10 +82,11 @@ function M.city(player, surface, area)
   local mid = { x = (area.left_top.x + area.right_bottom.x) / 2, y = (area.left_top.y + area.right_bottom.y) / 2 }
   local cell = cityblock.cell_at(grid, empty.info.snap.w, q, mid)
   if not cell then return nil, { code = "city_no_cell" } end
-  if cell.key and cell.key ~= M.EMPTY then return nil, { code = "solar_cell_busy" } end
   local tile = catalog.get(M.TILE)
   local tsh = bp.shape(tile)
   local lay = plan(empty, tile)
+  local bad = solar.check(cell, M.EMPTY, lay.tiles)
+  if bad then return nil, { code = bad } end
   local placed, failed, tiles = 0, 0, lay.tiles
   for _, o in ipairs(tiles) do
     local n, total = bp.place_counted(tile.string, surface, player,

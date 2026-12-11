@@ -61,6 +61,12 @@ function M.fill(square, tile, off)
   return out
 end
 
+function M.check(cell, empty, tiles)
+  if cell.key and cell.key ~= empty then return "solar_cell_busy" end
+  if cell.solar then return "solar_cell_done" end
+  if not tiles or #tiles == 0 then return "solar_no_space" end
+end
+
 -- 여유 안에서 조각 변전소와 칸 전신주가 전선으로 닿는 자리를 찾는다 → 가운데에 가장 가까운 것.
 function M.link(square, tile, subs, poles, reach)
   local k = floor(square.size / tile)
