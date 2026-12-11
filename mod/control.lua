@@ -1147,7 +1147,8 @@ local CLICKS = {
   ["afl-give-unload"] = function(player)
     cancel_cursor(player, "rail_msg")
     give(player, "rail_msg", function()
-      bp.give_book(player.cursor_stack, smelt_core.BOOK, "Unload, smelting & ore trains (City Block Base)")
+      local label = "Unload, smelting & ore trains (City Block Base)"
+      bp.give_book(player.cursor_stack, smelt_core.BOOK, label, train_fuel())
     end)
   end,
   ["afl-consult-export"] = export_consult,

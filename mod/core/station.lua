@@ -142,6 +142,25 @@ function M.load_limit(has_unload, closed, limit, circuit)
   return nil, false
 end
 
+function M.refuel(ents, fuel, count)
+  local n = 0
+  for _, e in ipairs(ents) do
+    if e.name == "locomotive" then
+      local hit = false
+      for _, req in ipairs(e.items or {}) do
+        local slots = req.items and req.items.in_inventory or {}
+        if slots[1] and slots[1].inventory == 1 then
+          req.id.name = fuel
+          for _, s in ipairs(slots) do s.count = count end
+          hit = true
+        end
+      end
+      if hit then n = n + 1 end
+    end
+  end
+  return n
+end
+
 function M.take_new_trains(queue)
   local out, seen = {}, {}
   for i, id in ipairs(queue or {}) do
