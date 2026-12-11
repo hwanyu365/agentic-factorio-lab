@@ -33,7 +33,7 @@ function M.jobs(surface, area)
   for i, e in ipairs(found) do
     list[i] = { name = e.backer_name, x = e.position.x, y = e.position.y, dir = e.direction }
   end
-  return smelt.jobs(list, catalog.list("smelt"), catalog.list("unload"), center)
+  return smelt.jobs(list, smelt.cells(catalog.list), catalog.list("unload"), center)
 end
 
 function M.attach(player, surface, area)

@@ -6,8 +6,10 @@ local CELL = 100
 
 M.BOOK = {
   "unload_iron_cbb", "unload_iron_east_cbb", "unload_copper_cbb", "unload_coal_cbb", "unload_stone_cbb",
-  "smelt_iron_cbb", "smelt_steel_cbb", "smelt_copper_cbb", "smelt_stone_cbb",
-  "train_iron_cbb", "train_copper_cbb", "train_coal_cbb", "train_stone_cbb",
+  "unload_oil_cbb",
+  "smelt_iron_cbb", "smelt_steel_cbb", "smelt_copper_cbb", "smelt_stone_cbb", "refine_oil_cbb",
+  "train_iron_cbb", "train_copper_cbb", "train_coal_cbb", "train_stone_cbb", "train_oil_cbb",
+  "train_water_cbb",
 }
 
 function M.cell(label)
@@ -44,15 +46,25 @@ function M.plan(smelt_center, smelt_cell, unload_stop, unload_cell, stop_world)
   return trunk.locate(center, stop, stop_world)
 end
 
+function M.cells(list)
+  local out = {}
+  for _, kind in ipairs({ "smelt", "refine" }) do
+    for _, e in ipairs(list(kind)) do out[#out + 1] = e end
+  end
+  return out
+end
+
 function M.jobs(stops, smelts, unloads, center_of)
-  local jobs, none = {}, 0
+  local jobs, none, seen = {}, 0, {}
   for _, s in ipairs(stops) do
     local p = M.pair(s.name, smelts, unloads)
     if p then
-      jobs[#jobs + 1] = {
-        smelt = p.smelt,
-        at = M.plan(center_of(p.smelt), M.cell(p.smelt.label), p.stop, M.cell(p.unload.label), s),
-      }
+      local at = M.plan(center_of(p.smelt), M.cell(p.smelt.label), p.stop, M.cell(p.unload.label), s)
+      local id = p.smelt.key .. "@" .. at.x .. "," .. at.y .. "," .. at.dir
+      if not seen[id] then
+        seen[id] = true
+        jobs[#jobs + 1] = { smelt = p.smelt, at = at }
+      end
     else
       none = none + 1
     end
