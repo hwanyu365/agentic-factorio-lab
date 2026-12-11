@@ -76,6 +76,7 @@ local PARAMS = {
   trunk_no_outpost = {},
   trunk_blocked = { "parts" },
   city_placed = { "cells", "skipped", "ports", "blocked" },
+  city_placed_unwalled = { "cells", "skipped", "ports", "blocked" },
   city_station = { "stops", "blocked" },
   city_too_small = {},
   city_all_water = {},

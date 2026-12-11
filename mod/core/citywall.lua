@@ -133,4 +133,48 @@ function M.line(port, ring, extra)
   return { pieces = pieces, gate = gate, length = n, lead = lead }
 end
 
+M.KEYS = {
+  wall = "mixed_wall", corner = "mixed_wall_corner", gate = "mixed_wall_gate",
+  maint = "mixed_wall_roboport", arty = "rb_artillery",
+}
+
+local CLEARED = { tree = true, ["simple-entity"] = true, resource = true, cliff = true }
+
+function M.placeable(name, blockers, wet)
+  if wet or name == "rail-support" or name:find("^elevated%-") then return false end
+  for _, t in ipairs(blockers) do
+    if not CLEARED[t] then return false end
+  end
+  return true
+end
+
+function M.swap_gate(grid, gate)
+  return gate ~= nil and grid.walled == true and not grid.gates[gate]
+end
+
+function M.tile_key(grid, i)
+  local t = grid.wall.tiles[i]
+  if t.kind == "corner" then return M.KEYS.corner end
+  return grid.gates[i] and M.KEYS.gate or M.KEYS.wall
+end
+
+function M.teardown(grid)
+  local out = {}
+  if grid.walled then
+    for i, t in ipairs(grid.wall.tiles) do
+      out[#out + 1] = { key = M.tile_key(grid, i), x = t.x, y = t.y, dir = t.dir }
+    end
+    for _, m in ipairs(grid.wall.maint) do
+      out[#out + 1] = { key = M.KEYS.maint, x = m.x, y = m.y, dir = m.dir }
+    end
+    for _, a in ipairs(grid.wall.arty) do
+      out[#out + 1] = { key = M.KEYS.arty, x = a.x, y = a.y, dir = 0, square = true }
+    end
+  end
+  for _, l in ipairs(grid.lines or {}) do
+    for _, pc in ipairs(l.pieces) do out[#out + 1] = pc end
+  end
+  return out
+end
+
 return M

@@ -160,3 +160,43 @@ TestCitywall["test TC#670 포격 자리는 네 안쪽 모서리 칸이고 성벽
     lu.assertTrue(supplied, "arty " .. a.x .. "," .. a.y)
   end
 end
+
+TestCitywall["test TC#671 막는 것이 철거 표시 대상(나무·바위·광맥·절벽)뿐이고 물에 닿지 않는 지상 건물만 유령을 놓는다"] = function()
+  lu.assertTrue(citywall.placeable("stone-wall", { "tree", "simple-entity" }, false))
+  lu.assertTrue(citywall.placeable("roboport", { "resource", "cliff" }, false))
+  lu.assertTrue(citywall.placeable("gate", {}, false))
+  lu.assertFalse(citywall.placeable("stone-wall", { "tree", "wall" }, false))
+  lu.assertFalse(citywall.placeable("stone-wall", { "entity-ghost" }, false))
+  lu.assertFalse(citywall.placeable("radar", { "tree" }, true))
+  lu.assertFalse(citywall.placeable("rail-support", { "tree" }, false))
+  lu.assertFalse(citywall.placeable("elevated-straight-rail", {}, false))
+end
+
+TestCitywall["test TC#672 성문 교체는 성벽을 이미 두른 뒤 처음 지나는 성벽 조각에서만 한다"] = function()
+  lu.assertTrue(citywall.swap_gate({ walled = true, gates = {} }, 3))
+  lu.assertFalse(citywall.swap_gate({ walled = true, gates = { [3] = true } }, 3))
+  lu.assertFalse(citywall.swap_gate({ walled = false, gates = {} }, 3))
+  lu.assertFalse(citywall.swap_gate({ walled = true, gates = {} }, nil))
+end
+
+TestCitywall["test TC#673 격자를 다시 깔면 걷어 낼 성벽 쪽 자리는 성벽·정비 로보포트·포격·성 밖 선 조각 전부다"] = function()
+  local _, ports, ring = setup(2, 2)
+  local lines = {}
+  for _, p in ipairs(ports) do
+    if citywall.outer(p, ring) then lines[#lines + 1] = citywall.line(p, ring, 1) end
+  end
+  local old = { wall = ring, walled = true, gates = { [lines[1].gate] = true }, lines = lines }
+  local spots = citywall.teardown(old)
+  local n = #ring.tiles + #ring.maint + #ring.arty
+  for _, l in ipairs(lines) do n = n + #l.pieces end
+  lu.assertEquals(#spots, n)
+  local keys = {}
+  for _, s in ipairs(spots) do keys[s.key] = (keys[s.key] or 0) + 1 end
+  lu.assertEquals(keys.mixed_wall_gate, 1)
+  lu.assertEquals(keys.mixed_wall_corner, 4)
+  lu.assertEquals(keys.mixed_wall_roboport, #ring.maint)
+  lu.assertEquals(keys.rb_artillery, 4)
+  lu.assertEquals(keys.mixed_uturn, #lines)
+  lu.assertEquals(citywall.teardown({ cells = {} }), {})
+  lu.assertEquals(citywall.teardown({ wall = ring, gates = {} }), {})
+end

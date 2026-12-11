@@ -1419,7 +1419,8 @@ end
 function RUN.city(player, surface, area)
   local r, err = cities.lay(player, surface, area)
   notify(player, "rail_msg", r and {
-    code = "city_placed", cells = r.cells, skipped = r.skipped, ports = r.ports, blocked = r.blocked,
+    code = r.unwalled > 0 and "city_placed_unwalled" or "city_placed",
+    cells = r.cells, skipped = r.skipped, ports = r.ports, blocked = r.blocked,
   } or err)
   if r then progress.mark(storage.progress_dirty, surface.name, force_names()) end
   return r ~= nil

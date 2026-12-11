@@ -6,8 +6,7 @@ local outpost = require("core.outpost")
 local M = {}
 
 M.EXTRA = 10
-local TILE = { wall = "mixed_wall", corner = "mixed_wall_corner", gate = "mixed_wall_gate" }
-local MAINT, ARTY = "mixed_wall_roboport", "rb_artillery"
+local KEYS = citywall.KEYS
 local RAILWAY = { ["straight-rail"] = true, ["rail-signal"] = true, ["rail-chain-signal"] = true }
 
 local cache = {}
@@ -33,8 +32,6 @@ local function world(at, e)
   return { x = at.x + x, y = at.y + y }
 end
 
-local CLEARED = { tree = true, ["simple-entity"] = true, resource = true, cliff = true }
-
 local function footprint(name, pos, dir)
   local box = prototypes.entity[name].collision_box
   local w, h = box.right_bottom.x - box.left_top.x, box.right_bottom.y - box.left_top.y
@@ -42,16 +39,14 @@ local function footprint(name, pos, dir)
   return { { pos.x - w / 2 + 0.01, pos.y - h / 2 + 0.01 }, { pos.x + w / 2 - 0.01, pos.y + h / 2 - 0.01 } }
 end
 
--- 나무·바위가 덮은 자리는 수동 유령 판정이 막으므로, 막는 것이 철거 표시한 나무·바위뿐이면 유령을 놓는다.
+-- 나무·바위가 덮은 자리는 수동 유령 판정이 막으므로, 막는 것이 철거 표시 대상뿐이면 유령을 놓는다.
 local function only_cleared(surface, name, pos, dir)
   local area = footprint(name, pos, dir)
   local mask = prototypes.entity[name].collision_mask.layers
   local wet = mask.water_tile and surface.count_tiles_filtered({ area = area, collision_mask = "water_tile" }) > 0
-  if wet then return false end
-  for _, e in ipairs(surface.find_entities_filtered({ area = area })) do
-    if not CLEARED[e.type] then return false end
-  end
-  return true
+  local blockers = {}
+  for _, e in ipairs(surface.find_entities_filtered({ area = area })) do blockers[#blockers + 1] = e.type end
+  return citywall.placeable(name, blockers, wet)
 end
 
 local function ghost(surface, force, name, pos, dir, extra)
@@ -63,8 +58,7 @@ local function ghost(surface, force, name, pos, dir, extra)
     local same = surface.find_entity(name, pos)
       or surface.find_entity({ name = "entity-ghost", quality = "normal" }, pos)
     if same then return same.name == name or same.ghost_name == name end
-    local elevated = name:find("^elevated%-") or name == "rail-support"
-    if elevated or not only_cleared(surface, name, pos, dir) then return false end
+    if not only_cleared(surface, name, pos, dir) then return false end
   end
   local g = { name = "entity-ghost", inner_name = name, position = pos, direction = dir, force = force }
   if extra and extra.type then g.type = extra.type end
@@ -119,10 +113,28 @@ local function setup(surface)
   return grid, ports
 end
 
-local function tile_key(grid, i)
-  local t = grid.wall.tiles[i]
-  if t.kind == "corner" then return TILE.corner end
-  return grid.gates[i] and TILE.gate or TILE.wall
+local function arty_at(a)
+  local min = catalog.get(KEYS.arty).info.min
+  return { x = a.x + 4 - math.floor(min.x), y = a.y + 4 - math.floor(min.y), dir = 0 }
+end
+
+local function fill_of(port, r)
+  local fx, fy = outpost.rotate(0, r.lead - citywall.STEP * r.length - 1, port.dir)
+  return { x = port.x + fx, y = port.y + fy, dir = port.dir }
+end
+
+function M.teardown(player, surface, grid)
+  if not grid.wall then return 0 end
+  local spots = citywall.teardown(grid)
+  for _, s in ipairs(spots) do clear(surface, player, s.key, s.square and arty_at(s) or s) end
+  for _, l in ipairs(grid.lines or {}) do
+    for _, found in ipairs(surface.find_entities_filtered({ position = { l.fill.x, l.fill.y }, radius = 0.3 })) do
+      if (found.name == "entity-ghost" and found.ghost_name or found.name) == "straight-rail" then
+        if found.name == "entity-ghost" then found.destroy() else found.order_deconstruction(player.force, player) end
+      end
+    end
+  end
+  return #spots
 end
 
 function M.wall(player, surface)
@@ -130,20 +142,18 @@ function M.wall(player, surface)
   if not grid then return nil, { code = "city_no_grid" } end
   local placed, failed = 0, 0
   for i, t in ipairs(grid.wall.tiles) do
-    local key = tile_key(grid, i)
-    local p, f = put(surface, player.force, key, t, key == TILE.gate and RAILWAY or nil)
+    local key = citywall.tile_key(grid, i)
+    local p, f = put(surface, player.force, key, t, key == KEYS.gate and RAILWAY or nil)
     placed, failed = placed + p, failed + f
   end
   for _, m in ipairs(grid.wall.maint) do
-    local p, f = put(surface, player.force, MAINT, m)
+    local p, f = put(surface, player.force, KEYS.maint, m)
     placed, failed = placed + p, failed + f
   end
   local arty = 0
   if player.force.technologies["artillery"].researched then
-    local min = catalog.get(ARTY).info.min
     for _, a in ipairs(grid.wall.arty) do
-      local at = { x = a.x + 4 - math.floor(min.x), y = a.y + 4 - math.floor(min.y), dir = 0 }
-      local p, f = put(surface, player.force, ARTY, at)
+      local p, f = put(surface, player.force, KEYS.arty, arty_at(a))
       placed, failed = placed + p, failed + f
       arty = arty + 1
     end
@@ -163,18 +173,19 @@ function M.line(player, surface, area)
     if p.x >= a.x and p.x <= b.x and p.y >= a.y and p.y <= b.y then
       local r, err = citywall.line(p, grid.wall, M.EXTRA)
       if r then
-        if grid.walled and r.gate and not grid.gates[r.gate] then
-          clear(surface, player, TILE.wall, grid.wall.tiles[r.gate])
-        end
+        local swap = citywall.swap_gate(grid, r.gate)
+        if swap then clear(surface, player, KEYS.wall, grid.wall.tiles[r.gate]) end
         for _, pc in ipairs(r.pieces) do
           local _, f = put(surface, player.force, pc.key, pc)
           failed = failed + f
         end
-        local fx, fy = outpost.rotate(0, r.lead - citywall.STEP * r.length - 1, p.dir)
-        ghost(surface, player.force, "straight-rail", { x = p.x + fx, y = p.y + fy }, p.dir)
+        r.fill = fill_of(p, r)
+        ghost(surface, player.force, "straight-rail", r.fill, r.fill.dir)
+        grid.lines = grid.lines or {}
+        grid.lines[#grid.lines + 1] = r
         if r.gate then
           grid.gates[r.gate] = true
-          if grid.walled then put(surface, player.force, TILE.gate, grid.wall.tiles[r.gate], RAILWAY) end
+          if swap then put(surface, player.force, KEYS.gate, grid.wall.tiles[r.gate], RAILWAY) end
         end
         lines = lines + 1
       else
