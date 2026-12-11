@@ -102,10 +102,11 @@ TestSmelt["test TC#679 하역 정거장마다 놓을 제련 칸과 짝 없는 �
 end
 
 TestSmelt["test TC#728 원유 하역 칸의 짝은 정유 칸이고 정유 칸·원유 칸·원유 열차가 책에 든다"] = function()
-  local cells = {}
-  for _, k in ipairs({ "smelt", "refine" }) do
-    for _, e in ipairs(catalog.list(k)) do cells[#cells + 1] = e end
-  end
+  local cells = smelt.cells(catalog.list)
+  local keys = {}
+  for _, e in ipairs(cells) do keys[e.key] = true end
+  for _, e in ipairs(catalog.list("smelt")) do lu.assertTrue(keys[e.key], e.key) end
+  lu.assertTrue(keys.refine_oil_cbb)
   local p = smelt.pair("Main Base Oil", cells, catalog.list("unload"))
   lu.assertEquals(p.smelt.key, "refine_oil_cbb")
   lu.assertEquals(p.unload.key, "unload_oil_cbb")
@@ -131,4 +132,18 @@ TestSmelt["test TC#729 원유·물 열차와 원유·물 하역 칸 정거장"] 
   for _, s in ipairs(catalog.get("unload_oil_cbb").info.stops) do names[#names + 1] = s.name end
   table.sort(names)
   lu.assertEquals(names, { "Main Base Oil", "Main Base Water" })
+end
+
+TestSmelt["test TC#731 정거장이 둘인 하역 칸 하나는 짝 칸 작업 하나다"] = function()
+  local u = catalog.get("unload_oil_cbb")
+  local stops = {}
+  for _, st in ipairs(u.info.stops) do
+    stops[#stops + 1] = { name = st.name, x = 300 + st.x, y = st.y, dir = st.dir }
+  end
+  lu.assertEquals(#stops, 2)
+  local origin = function() return { x = 0, y = 0 } end
+  local jobs, none = smelt.jobs(stops, smelt.cells(catalog.list), catalog.list("unload"), origin)
+  lu.assertEquals(#jobs, 1)
+  lu.assertEquals(jobs[1].smelt.key, "refine_oil_cbb")
+  lu.assertEquals(none, 0)
 end
