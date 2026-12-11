@@ -157,7 +157,7 @@
   ```
 
 - `FR#66` 성 밖 간선 — [성 밖 간선 잇기] 는 선택 도구로 격자 남·서쪽 바깥 끝을 끌면 그 끝에서 같은 모음(10 Books Full of Rails)의 조각으로 지상 복선을 성벽 너머로 내고, 그 복선의 출입구를 가장 가까운 하역 칸의 비어 있는 출입구와 간선(FR#57)으로 잇는다 [요구사항]
-  - 조각 차례: Mixed Straight(성벽을 넘을 때까지 + 2개) → Converter (Single)(고가+지상 → 지상 복선) → Hyper-modular Straight 7개 → 그 위에 Ground Entry/Exit `Exit MR` 과 6칸 어긋난 `Entry LM` → Hyper-modular U-Turn (D#268, D#269)
+  - 조각 차례: Mixed Straight(성벽을 넘을 때까지 + 10개, FR#61 과 같은 길이) → Converter (Single)(고가+지상 → 지상 복선) → Hyper-modular Straight 7개 → 그 위에 Ground Entry/Exit `Exit MR` 과 6칸 어긋난 `Entry LM` → Hyper-modular U-Turn (D#268, D#269)
   - 겹쳐 놓는 조각은 `Exit MR`·`Entry LM` 을 먼저 놓아 갈래 선로가 자리를 잡고, 그 밑 직선 조각의 건물이 선로·신호·전신주에 막힌 것은 못 놓은 수에 넣지 않는다
   - 두 조각의 곁가지 끝이 간격 6 출입구다 → FR#57 출입구 규칙과 같아 Free Move 간선으로 잇는다
   - 하역 칸 출입구 가운데 바깥 바로 앞에 선로(건물·유령)가 있는 출입구는 쓰지 않는다 → 채굴 기지 간선이 쓰는 출입구를 건너뛴다 (D#270)
