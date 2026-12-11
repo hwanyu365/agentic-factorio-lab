@@ -55,6 +55,24 @@ TestBpCatalog["test TC#638 채굴 기지 4종은 채굴기 200대·정거장을 
   lu.assertEquals({ s.w, s.h, s.absolute }, { 14, 14, true })
 end
 
+TestBpCatalog["test TC#668 성벽 조각은 성벽·모서리·성문 3개이고 14칸 절대 맞춤이며 성문 조각에만 성문이 있고 방어 조각은 로보포트·포격이다"] = function()
+  local walls = catalog.list("city_wall")
+  local variants = {}
+  for _, e in ipairs(walls) do
+    variants[#variants + 1] = e.variant
+    local s = e.info.snap
+    lu.assertEquals({ s.w, s.h, s.absolute }, { 14, 14, true }, e.key)
+    lu.assertTrue((e.info.counts["stone-wall"] or 0) > 0, e.key)
+    lu.assertEquals(e.info.counts.gate ~= nil, e.variant == "gate", e.key)
+  end
+  table.sort(variants)
+  lu.assertEquals(variants, { "corner", "gate", "wall" })
+  local defense = {}
+  for _, e in ipairs(catalog.list("city_defense")) do defense[e.variant] = e.info.counts end
+  lu.assertEquals(defense.roboport.roboport, 1)
+  lu.assertEquals(defense.artillery["artillery-turret"], 1)
+end
+
 TestBpCatalog["test TC#652 광석마다 하역 정거장·열차 일정이 채굴 기지 정거장과 맞물린다"] = function()
   local mines, unloads, trains = {}, {}, {}
   for _, e in ipairs(catalog.list("mining")) do

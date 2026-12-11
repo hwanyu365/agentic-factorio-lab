@@ -2,6 +2,7 @@ local catalog = require("core.bp_catalog")
 local cityblock = require("core.cityblock")
 local bp = require("adapter.bp")
 local outposts = require("adapter.outpost")
+local walls = require("adapter.citywall")
 
 local M = {}
 
@@ -84,6 +85,8 @@ function M.lay(player, surface, area)
     x2 = math.floor(area.right_bottom.x), y2 = math.floor(area.right_bottom.y) }
   local grid, err = cityblock.layout(a, sh, field(surface, a, sh))
   if not grid then return nil, err end
+  local old = grids()[surface.index]
+  local unwalled = old and walls.teardown(player, surface, old) or 0
   local placed, blocked, skipped = 0, 0, 0
   for _, c in ipairs(grid.cells) do
     if c.skip then
@@ -97,7 +100,7 @@ function M.lay(player, surface, area)
   local ports = cityblock.edge_ports(grid, sh.entry.info.ends)
   grids()[surface.index] = grid
   mark(surface, ports, grid)
-  return { cells = placed, skipped = skipped, blocked = blocked, ports = #ports }
+  return { cells = placed, skipped = skipped, blocked = blocked, ports = #ports, unwalled = unwalled }
 end
 
 local function key_of(e)
