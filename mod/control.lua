@@ -1413,7 +1413,14 @@ function RUN.outpost(player, surface, area)
     notify(player, "rail_msg", err)
     return false
   end
-  notify(player, "rail_msg", { code = "outpost_placed", covered = r.covered, total = r.total, lowered = r.lowered })
+  if r.ore == "crude-oil" then
+    notify(player, "rail_msg", {
+      code = "oilfield_placed", covered = r.covered, total = r.total,
+      pipes = r.pipes, subs = r.subs, lowered = r.lowered,
+    })
+  else
+    notify(player, "rail_msg", { code = "outpost_placed", covered = r.covered, total = r.total, lowered = r.lowered })
+  end
   local stop
   for _, s in ipairs(r.cand.entry.info.stops) do
     if s.name ~= "Mining Base Supply" then

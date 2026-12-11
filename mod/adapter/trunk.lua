@@ -71,9 +71,17 @@ end
 
 local SUPPLY = "Mining Base Supply"
 
+local function bases()
+  local out = {}
+  for _, kind in ipairs({ "mining", "oilfield" }) do
+    for _, e in ipairs(catalog.list(kind)) do out[#out + 1] = e end
+  end
+  return out
+end
+
 local function mine_of(stop)
   local name = stop_name(stop)
-  for _, entry in ipairs(catalog.list("mining")) do
+  for _, entry in ipairs(bases()) do
     for _, s in ipairs(entry.info.stops) do
       if s.name == name and s.name ~= SUPPLY then return entry, s end
     end
@@ -199,7 +207,7 @@ function M.lay(player, surface, best)
 end
 
 function M.outpost_stop(surface, area)
-  for _, entry in ipairs(catalog.list("mining")) do
+  for _, entry in ipairs(bases()) do
     for _, s in ipairs(entry.info.stops) do
       if s.name ~= "Mining Base Supply" then
         local found = find_stops(surface, area, s.name)
