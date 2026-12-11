@@ -18,6 +18,7 @@ local input = require("adapter.input")
 local place = require("adapter.place")
 local outposts = require("adapter.outpost")
 local trunks = require("adapter.trunk")
+local walls = require("adapter.citywall")
 local cities = require("adapter.cityblock")
 local bp = require("adapter.bp")
 local outpost_core = require("core.outpost")
@@ -1126,6 +1127,15 @@ local CLICKS = {
   ["afl-pick-city"] = function(player) give_tool(player, "rail_msg", "city") end,
   ["afl-pick-city-st6"] = function(player) give_tool(player, "rail_msg", "city_st6") end,
   ["afl-pick-city-st3"] = function(player) give_tool(player, "rail_msg", "city_st3") end,
+  ["afl-city-wall"] = function(player)
+    local r, err = walls.wall(player, player.surface)
+    local msg = r and {
+      code = r.arty > 0 and "wall_placed" or "wall_placed_no_arty",
+      tiles = r.tiles, maint = r.maint, arty = r.arty, placed = r.placed, failed = r.failed,
+    }
+    notify(player, "rail_msg", msg or err)
+  end,
+  ["afl-pick-city-line"] = function(player) give_tool(player, "rail_msg", "city_line") end,
   ["afl-give-unload"] = function(player)
     cancel_cursor(player, "rail_msg")
     give(player, "rail_msg", function()
@@ -1423,6 +1433,12 @@ end
 
 function RUN.city_st6(player, surface, area) return city_station(player, surface, area, "city_st6") end
 function RUN.city_st3(player, surface, area) return city_station(player, surface, area, "city_st3") end
+
+function RUN.city_line(player, surface, area)
+  local r, err = walls.line(player, surface, area)
+  notify(player, "rail_msg", r and { code = "wall_lines", lines = r.lines, failed = r.failed } or err)
+  return r ~= nil
+end
 
 function RUN.trunk(player, surface, area)
   local stop = trunks.outpost_stop(surface, area)
