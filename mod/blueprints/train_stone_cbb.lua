@@ -14,6 +14,7 @@ return {
       x = -353,
       y = 933.875,
     },
+    params = {},
     schedule = {
       "Stone",
       "Main Base Stone",

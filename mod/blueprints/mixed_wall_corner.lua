@@ -19,6 +19,7 @@ return {
       x = -1.5,
       y = -1.5,
     },
+    params = {},
     schedule = {},
     snap = {
       absolute = true,

@@ -33,6 +33,7 @@ return {
       x = -11,
       y = -9,
     },
+    params = {},
     schedule = {},
     snap = {
       absolute = true,

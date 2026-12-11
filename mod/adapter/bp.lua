@@ -120,13 +120,17 @@ function M.place_counted(string, surface, player, at, center)
     build_mode = defines.build_mode.forced, by_player = player,
   })
   inv.destroy()
+  return M.count(surface, ents, at, center), #ents
+end
+
+function M.count(surface, ents, at, center)
   local n = 0
   for _, e in ipairs(ents) do
     if present(surface, e.name, outpost.place({ x = at.x, y = at.y, dir = at.dir or 0 }, center, e.position)) then
       n = n + 1
     end
   end
-  return n, #ents
+  return n
 end
 
 return M
