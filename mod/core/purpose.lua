@@ -3,10 +3,11 @@ local M = {}
 M.NAMES = {
   origin = true, rails = true, place = true, clear = true, outpost = true, trunk = true,
   city = true, city_st6 = true, city_st3 = true, city_line = true, smelt = true,
+  solar_cbb = true, solar_city = true,
 }
 local GRIDLESS = {
   origin = true, outpost = true, trunk = true, city = true, city_st6 = true, city_st3 = true, city_line = true,
-  smelt = true,
+  smelt = true, solar_cbb = true, solar_city = true,
 }
 
 function M.set(players, player_index, name)

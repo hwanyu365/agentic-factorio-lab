@@ -49,6 +49,8 @@ local function box(e)
   return { e.position.x + l, e.position.y + t, e.position.x + r, e.position.y + b }
 end
 
+M.box = box
+
 function M.center_of(ents)
   local boxes = {}
   for i, e in ipairs(ents) do boxes[i] = box(e) end
