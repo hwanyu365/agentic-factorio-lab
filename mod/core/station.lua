@@ -142,6 +142,18 @@ function M.load_limit(has_unload, closed, limit, circuit)
   return nil, false
 end
 
+function M.take_new_trains(queue)
+  local out, seen = {}, {}
+  for i, id in ipairs(queue or {}) do
+    if not seen[id] then
+      seen[id] = true
+      out[#out + 1] = id
+    end
+    queue[i] = nil
+  end
+  return out
+end
+
 function M.should_apply(enabled, current)
   return enabled and current.records == 0 and current.interrupts == 0
 end
