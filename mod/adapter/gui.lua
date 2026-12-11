@@ -180,6 +180,9 @@ local function progress_tab(pane, r)
   tabs.add({
     type = "button", name = "afl-rail-plan", caption = { "afl-gui.rail-plan" }, tooltip = { "afl-gui.rail-plan-tip" },
   })
+  local mine = line_row(flow)
+  primary(mine, "afl-pick-outpost", { "afl-gui.pick-outpost" }, { "afl-gui.pick-outpost-tip" })
+  r.rail_msg = message(flow)
   flow = tool("robots")
   heading(flow, { "afl-gui.robots-title" })
   local robots = line_row(flow)

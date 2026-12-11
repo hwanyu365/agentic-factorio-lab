@@ -16,6 +16,7 @@ local memo = require("core.memo")
 local preview = require("core.preview")
 local input = require("adapter.input")
 local place = require("adapter.place")
+local outposts = require("adapter.outpost")
 local render = require("adapter.render")
 local gui = require("adapter.gui")
 local validate = require("directive.validate")
@@ -1103,6 +1104,7 @@ local CLICKS = {
   ["afl-todo-clear"] = clear_todos,
   ["afl-progress-refresh"] = function(player) show_progress(player, true) end,
   ["afl-rail-grid"] = function(player) gui.go_tab(player, "afl-rail-grid") end,
+  ["afl-pick-outpost"] = function(player) give_tool(player, "rail_msg", "outpost") end,
   ["afl-rail-plan"] = function(player) gui.go_tab(player, "afl-rail-plan") end,
   ["afl-consult-export"] = export_consult,
   ["afl-early-give"] = early_give,
@@ -1351,6 +1353,16 @@ function RUN.place(player, surface, _, list)
   if (skipped or 0) > 0 then notify(player, nil, { code = "blocks_skipped", count = skipped }) end
   if waiting > 0 then notify(player, nil, { code = "blocks_ungenerated", count = waiting }) end
   if linked then notify(player, nil, linked) end
+  return true
+end
+
+function RUN.outpost(player, surface, area)
+  local r, err = outposts.place(player, surface, area)
+  if not r then
+    notify(player, "rail_msg", err)
+    return false
+  end
+  notify(player, "rail_msg", { code = "outpost_placed", covered = r.covered, total = r.total, lowered = r.lowered })
   return true
 end
 

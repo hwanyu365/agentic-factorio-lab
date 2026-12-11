@@ -70,6 +70,9 @@ def info(bp):
     return r
 
 
+LUA_WORDS = set("and break do else elseif end false for function goto if in local nil not or repeat return then true until while".split())
+
+
 def lua(v, ind=""):
     if isinstance(v, bool):
         return "true" if v else "false"
@@ -82,7 +85,7 @@ def lua(v, ind=""):
             return "{}"
         return "{\n" + "".join(ind + "  " + lua(x, ind + "  ") + ",\n" for x in v) + ind + "}"
     keys = sorted(v)
-    return "{\n" + "".join(ind + "  " + ("%s = " % k if k.isidentifier() else "[%s] = " % json.dumps(k)) + lua(v[k], ind + "  ") + ",\n" for k in keys) + ind + "}"
+    return "{\n" + "".join(ind + "  " + ("%s = " % k if k.isidentifier() and k not in LUA_WORDS else "[%s] = " % json.dumps(k)) + lua(v[k], ind + "  ") + ",\n" for k in keys) + ind + "}"
 
 
 def main():
