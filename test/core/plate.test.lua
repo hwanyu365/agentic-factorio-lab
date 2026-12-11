@@ -22,10 +22,23 @@ TestPlate["test TC#706 조각 정거장을 칸 정거장에 맞추면 돌린 조
     { stop = { x = 89, y = 171, dir = 4 }, dir = 8 },
     { stop = { x = 10, y = -20, dir = 12 }, dir = 0 },
     { stop = { x = 5, y = 7, dir = 0 }, dir = 4 },
+    { stop = { x = -3, y = 40, dir = 8 }, dir = 12 },
   }) do
     local at = plate.align(piece, case.stop)
     lu.assertEquals(at.dir, case.dir)
     local x, y = outpost.rotate(piece.x, piece.y, at.dir)
     lu.assertEquals({ at.x + x, at.y + y }, { case.stop.x, case.stop.y })
   end
+end
+
+TestPlate["test TC#708 판 하역 기록은 6량 정거장 칸의 것만 센다"] = function()
+  local cells = {
+    { key = "st6", plate = "iron-plate" },
+    { key = "st3", plate = "copper-plate" },
+    { key = "empty", plate = "steel-plate" },
+    { key = "st6" },
+    { key = "st6", plate = "stone-brick" },
+  }
+  lu.assertEquals(plate.taken(cells, "st6"), { ["iron-plate"] = true, ["stone-brick"] = true })
+  lu.assertEquals(plate.taken({}, "st6"), {})
 end

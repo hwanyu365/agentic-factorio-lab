@@ -24,12 +24,7 @@ function M.unload(player, surface, area)
   if not cell then return nil, grid end
   if cell.key == cities.STATIONS.city_st3 then return nil, { code = "plate_unload_short" } end
   if cell.key ~= cities.STATIONS.city_st6 then return nil, { code = "plate_unload_no_station" } end
-  local item = cell.plate
-  if not item then
-    local taken = {}
-    for _, c in ipairs(grid.cells) do if c.plate then taken[c.plate] = true end end
-    item = plate.next(taken)
-  end
+  local item = cell.plate or plate.next(plate.taken(grid.cells, cities.STATIONS.city_st6))
   local s = stop_of(catalog.get(cell.key))
   local stop = { x = cell.x + s.x, y = cell.y + s.y, dir = s.dir }
   local entry = key_of(item)

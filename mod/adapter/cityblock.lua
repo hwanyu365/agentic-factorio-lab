@@ -143,6 +143,7 @@ function M.station(player, surface, area, purpose)
     end
   end
   cell.key = key
+  cell.plate = nil
   local ok = build(player, surface, key, cell)
   return { blocked = ok and 0 or 1, stops = #catalog.get(key).info.stops }
 end

@@ -2,6 +2,14 @@ local M = {}
 
 M.ORDER = { "iron-plate", "copper-plate", "steel-plate", "stone-brick" }
 
+function M.taken(cells, key)
+  local out = {}
+  for _, c in ipairs(cells) do
+    if c.key == key and c.plate then out[c.plate] = true end
+  end
+  return out
+end
+
 function M.next(taken)
   for _, p in ipairs(M.ORDER) do
     if not taken[p] then return p end
