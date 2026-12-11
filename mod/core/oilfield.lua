@@ -278,6 +278,12 @@ function M.feed(sources, free, ring, ptg, limit)
   return out
 end
 
+function M.shore_plan(sources, free, goals, ptg, limit)
+  local laid = M.feed(sources, free, goals, ptg, limit)
+  if #laid.used == 0 then return nil, "waterfield_no_pump" end
+  return laid
+end
+
 function M.pipes(wells, free, ring, ptg)
   local sources = {}
   for i, w in ipairs(wells) do

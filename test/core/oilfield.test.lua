@@ -275,6 +275,23 @@ TestOilfield["test TC#740 넓힌 범위에 물가가 드는 자리 가운데 끈
   lu.assertNil(oilfield.fit_shore(c, {}, {}, 5, at))
 end
 
+TestOilfield["test TC#744 파이프가 닿는 양수기가 없으면 물 기지 계획은 실패한다"] = function()
+  local free = {}
+  for x = 0, 10 do free[k(x, 0)] = true end
+  local goals = { [k(10, 0)] = true }
+  local near = { cells = { k(0, 0) }, outs = { { x = 1, y = 0, dir = 4 } } }
+  local far = { cells = { k(0, 50) }, outs = { { x = 1, y = 50, dir = 4 } } }
+  local r, err = oilfield.shore_plan({}, free, goals, {}, 2)
+  lu.assertNil(r)
+  lu.assertEquals(err, "waterfield_no_pump")
+  r, err = oilfield.shore_plan({ far }, free, goals, {}, 2)
+  lu.assertNil(r)
+  lu.assertEquals(err, "waterfield_no_pump")
+  r = oilfield.shore_plan({ far, near }, free, goals, {}, 2)
+  lu.assertEquals(#r.used, 1)
+  lu.assertIs(r.used[1].source, near)
+end
+
 TestOilfield["test TC#742 채굴 기지 정거장의 하역 칸은 Main Base {정거장} 정거장이 있는 첫 하역 칸이다"] = function()
   local outpost = require("core.outpost")
   local unloads = catalog.list("unload")

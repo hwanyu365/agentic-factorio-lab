@@ -140,15 +140,10 @@ local function oil_cand(entry, list)
   return c
 end
 
-local CLEARABLE = {
-  tree = true, ["simple-entity"] = true, resource = true, character = true, corpse = true,
-  ["entity-ghost"] = true, ["tile-ghost"] = true, ["item-entity"] = true,
-}
-
-local function taken_cells(surface, range)
+local function taken_cells(surface, range, cliffs)
   local out = {}
   for _, e in ipairs(surface.find_entities_filtered({ area = range })) do
-    if not CLEARABLE[e.type] then
+    if not outpost.clearable(e.type, cliffs) then
       local b = e.bounding_box
       cells_of({ b.left_top.x, b.left_top.y, b.right_bottom.x, b.right_bottom.y }, out)
     end
@@ -175,7 +170,8 @@ local function place_oil(player, surface, area, wells)
   local on = enabled(player.force)
   local blocked_tiles = blocked(surface, area, not on["cliff-explosives"])
   local lt, rb = area.left_top, area.right_bottom
-  for k in pairs(taken_cells(surface, { { lt.x - REACH, lt.y - REACH }, { rb.x + REACH, rb.y + REACH } })) do
+  local cliffs = on["cliff-explosives"] == true
+  for k in pairs(taken_cells(surface, { { lt.x - REACH, lt.y - REACH }, { rb.x + REACH, rb.y + REACH } }, cliffs)) do
     blocked_tiles[k] = true
   end
   local best, r, list
@@ -206,7 +202,7 @@ local function place_oil(player, surface, area, wells)
     x, y = tonumber(x), tonumber(y)
     x1, y1, x2, y2 = math.min(x1, x), math.min(y1, y), math.max(x2, x), math.max(y2, y)
   end
-  for k in pairs(taken_cells(surface, { { x1, y1 }, { x2 + 1, y2 + 1 } })) do free[k] = nil end
+  for k in pairs(taken_cells(surface, { { x1, y1 }, { x2 + 1, y2 + 1 } }, cliffs)) do free[k] = nil end
   local ptg = {}
   for i, e in ipairs(best.ptg) do
     local w = outpost.place(r, best.center, { x = e.x + 0.5, y = e.y + 0.5 })
@@ -322,14 +318,9 @@ local function place_water(player, surface, area)
   local on = enabled(player.force)
   local lt, rb = area.left_top, area.right_bottom
   local wide = { { lt.x - FAR, lt.y - FAR }, { rb.x + FAR, rb.y + FAR } }
+  local cliffs = on["cliff-explosives"] == true
   local blocked_tiles = water_of(surface, wide)
-  for k in pairs(taken_cells(surface, wide)) do blocked_tiles[k] = true end
-  if not on["cliff-explosives"] then
-    for _, c in ipairs(surface.find_entities_filtered({ area = wide, type = "cliff" })) do
-      local b = c.bounding_box
-      cells_of({ b.left_top.x, b.left_top.y, b.right_bottom.x, b.right_bottom.y }, blocked_tiles)
-    end
-  end
+  for k in pairs(taken_cells(surface, wide, cliffs)) do blocked_tiles[k] = true end
   local shore = shore_of(water_of(surface, { { lt.x, lt.y }, { rb.x, rb.y } }))
   local inv = game.create_inventory(1)
   local stack = inv[1]
@@ -347,13 +338,6 @@ local function place_water(player, surface, area)
     inv.destroy()
     return nil, { code = "outpost_no_room" }
   end
-  stack.import_stack(best.entry.string)
-  local lowered = lower(stack, list, on)
-  stack.build_blueprint({
-    surface = surface, force = player.force, position = { r.x, r.y }, direction = r.dir,
-    build_mode = defines.build_mode.forced, by_player = player,
-  })
-  inv.destroy()
   local busy = oilfield.world(best, r, best.busy)
   local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
   for k in pairs(busy) do
@@ -363,7 +347,7 @@ local function place_water(player, surface, area)
   end
   x1, y1, x2, y2 = x1 - MARGIN, y1 - MARGIN, x2 + MARGIN, y2 + MARGIN
   local water = water_of(surface, { { x1, y1 }, { x2 + 1, y2 + 1 } })
-  local taken = taken_cells(surface, { { x1, y1 }, { x2 + 1, y2 + 1 } })
+  local taken = taken_cells(surface, { { x1, y1 }, { x2 + 1, y2 + 1 } }, cliffs)
   local free = {}
   for x = x1, x2 do
     for y = y1, y2 do
@@ -377,14 +361,26 @@ local function place_water(player, surface, area)
     ptg[i] = { x = math.floor(w.x), y = math.floor(w.y), dir = (e.dir + r.dir) % 16 }
   end
   local inlets = oilfield.world(best, r, best.inlets)
+  for k in pairs(inlets) do free[k] = nil end
+  local sources = offshore_sources(player, surface, free, water, inlets)
+  local laid, err = oilfield.shore_plan(sources, free, inlets, ptg, PUMPS)
+  if not laid then
+    inv.destroy()
+    return nil, { code = err }
+  end
+  stack.import_stack(best.entry.string)
+  local lowered = lower(stack, list, on)
+  stack.build_blueprint({
+    surface = surface, force = player.force, position = { r.x, r.y }, direction = r.dir,
+    build_mode = defines.build_mode.forced, by_player = player,
+  })
+  inv.destroy()
   local feed = 0
   for k in pairs(inlets) do
-    free[k] = nil
     local x, y = k:match("^(-?%d+),(-?%d+)$")
     ghost(player, surface, "pipe", tonumber(x) + 0.5, tonumber(y) + 0.5, 0)
     feed = feed + 1
   end
-  local laid = oilfield.feed(offshore_sources(player, surface, free, water, inlets), free, inlets, ptg, PUMPS)
   for _, u in ipairs(laid.used) do
     local p = u.source.pump
     ghost(player, surface, "offshore-pump", p.x, p.y, p.dir)

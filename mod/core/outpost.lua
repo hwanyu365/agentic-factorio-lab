@@ -49,6 +49,16 @@ function M.bases(list)
   return out
 end
 
+local CLEARABLE = {
+  tree = true, ["simple-entity"] = true, resource = true, character = true, corpse = true,
+  ["entity-ghost"] = true, ["tile-ghost"] = true, ["item-entity"] = true,
+}
+
+function M.clearable(type, cliffs)
+  if type == "cliff" then return cliffs == true end
+  return CLEARABLE[type] == true
+end
+
 function M.unload_for(name, unloads)
   local want = "Main Base " .. name
   for _, e in ipairs(unloads) do
