@@ -25,7 +25,7 @@ function M.place(r, center, p)
   return { x = r.x + x, y = r.y + y }
 end
 
-local function parse(set)
+function M.parse(set)
   local list = {}
   for k in pairs(set) do
     local x, y = k:match("^(-?%d+),(-?%d+)$")
@@ -34,7 +34,7 @@ local function parse(set)
   return list
 end
 
-local function prefix(list)
+function M.prefix(list)
   local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
   for _, t in ipairs(list) do
     x1, y1 = math.min(x1, t[1]), math.min(y1, t[2])
@@ -91,9 +91,9 @@ local function clear(r, ents, blocked)
 end
 
 function M.fit(cand, field)
-  local ore = parse(field.ore)
+  local ore = M.parse(field.ore)
   if #ore == 0 then return nil end
-  local box, count = prefix(ore)
+  local box, count = M.prefix(ore)
   local found, ents = {}, {}
   for _, dir in ipairs(DIRS) do
     local drills = rotated(cand.drills, cand.center, dir)

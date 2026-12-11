@@ -190,6 +190,16 @@ local function progress_tab(pane, r)
     type = "button", name = "afl-pick-trunk",
     caption = { "afl-gui.pick-trunk" }, tooltip = { "afl-gui.pick-trunk-tip" },
   })
+  local cityrow = line_row(flow)
+  primary(cityrow, "afl-pick-city", { "afl-gui.pick-city" }, { "afl-gui.pick-city-tip" })
+  cityrow.add({
+    type = "button", name = "afl-pick-city-st6",
+    caption = { "afl-gui.pick-city-st6" }, tooltip = { "afl-gui.pick-city-st6-tip" },
+  })
+  cityrow.add({
+    type = "button", name = "afl-pick-city-st3",
+    caption = { "afl-gui.pick-city-st3" }, tooltip = { "afl-gui.pick-city-st3-tip" },
+  })
   r.rail_msg = message(flow)
   flow = tool("robots")
   heading(flow, { "afl-gui.robots-title" })
