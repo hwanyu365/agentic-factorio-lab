@@ -91,16 +91,11 @@ function M.stop_names(kind)
   return out
 end
 
-local function unload_of(variant)
-  for _, entry in ipairs(catalog.list("unload")) do
-    if entry.variant == variant then return entry, entry.info.stops[1] end
-  end
-end
-
 function M.connect(player, surface, mine_stop)
   local mine, mine_bp = mine_of(mine_stop)
   if not mine then return nil, { code = "trunk_no_outpost" } end
-  local unload, unload_bp = unload_of(mine.variant)
+  local unload, unload_bp = outpost.unload_for(mine_bp.name, catalog.list("unload"))
+  if not unload then return nil, { code = "trunk_no_unload" } end
   local near = find_stops(surface, nil, unload_bp.name)
   if #near == 0 then return nil, { code = "trunk_no_unload" } end
   local start = world_ports(shape(mine), mine_bp, mine_stop)[1]

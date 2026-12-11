@@ -1413,7 +1413,10 @@ function RUN.outpost(player, surface, area)
     notify(player, "rail_msg", err)
     return false
   end
-  if r.ore == "crude-oil" then
+  if r.ore == "water" then
+    local msg = { code = "waterfield_placed", covered = r.covered, pipes = r.pipes, lowered = r.lowered }
+    notify(player, "rail_msg", msg)
+  elseif r.ore == "crude-oil" then
     notify(player, "rail_msg", {
       code = "oilfield_placed", covered = r.covered, total = r.total,
       pipes = r.pipes, subs = r.subs, lowered = r.lowered,

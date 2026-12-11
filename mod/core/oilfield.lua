@@ -91,6 +91,8 @@ function M.fit(cand, wells, blocked)
       local x, y = outpost.rotate(e.x - cand.center.x, e.y - cand.center.y, dir)
       ents[dir][i] = { x = x, y = y }
     end
+    -- 물·절벽은 기지 가장자리에 먼저 걸린다 → 바깥 건물부터 검사해 막힌 자리를 빨리 버린다.
+    table.sort(ents[dir], function(a, b) return a.x * a.x + a.y * a.y > b.x * b.x + b.y * b.y end)
     local rx, ry = outpost.rotate(cand.rail.x - cand.center.x, cand.rail.y - cand.center.y, dir)
     local px, py = cand.rail.x % 2, cand.rail.y % 2
     if dir == 4 or dir == 12 then px, py = py, px end
@@ -172,8 +174,7 @@ local function spans(ptg)
   return out
 end
 
-local function route(jack, free, ring, net, ptgs, span)
-  local wx, wy = floor(jack.x), floor(jack.y)
+local function route(outs, free, ring, net, ptgs, span)
   local best
   local dist, parent, buckets = {}, {}, {}
   local function push(state, cost, from, ents)
@@ -183,9 +184,9 @@ local function route(jack, free, ring, net, ptgs, span)
     buckets[cost] = buckets[cost] or {}
     table.insert(buckets[cost], state)
   end
-  for _, dir in ipairs(DIRS) do
-    local o, s = OUT[dir], STEP[dir]
-    push({ id = "s" .. dir, x = wx + o[1] - s[1], y = wy + o[2] - s[2], head = dir, start = dir }, 0, nil, {})
+  for i, o in ipairs(outs) do
+    local s = STEP[o.dir]
+    push({ id = "s" .. i, x = o.x - s[1], y = o.y - s[2], head = o.dir, start = i }, 0, nil, {})
   end
   local cost = 0
   while cost <= 400 and not best do
@@ -233,37 +234,32 @@ local function route(jack, free, ring, net, ptgs, span)
     for j = #p.ents, 1, -1 do table.insert(ents, 1, p.ents[j]) end
     id = p.from
   end
-  return { x = jack.x, y = jack.y, dir = best.state.start }, ents
+  return best.state.start, ents
 end
 
-function M.pipes(wells, free, ring, ptg)
-  local open, jacks = {}, {}
+function M.feed(sources, free, ring, ptg, limit)
+  local open = {}
   for k in pairs(free) do open[k] = true end
-  for _, w in ipairs(wells) do
-    local x, y = floor(w.x), floor(w.y)
+  local ready = {}
+  for _, src in ipairs(sources) do
     local ok = true
-    for dx = -1, 1 do
-      for dy = -1, 1 do
-        if ok and not open[key(x + dx, y + dy)] then ok = false end
-      end
+    for _, k in ipairs(src.cells) do
+      if not open[k] then ok = false end
     end
     if ok then
-      for dx = -1, 1 do
-        for dy = -1, 1 do open[key(x + dx, y + dy)] = nil end
-      end
-      jacks[#jacks + 1] = w
+      for _, k in ipairs(src.cells) do open[k] = nil end
+      ready[#ready + 1] = src
     end
   end
-  local all = {}
-  for _, e in ipairs(ptg) do all[#all + 1] = e end
   local ptgs = {}
-  for _, e in ipairs(all) do ptgs[key(e.x, e.y)] = true end
-  local span = spans(all)
-  local net, out = {}, { jacks = {}, ents = {} }
-  for _, w in ipairs(jacks) do
-    local jack, ents = route(w, open, ring, net, ptgs, span)
-    if jack then
-      out.jacks[#out.jacks + 1] = jack
+  for _, e in ipairs(ptg) do ptgs[key(e.x, e.y)] = true end
+  local span = spans(ptg)
+  local net, out = {}, { used = {}, ents = {} }
+  for _, src in ipairs(ready) do
+    if limit and #out.used >= limit then break end
+    local i, ents = route(src.outs, open, ring, net, ptgs, span)
+    if i then
+      out.used[#out.used + 1] = { source = src, out = src.outs[i] }
       local placed = {}
       for _, e in ipairs(ents) do
         local k = key(e.x, e.y)
@@ -280,6 +276,76 @@ function M.pipes(wells, free, ring, ptg)
     end
   end
   return out
+end
+
+function M.shore_plan(sources, free, goals, ptg, limit)
+  local laid = M.feed(sources, free, goals, ptg, limit)
+  if #laid.used == 0 then return nil, "waterfield_no_pump" end
+  return laid
+end
+
+function M.pipes(wells, free, ring, ptg)
+  local sources = {}
+  for i, w in ipairs(wells) do
+    local x, y = floor(w.x), floor(w.y)
+    local cells, outs = {}, {}
+    for dx = -1, 1 do
+      for dy = -1, 1 do cells[#cells + 1] = key(x + dx, y + dy) end
+    end
+    for _, dir in ipairs(DIRS) do outs[#outs + 1] = { x = x + OUT[dir][1], y = y + OUT[dir][2], dir = dir } end
+    sources[i] = { cells = cells, outs = outs, well = w }
+  end
+  local r = M.feed(sources, free, ring, ptg)
+  local jacks = {}
+  for i, u in ipairs(r.used) do jacks[i] = { x = u.source.well.x, y = u.source.well.y, dir = u.out.dir } end
+  return { jacks = jacks, ents = r.ents }
+end
+
+function M.fit_shore(cand, shore, blocked, margin, at)
+  if #shore == 0 then return nil end
+  local list = {}
+  for i, p in ipairs(shore) do list[i] = { p.x, p.y } end
+  local box, count = outpost.prefix(list)
+  local wet = outpost.parse(blocked)
+  local dry
+  if #wet > 0 then
+    local _, n = outpost.prefix(wet)
+    dry = n
+  end
+  local found = {}
+  for _, dir in ipairs(DIRS) do
+    local x1, y1, x2, y2 = math.huge, math.huge, -math.huge, -math.huge
+    for k in pairs(cand.free) do
+      local cx, cy = cell(k)
+      local x, y = turn(cand, dir, cx, cy)
+      x1, y1, x2, y2 = math.min(x1, x), math.min(y1, y), math.max(x2, x), math.max(y2, y)
+    end
+    x1, y1, x2, y2 = x1 - margin, y1 - margin, x2 + margin, y2 + margin
+    local e1, f1, e2, f2 = math.huge, math.huge, -math.huge, -math.huge
+    for _, e in ipairs(cand.ents) do
+      local x, y = outpost.rotate(e.x - cand.center.x, e.y - cand.center.y, dir)
+      e1, f1, e2, f2 = math.min(e1, floor(x)), math.min(f1, floor(y)), math.max(e2, floor(x)), math.max(f2, floor(y))
+    end
+    local rx, ry = outpost.rotate(cand.rail.x - cand.center.x, cand.rail.y - cand.center.y, dir)
+    local px, py = cand.rail.x % 2, cand.rail.y % 2
+    if dir == 4 or dir == 12 then px, py = py, px end
+    for y = box.y1 - y2 - 1, box.y2 - y1 + 1 do
+      for x = box.x1 - x2 - 1, box.x2 - x1 + 1 do
+        if (x + rx) % 2 == px and (y + ry) % 2 == py then
+          local n = count(x + x1, y + y1, x + x2, y + y2)
+          if n > 0 and (not dry or dry(x + e1, y + f1, x + e2, y + f2) == 0) then
+            found[#found + 1] = { x = x, y = y, dir = dir, covered = n, d = (x - at.x) ^ 2 + (y - at.y) ^ 2 }
+          end
+        end
+      end
+    end
+  end
+  local best
+  for _, f in ipairs(found) do
+    if not best or f.d < best.d or (f.d == best.d and better(f, best)) then best = f end
+  end
+  if best then best.d = nil end
+  return best
 end
 
 local function covered(j, subs)

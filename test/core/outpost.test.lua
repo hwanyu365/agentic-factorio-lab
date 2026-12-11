@@ -92,3 +92,19 @@ TestOutpost["test TC#725 놓인 유령과 기대 자리를 가장 많이 맞추�
   local tie = { { name = "a", x = 0.5, y = 0.5 }, { name = "b", x = 2.5, y = 0.5 } }
   lu.assertEquals(outpost.shift(want, tie), { x = 0, y = 0 })
 end
+
+TestOutpost["test TC#743 치울 수 있는 건물과 막는 건물을 가르고 절벽은 폭약 연구 뒤에만 치운다"] = function()
+  local clear = {
+    "tree", "simple-entity", "resource", "character", "corpse", "entity-ghost", "tile-ghost", "item-entity",
+  }
+  for _, t in ipairs(clear) do
+    lu.assertTrue(outpost.clearable(t, false), t)
+  end
+  local solid = { "container", "assembling-machine", "train-stop", "straight-rail", "simple-entity-with-owner" }
+  for _, t in ipairs(solid) do
+    lu.assertFalse(outpost.clearable(t, true), t)
+  end
+  lu.assertFalse(outpost.clearable("cliff", false))
+  lu.assertTrue(outpost.clearable("cliff", true))
+end
+

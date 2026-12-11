@@ -234,3 +234,77 @@ TestOilfield["test TC#738 채굴 기지 목록은 광석·유전 기지이고 �
   end
   lu.assertEquals(unload.info.stops[1].name, "Main Base Oil")
 end
+
+TestOilfield["test TC#739 원천의 나가는 방향 가운데 가장 짧은 것으로 잇고 막힌 원천은 건너뛰며 limit 에서 멈춘다"] = function()
+  local ring = rect(0, 0, 0, 12)
+  local free = rect(1, 0, 20, 12)
+  local function src(x, y)
+    return { cells = { k(x, y) }, outs = { { x = x + 3, y = y, dir = 4 }, { x = x - 1, y = y, dir = 12 } } }
+  end
+  local blocked = src(30, 3)
+  local r = oilfield.feed({ blocked, src(5, 2), src(8, 6), src(12, 9) }, free, ring, {}, 2)
+  lu.assertEquals(#r.used, 2)
+  lu.assertEquals(r.used[1].out.dir, 12)
+  lu.assertEquals(r.used[1].source.cells[1], k(5, 2))
+  lu.assertEquals(r.used[2].source.cells[1], k(8, 6))
+  for _, e in ipairs(r.ents) do
+    lu.assertTrue(free[k(e.x, e.y)])
+    lu.assertTrue(e.x < 8, e.x)
+  end
+  lu.assertEquals(#oilfield.feed({ src(5, 2) }, free, ring, {}, 0).used, 0)
+end
+
+TestOilfield["test TC#740 넓힌 범위에 물가가 드는 자리 가운데 끈 곳에 가장 가까운 자리를 고른다"] = function()
+  local c = cand(rect(0, 0, 10, 10))
+  local shore = {}
+  for y = 200, 230 do shore[#shore + 1] = { x = 100, y = y } end
+  local at = { x = 100, y = 215 }
+  local r = oilfield.fit_shore(c, shore, {}, 5, at)
+  lu.assertTrue(r.covered > 0)
+  lu.assertTrue(math.abs(r.x - at.x) <= 1 and math.abs(r.y - at.y) <= 1, r.x .. "," .. r.y)
+  local wet = {}
+  for x = 90, 110 do
+    for y = 190, 240 do wet[k(x, y)] = true end
+  end
+  local dry = oilfield.fit_shore(c, shore, wet, 15, at)
+  lu.assertNotNil(dry)
+  local world = oilfield.world(c, dry, c.free)
+  for key in pairs(world) do lu.assertNil(wet[key], key) end
+  lu.assertTrue(math.abs(dry.x - at.x) <= 22, dry.x)
+  lu.assertNil(oilfield.fit_shore(c, shore, wet, 2, at))
+  lu.assertNil(oilfield.fit_shore(c, {}, {}, 5, at))
+end
+
+TestOilfield["test TC#744 파이프가 닿는 양수기가 없으면 물 기지 계획은 실패한다"] = function()
+  local free = {}
+  for x = 0, 10 do free[k(x, 0)] = true end
+  local goals = { [k(10, 0)] = true }
+  local near = { cells = { k(0, 0) }, outs = { { x = 1, y = 0, dir = 4 } } }
+  local far = { cells = { k(0, 50) }, outs = { { x = 1, y = 50, dir = 4 } } }
+  local r, err = oilfield.shore_plan({}, free, goals, {}, 2)
+  lu.assertNil(r)
+  lu.assertEquals(err, "waterfield_no_pump")
+  r, err = oilfield.shore_plan({ far }, free, goals, {}, 2)
+  lu.assertNil(r)
+  lu.assertEquals(err, "waterfield_no_pump")
+  r = oilfield.shore_plan({ far, near }, free, goals, {}, 2)
+  lu.assertEquals(#r.used, 1)
+  lu.assertIs(r.used[1].source, near)
+end
+
+TestOilfield["test TC#742 채굴 기지 정거장의 하역 칸은 Main Base {정거장} 정거장이 있는 첫 하역 칸이다"] = function()
+  local outpost = require("core.outpost")
+  local unloads = catalog.list("unload")
+  local cases = {
+    ["Iron Ore"] = "unload_iron_cbb", Oil = "unload_oil_cbb", Water = "unload_oil_cbb", Coal = "unload_coal_cbb",
+  }
+  for name, want in pairs(cases) do
+    local e, s = outpost.unload_for(name, unloads)
+    lu.assertEquals(e.key, want, name)
+    lu.assertEquals(s.name, "Main Base " .. name)
+  end
+  lu.assertNil(outpost.unload_for("Uranium Ore", unloads))
+  local kinds = {}
+  for _, e in ipairs(outpost.bases(catalog.list)) do kinds[e.key] = e.kind end
+  lu.assertEquals(kinds.mine_water_cbb, "waterfield")
+end

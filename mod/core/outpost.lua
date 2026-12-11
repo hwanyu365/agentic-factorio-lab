@@ -43,10 +43,29 @@ end
 
 function M.bases(list)
   local out = {}
-  for _, kind in ipairs({ "mining", "oilfield" }) do
+  for _, kind in ipairs({ "mining", "oilfield", "waterfield" }) do
     for _, e in ipairs(list(kind)) do out[#out + 1] = e end
   end
   return out
+end
+
+local CLEARABLE = {
+  tree = true, ["simple-entity"] = true, resource = true, character = true, corpse = true,
+  ["entity-ghost"] = true, ["tile-ghost"] = true, ["item-entity"] = true,
+}
+
+function M.clearable(type, cliffs)
+  if type == "cliff" then return cliffs == true end
+  return CLEARABLE[type] == true
+end
+
+function M.unload_for(name, unloads)
+  local want = "Main Base " .. name
+  for _, e in ipairs(unloads) do
+    for _, s in ipairs(e.info.stops) do
+      if s.name == want then return e, s end
+    end
+  end
 end
 
 function M.place(r, center, p)
