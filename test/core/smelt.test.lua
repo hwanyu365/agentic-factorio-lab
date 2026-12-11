@@ -147,3 +147,27 @@ TestSmelt["test TC#731 정거장이 둘인 하역 칸 하나는 짝 칸 작업 �
   lu.assertEquals(jobs[1].smelt.key, "refine_oil_cbb")
   lu.assertEquals(none, 0)
 end
+
+TestSmelt["test TC#745 정유 칸 짝 하역 칸 바로 남쪽 책 칸의 석탄 하역 칸을 함께 놓는다"] = function()
+  local u = catalog.get("unload_oil_cbb")
+  local origin = function() return { x = 0, y = 0 } end
+  local unloads = catalog.list("unload")
+  for _, rot in ipairs({ 0, 4, 8, 12 }) do
+    local stops = {}
+    for _, st in ipairs(u.info.stops) do
+      local x, y = outpost.rotate(300 + st.x, 200 + st.y, rot)
+      stops[#stops + 1] = { name = st.name, x = x, y = y, dir = (st.dir + rot) % 16 }
+    end
+    local got = smelt.feeders(stops, catalog.list("refine"), unloads, origin)
+    lu.assertEquals(#got, 1, rot)
+    lu.assertEquals(got[1].smelt.key, "unload_coal_cbb", rot)
+    local x, y = outpost.rotate(300, 300, rot)
+    lu.assertEquals(got[1].at, { x = x, y = y, dir = rot }, rot)
+  end
+  local coal = catalog.get("unload_coal_cbb").info.stops[1]
+  local iron = catalog.get("unload_iron_cbb").info.stops[1]
+  lu.assertEquals(smelt.feeders({
+    { name = coal.name, x = coal.x, y = coal.y, dir = coal.dir },
+    { name = iron.name, x = iron.x, y = iron.y, dir = iron.dir },
+  }, catalog.list("refine"), unloads, origin), {})
+end

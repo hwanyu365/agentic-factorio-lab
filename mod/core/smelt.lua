@@ -72,4 +72,28 @@ function M.jobs(stops, smelts, unloads, center_of)
   return jobs, none
 end
 
+local function flip(c)
+  return { x = c.x, y = -c.y }
+end
+
+function M.feeders(stops, refines, unloads, center_of)
+  local out, seen = {}, {}
+  for _, s in ipairs(stops) do
+    local p = M.pair(s.name, refines, unloads)
+    local u = p and M.cell(p.unload.label)
+    for _, f in ipairs(u and unloads or {}) do
+      local c = M.cell(f.label)
+      if c and c.x == u.x and c.y == u.y - 1 then
+        local at = M.plan(center_of(f), flip(c), p.stop, flip(u), s)
+        local id = f.key .. "@" .. at.x .. "," .. at.y .. "," .. at.dir
+        if not seen[id] then
+          seen[id] = true
+          out[#out + 1] = { smelt = f, at = at }
+        end
+      end
+    end
+  end
+  return out
+end
+
 return M

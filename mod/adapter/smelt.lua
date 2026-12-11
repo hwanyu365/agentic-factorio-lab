@@ -26,19 +26,28 @@ local function stops(surface, area)
   return out
 end
 
-function M.jobs(surface, area)
+local function stop_list(surface, area)
   local found = stops(surface, area)
   if #found == 0 then return nil end
   local list = {}
   for i, e in ipairs(found) do
     list[i] = { name = e.backer_name, x = e.position.x, y = e.position.y, dir = e.direction }
   end
+  return list
+end
+
+function M.jobs(surface, area)
+  local list = stop_list(surface, area)
+  if not list then return nil end
   return smelt.jobs(list, smelt.cells(catalog.list), catalog.list("unload"), center)
 end
 
 function M.attach(player, surface, area)
-  local jobs, none = M.jobs(surface, area)
-  if not jobs then return nil, { code = "smelt_no_unload" } end
+  local list = stop_list(surface, area)
+  if not list then return nil, { code = "smelt_no_unload" } end
+  local unloads = catalog.list("unload")
+  local jobs, none = smelt.jobs(list, smelt.cells(catalog.list), unloads, center)
+  for _, f in ipairs(smelt.feeders(list, catalog.list("refine"), unloads, center)) do jobs[#jobs + 1] = f end
   local placed, failed = 0, 0
   for _, j in ipairs(jobs) do
     local n, total = bp.place_counted(j.smelt.string, surface, player, j.at, center(j.smelt))
