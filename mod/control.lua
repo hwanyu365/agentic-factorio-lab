@@ -19,14 +19,12 @@ local place = require("adapter.place")
 local outposts = require("adapter.outpost")
 local trunks = require("adapter.trunk")
 local walls = require("adapter.citywall")
+local smelts = require("adapter.smelt")
+local smelt_core = require("core.smelt")
 local cities = require("adapter.cityblock")
 local bp = require("adapter.bp")
 local outpost_core = require("core.outpost")
 
-local UNLOAD_BOOK = {
-  "unload_iron_cbb", "unload_copper_cbb", "unload_coal_cbb", "unload_stone_cbb",
-  "train_iron_cbb", "train_copper_cbb", "train_coal_cbb", "train_stone_cbb",
-}
 local render = require("adapter.render")
 local gui = require("adapter.gui")
 local validate = require("directive.validate")
@@ -1136,10 +1134,11 @@ local CLICKS = {
     notify(player, "rail_msg", msg or err)
   end,
   ["afl-pick-city-line"] = function(player) give_tool(player, "rail_msg", "city_line") end,
+  ["afl-pick-smelt"] = function(player) give_tool(player, "rail_msg", "smelt") end,
   ["afl-give-unload"] = function(player)
     cancel_cursor(player, "rail_msg")
     give(player, "rail_msg", function()
-      bp.give_book(player.cursor_stack, UNLOAD_BOOK, "Unload & ore trains (City Block Base)")
+      bp.give_book(player.cursor_stack, smelt_core.BOOK, "Unload, smelting & ore trains (City Block Base)")
     end)
   end,
   ["afl-consult-export"] = export_consult,
@@ -1438,6 +1437,14 @@ function RUN.city_st3(player, surface, area) return city_station(player, surface
 function RUN.city_line(player, surface, area)
   local r, err = walls.line(player, surface, area)
   notify(player, "rail_msg", r and { code = "wall_lines", lines = r.lines, failed = r.failed } or err)
+  return r ~= nil
+end
+
+function RUN.smelt(player, surface, area)
+  local r, err = smelts.attach(player, surface, area)
+  notify(player, "rail_msg", r and {
+    code = "smelt_placed", cells = r.cells, placed = r.placed, failed = r.failed, none = r.none,
+  } or err)
   return r ~= nil
 end
 
