@@ -178,6 +178,8 @@ def main():
             strip_trains(obj["blueprint"])
         if "params" in m:
             obj = {"blueprint": fill({k: v for k, v in obj["blueprint"].items() if k != "parameters"}, m["params"])}
+        for e in obj["blueprint"].get("entities", []) or []:
+            e["name"] = m.get("downgrade", {}).get(e["name"], e["name"])
         entry = {
             "key": m["key"], "kind": m["kind"], "label": m["label"], "variant": m.get("variant", ""),
             "source": {"title": page["title"], "url": "https://factorioprints.com/view/" + m["page"]},

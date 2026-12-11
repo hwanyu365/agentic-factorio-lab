@@ -105,3 +105,27 @@ TestBpCatalog["test TC#704 판 하역 조각은 판 4개이고 정거장 하나�
   table.sort(got)
   lu.assertEquals(got, { "copper-plate", "iron-plate", "steel-plate", "stone-brick" })
 end
+
+TestBpCatalog["test TC#709 판 적재 조각은 판 4개이고 정거장 하나에 판 이름이 들고 남은 매개변수가 없다"] = function()
+  local got = {}
+  for _, e in ipairs(catalog.list("plate_load")) do
+    got[#got + 1] = e.variant
+    lu.assertEquals(#e.info.stops, 1, e.key)
+    lu.assertEquals(e.info.stops[1].name, "[item=" .. e.variant .. "] Item Provider [virtual-signal=signal-4]", e.key)
+    lu.assertEquals(e.info.params, {}, e.key)
+  end
+  table.sort(got)
+  lu.assertEquals(got, { "copper-plate", "iron-plate", "steel-plate", "stone-brick" })
+end
+
+TestBpCatalog["test TC#716 판 하역·적재 조각에는 터보 벨트가 없다"] = function()
+  local turbo = {}
+  for _, kind in ipairs({ "plate_load", "plate_unload" }) do
+    for _, e in ipairs(catalog.list(kind)) do
+      for name in pairs(e.info.counts or {}) do
+        if name:find("turbo") then turbo[#turbo + 1] = e.key .. ":" .. name end
+      end
+    end
+  end
+  lu.assertEquals(turbo, {})
+end

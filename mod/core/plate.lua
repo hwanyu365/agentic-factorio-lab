@@ -2,6 +2,15 @@ local M = {}
 
 M.ORDER = { "iron-plate", "copper-plate", "steel-plate", "stone-brick" }
 
+M.SMELTED = {
+  smelt_iron_cbb = "iron-plate", smelt_copper_cbb = "copper-plate",
+  smelt_steel_cbb = "steel-plate", smelt_stone_cbb = "stone-brick",
+}
+
+function M.product(smelt_key)
+  return M.SMELTED[smelt_key]
+end
+
 function M.taken(cells, key)
   local out = {}
   for _, c in ipairs(cells) do

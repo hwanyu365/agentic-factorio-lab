@@ -48,6 +48,10 @@ return {
     plate_unload_copper = require("blueprints.plate_unload_copper"),
     plate_unload_steel = require("blueprints.plate_unload_steel"),
     plate_unload_stone = require("blueprints.plate_unload_stone"),
+    plate_load_iron = require("blueprints.plate_load_iron"),
+    plate_load_copper = require("blueprints.plate_load_copper"),
+    plate_load_steel = require("blueprints.plate_load_steel"),
+    plate_load_stone = require("blueprints.plate_load_stone"),
   },
   order = {
     "mine_iron_cbb",
@@ -98,5 +102,9 @@ return {
     "plate_unload_copper",
     "plate_unload_steel",
     "plate_unload_stone",
+    "plate_load_iron",
+    "plate_load_copper",
+    "plate_load_steel",
+    "plate_load_stone",
   },
 }

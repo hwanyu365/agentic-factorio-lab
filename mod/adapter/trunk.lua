@@ -127,7 +127,7 @@ local function taken(surface, port)
 end
 
 -- 같은 끝을 다시 끌면 지난번 출입구로 잇는다 → 자기 간선이 그 출입구를 쓰고 있어 건너뛰면 간선이 둘이 된다.
-function M.plan_port(surface, start, again)
+function M.plan_port(surface, start, again, plates)
   if again then
     local r = trunk.route(start, again, pieces(), blocked(surface, start, again))
     if not r then return nil, { code = "trunk_no_route" } end
@@ -148,11 +148,28 @@ function M.plan_port(surface, start, again)
       end
     end
   end
+  for _, g in ipairs(plates and storage.plate_ports and storage.plate_ports[surface.index] or {}) do
+    goals[#goals + 1] = g
+    if taken(surface, g) then
+      local f = trunk.front(g)
+      used[f.x .. "," .. f.y] = true
+    end
+  end
   if #goals == 0 then return nil, { code = "trunk_no_unload" } end
   if #trunk.free(goals, used) == 0 then return nil, { code = "trunk_unload_full" } end
   local r, goal = trunk.pick(start, goals, used, pieces(), function(g) return blocked(surface, start, g) end)
   if not r then return nil, { code = "trunk_no_route" } end
   return { route = r, goal = goal }
+end
+
+function M.line_ports(at)
+  local s = shape(catalog.get("trunk_straight"))
+  local out = {}
+  for _, p in ipairs(s.ports) do
+    local w = outpost.place(at, s.center, p)
+    out[#out + 1] = { x = w.x, y = w.y, dir = (p.dir + at.dir) % 16 }
+  end
+  return out
 end
 
 function M.lay(player, surface, best)
