@@ -1589,7 +1589,10 @@ local function claim_notices()
   end
 end
 
+local apply_new_trains
+
 script.on_event(defines.events.on_tick, function()
+  if storage.new_trains and storage.new_trains[1] then apply_new_trains() end
   if storage.claim_notes[1] then claim_notices() end
   if next(storage.cursor_pending) then give_pending() end
   if storage.city_pending and next(storage.city_pending) then show_city_pending() end
@@ -1683,8 +1686,7 @@ script.on_event(GONE, function(e)
   forget_load(e.entity)
 end)
 
-script.on_event(defines.events.on_train_created, function(e)
-  local train = e.train
+local function apply_schedule(train)
   local schedule = train.get_schedule()
   local current = schedule_state(schedule)
   local kind = station.schedule_kind(#train.cargo_wagons, #train.fluid_wagons)
@@ -1697,6 +1699,21 @@ script.on_event(defines.events.on_train_created, function(e)
   local data = station.schedule_data(kind, train_fuel())
   for _, r in ipairs(data.records) do schedule.add_record(r) end
   for _, i in ipairs(data.interrupts) do schedule.add_interrupt(i) end
+end
+
+function apply_new_trains()
+  local ids = storage.new_trains
+  storage.new_trains = {}
+  for _, id in ipairs(ids) do
+    local train = game.train_manager.get_train_by_id(id)
+    if train and train.valid then apply_schedule(train) end
+  end
+end
+
+-- 로봇이 청사진 유령으로 지은 열차는 생긴 뒤에 청사진 일정이 들어간다.
+script.on_event(defines.events.on_train_created, function(e)
+  storage.new_trains = storage.new_trains or {}
+  storage.new_trains[#storage.new_trains + 1] = e.train.id
 end)
 
 script.on_nth_tick(60, function()
