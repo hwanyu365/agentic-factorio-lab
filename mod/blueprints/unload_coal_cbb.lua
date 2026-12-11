@@ -57,6 +57,7 @@ return {
       x = -6.5,
       y = -6.5,
     },
+    schedule = {},
     snap = {
       absolute = true,
       h = 100,

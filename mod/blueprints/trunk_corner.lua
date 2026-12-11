@@ -38,6 +38,7 @@ return {
       x = -291,
       y = 949,
     },
+    schedule = {},
     stops = {},
   },
   key = "trunk_corner",

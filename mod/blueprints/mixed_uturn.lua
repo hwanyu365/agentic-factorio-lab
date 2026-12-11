@@ -21,6 +21,7 @@ return {
       x = 1605,
       y = 153,
     },
+    schedule = {},
     stops = {},
   },
   key = "mixed_uturn",

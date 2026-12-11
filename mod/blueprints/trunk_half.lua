@@ -36,6 +36,7 @@ return {
       x = -307,
       y = 953.5,
     },
+    schedule = {},
     stops = {},
   },
   key = "trunk_half",

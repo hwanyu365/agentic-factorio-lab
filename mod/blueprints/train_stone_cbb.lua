@@ -14,6 +14,10 @@ return {
       x = -353,
       y = 933.875,
     },
+    schedule = {
+      "Stone",
+      "Main Base Stone",
+    },
     stops = {},
   },
   key = "train_stone_cbb",

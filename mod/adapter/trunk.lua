@@ -98,7 +98,7 @@ local function offset(ghosts, want)
       seen[g.position.x .. "," .. g.position.y] = true
     end
   end
-  if #got == 0 then return 0, 0 end
+  if #got == 0 then return nil end
   local best, bx, by = -1, 0, 0
   for _, w in ipairs(want) do
     local dx, dy = got[1].x - w.x, got[1].y - w.y
@@ -108,7 +108,19 @@ local function offset(ghosts, want)
     end
     if n > best then best, bx, by = n, dx, dy end
   end
-  return bx, by
+  return bx, by, best == #want
+end
+
+local function built(surface, want)
+  for _, w in ipairs(want) do
+    local found = surface.find_entities_filtered({ position = { w.x, w.y }, radius = 0.5 })
+    local ok = false
+    for _, e in ipairs(found) do
+      if STRAIGHT[e.name] or (e.name == "entity-ghost" and STRAIGHT[e.ghost_name]) then ok = true end
+    end
+    if not ok then return false end
+  end
+  return true
 end
 
 -- 놓는 자리는 청사진 가운데 계산(곡선 선로 상자 포함)에 기댄다.
@@ -120,11 +132,13 @@ local function put(stack, surface, player, at, want)
       surface = surface, force = player.force, position = { x, y }, direction = at.dir,
       build_mode = defines.build_mode.forced, by_player = player,
     })
-    local dx, dy = offset(ghosts, want)
-    if dx == 0 and dy == 0 then return end
+    local dx, dy, whole = offset(ghosts, want)
+    if not dx then return built(surface, want) end
+    if dx == 0 and dy == 0 then return whole end
     for _, g in ipairs(ghosts) do if g.valid then g.destroy() end end
     x, y = x - dx, y - dy
   end
+  return false
 end
 
 function M.connect(player, surface, mine_stop)
@@ -144,10 +158,12 @@ function M.connect(player, surface, mine_stop)
   end
   if not best then return nil, { code = "trunk_no_route" } end
   local inv = game.create_inventory(1)
+  local blocked_parts = 0
   for _, pc in ipairs(best.pieces) do
     local sh = shape(catalog.get(pc.key))
     inv[1].import_stack(sh.entry.string)
-    put(inv[1], surface, player, pc, world_rails(sh.rails, function(e) return outpost.place(pc, sh.center, e) end))
+    local want = world_rails(sh.rails, function(e) return outpost.place(pc, sh.center, e) end)
+    if not put(inv[1], surface, player, pc, want) then blocked_parts = blocked_parts + 1 end
   end
   if #best.rails > 0 then
     local ents = {}
@@ -157,9 +173,12 @@ function M.connect(player, surface, mine_stop)
     inv[1].set_stack({ name = "blueprint" })
     inv[1].set_blueprint_entities(ents)
     local at = { x = math.floor(best.rails[1].x / 2) * 2, y = math.floor(best.rails[1].y / 2) * 2, dir = 0 }
-    put(inv[1], surface, player, at, world_rails(best.rails, function(e) return e end))
+    if not put(inv[1], surface, player, at, world_rails(best.rails, function(e) return e end)) then
+      blocked_parts = blocked_parts + 1
+    end
   end
   inv.destroy()
+  if blocked_parts > 0 then return nil, { code = "trunk_blocked", parts = blocked_parts } end
   return { length = best.length, pieces = #best.pieces, rails = #best.rails }
 end
 

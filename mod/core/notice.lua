@@ -74,6 +74,7 @@ local PARAMS = {
   trunk_no_unload = {},
   trunk_no_route = {},
   trunk_no_outpost = {},
+  trunk_blocked = { "parts" },
   no_recipe = {},
   no_resource_selected = {},
   bad_target = {},

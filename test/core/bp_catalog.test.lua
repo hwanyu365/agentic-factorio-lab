@@ -54,3 +54,24 @@ TestBpCatalog["test TC#638 채굴 기지 4종은 채굴기 200대·정거장을 
   local s = catalog.get("mixed_straight").info.snap
   lu.assertEquals({ s.w, s.h, s.absolute }, { 14, 14, true })
 end
+
+TestBpCatalog["test TC#652 광석마다 하역 정거장·열차 일정이 채굴 기지 정거장과 맞물린다"] = function()
+  local mines, unloads, trains = {}, {}, {}
+  for _, e in ipairs(catalog.list("mining")) do
+    for _, s in ipairs(e.info.stops) do
+      if s.name ~= "Mining Base Supply" then mines[e.variant] = s.name end
+    end
+  end
+  for _, e in ipairs(catalog.list("unload")) do unloads[e.variant] = e end
+  for _, e in ipairs(catalog.list("train")) do trains[e.variant] = e end
+  for _, ore in ipairs({ "iron-ore", "copper-ore", "coal", "stone" }) do
+    local u = unloads[ore]
+    lu.assertNotNil(mines[ore], ore)
+    lu.assertEquals(#u.info.stops, 1, ore)
+    lu.assertEquals(u.info.stops[1].name, "Main Base " .. mines[ore], ore)
+    lu.assertEquals({ u.info.snap.w, u.info.snap.h, u.info.snap.absolute }, { 100, 100, true }, ore)
+    lu.assertNil(u.info.counts.locomotive, ore)
+    lu.assertNil(u.info.counts["cargo-wagon"], ore)
+    lu.assertEquals(trains[ore].info.schedule, { mines[ore], "Main Base " .. mines[ore] }, ore)
+  end
+end

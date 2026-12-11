@@ -14,6 +14,10 @@ return {
       x = -353,
       y = 238.21875,
     },
+    schedule = {
+      "Copper Ore",
+      "Main Base Copper Ore",
+    },
     stops = {},
   },
   key = "train_copper_cbb",

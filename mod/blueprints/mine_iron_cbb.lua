@@ -1055,6 +1055,7 @@ return {
       x = -654.5,
       y = 951.5,
     },
+    schedule = {},
     stops = {
       {
         dir = 12,

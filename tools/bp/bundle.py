@@ -114,6 +114,10 @@ def info(bp):
             for e in ents if e["name"] in ("electric-mining-drill", "big-mining-drill", "burner-mining-drill")
         ],
         "ends": rail_ends(ents),
+        "schedule": [
+            r.get("station", "")
+            for s in bp.get("schedules", []) or [] for r in (s.get("schedule", {}).get("records", []) or [])
+        ],
     }
     if bp.get("snap-to-grid"):
         r["snap"] = {

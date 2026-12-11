@@ -14,6 +14,10 @@ return {
       x = 147,
       y = 240.5625,
     },
+    schedule = {
+      "Coal",
+      "Main Base Coal",
+    },
     stops = {},
   },
   key = "train_coal_cbb",
