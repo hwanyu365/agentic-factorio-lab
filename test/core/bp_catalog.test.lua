@@ -94,16 +94,33 @@ TestBpCatalog["test TC#652 광석마다 하역 정거장·열차 일정이 채�
   end
 end
 
-TestBpCatalog["test TC#704 판 하역 조각은 판 6개이고 정거장 하나에 판 이름이 들고 남은 매개변수가 없다"] = function()
+TestBpCatalog["test TC#704 판 하역 조각은 판 6개·유체 2개이고 정거장 하나에 판·유체 이름이 들고 남은 매개변수가 없다"] = function()
+  local fluids = { ["sulfuric-acid"] = true, lubricant = true }
   local got = {}
   for _, e in ipairs(catalog.list("plate_unload")) do
     got[#got + 1] = e.variant
     lu.assertEquals(#e.info.stops, 1, e.key)
-    lu.assertEquals(e.info.stops[1].name, "[item=" .. e.variant .. "] Item Requester [virtual-signal=signal-4]", e.key)
+    local want = fluids[e.variant] and ("[fluid=" .. e.variant .. "] Fluid Requester [virtual-signal=signal-4]")
+      or ("[item=" .. e.variant .. "] Item Requester [virtual-signal=signal-4]")
+    lu.assertEquals(e.info.stops[1].name, want, e.key)
     lu.assertEquals(e.info.params, {}, e.key)
   end
   table.sort(got)
-  lu.assertEquals(got, { "copper-plate", "iron-plate", "plastic-bar", "steel-plate", "stone-brick", "sulfur" })
+  lu.assertEquals(got, {
+    "copper-plate", "iron-plate", "lubricant", "plastic-bar", "steel-plate", "stone-brick", "sulfur", "sulfuric-acid",
+  })
+end
+
+TestBpCatalog["test TC#754 유체 하역 조각은 펌프 12·탱크 16이고 정거장에서 첫 화차까지가 판 하역 조각과 같다"] = function()
+  local item = catalog.get("plate_unload_iron")
+  for _, key in ipairs({ "fluid_unload_acid", "fluid_unload_lube" }) do
+    local e = catalog.get(key)
+    lu.assertEquals(e.kind, "plate_unload", key)
+    lu.assertEquals(e.info.counts.pump, 12, key)
+    lu.assertEquals(e.info.counts["storage-tank"], 16, key)
+    lu.assertEquals(e.info.counts["train-stop"], 1, key)
+    lu.assertEquals(e.info.wagon, item.info.wagon, key)
+  end
 end
 
 TestBpCatalog["test TC#709 판 적재 조각은 판 6개이고 정거장 하나에 판 이름이 들고 남은 매개변수가 없다"] = function()

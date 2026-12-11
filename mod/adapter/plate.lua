@@ -46,7 +46,18 @@ function M.unload(player, surface, area)
   bp.put(inv[1], surface, player, at, want)
   inv.destroy()
   cell.plate = item
-  return { item = item, missing = #sh.ents - bp.count(surface, sh.ents, at, sh.center) }
+  local absent = bp.absent(surface, sh.ents, at, sh.center)
+  local poles = {}
+  for _, a in ipairs(absent) do
+    local r = a.h + 1
+    for _, f in ipairs({ { type = "electric-pole" }, { ghost_type = "electric-pole" } }) do
+      f.area = { { a.x - r, a.y - r }, { a.x + r, a.y + r } }
+      for _, p in ipairs(surface.find_entities_filtered(f)) do
+        poles[#poles + 1] = { x = p.position.x, y = p.position.y }
+      end
+    end
+  end
+  return { item = item, icon = plate.icon(item), missing = plate.missing(absent, poles) }
 end
 
 -- 공개 Main Bus 칸은 제련 칸 지하 벨트 입구에서 7칸 뒤에 출구를 둔다.

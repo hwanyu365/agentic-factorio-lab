@@ -98,14 +98,74 @@ def strip_trains(bp):
 PARAM = re.compile(r"parameter-[0-9]+")
 
 
-def fill(v, params):
+RICH = {"item": "item", "fluid": "fluid", "virtual": "virtual-signal"}
+TAG = re.compile(r"\[(?:item|fluid|virtual-signal)=(parameter-[0-9]+)\]")
+
+
+def fill(v, params, types=None):
+    """매개변수를 값으로 바꾼다. 유체·가상 신호는 서식 태그와 신호 종류도 그 종류로 바꾼다."""
+    types = types or {}
     if isinstance(v, str):
+        v = TAG.sub(lambda m: "[%s=%s]" % (RICH[types.get(m.group(1), "item")], params.get(m.group(1), m.group(1)))
+                    if m.group(1) in params else m.group(0), v)
         return PARAM.sub(lambda m: params.get(m.group(0), m.group(0)), v)
     if isinstance(v, list):
-        return [fill(x, params) for x in v]
+        return [fill(x, params, types) for x in v]
     if isinstance(v, dict):
-        return {k: fill(x, params) for k, x in v.items()}
+        out = {k: fill(x, params, types) for k, x in v.items()}
+        kind = types.get(v.get("name"))
+        if kind and kind != "item":
+            out["type"] = kind
+        return out
     return v
+
+
+HANDLERS = ("pump", "steel-chest")
+
+
+def first_wagon(ents, stop):
+    """정거장에서 열차 쪽으로 첫 화차 옆 처리부(펌프·상자) x 범위의 가운데."""
+    xs = sorted(e["position"]["x"] for e in ents if e["name"] in HANDLERS)
+    if stop is not None:
+        sign = 1 if stop.get("direction", 0) == 12 else -1
+        xs = sorted((x for x in xs if (x - stop["position"]["x"]) * sign > 0), key=lambda x: (x - stop["position"]["x"]) * sign)
+    near = [x for x in xs if abs(x - xs[0]) < 7]
+    return (min(near) + max(near)) / 2
+
+
+def stop_of(ents):
+    for e in ents:
+        if e["name"] == "train-stop":
+            return e
+
+
+def attach(book, base, spec):
+    """정거장 조각에 하역·적재부를 같은 책 결합 조각(like)의 정거장 → 첫 화차 거리로 잇는다."""
+    combo = find(book, spec["book"], spec["like"])["blueprint"]["entities"]
+    gap = first_wagon(combo, stop_of(combo)) - stop_of(combo)["position"]["x"]
+    part = find(book, spec["book"], spec["label"])["blueprint"]
+    ents = base["entities"]
+    st = stop_of(ents)
+    if st.get("direction", 0) not in (4, 12):
+        raise SystemExit("가로 정거장만 잇는다")
+    rail_y = [e["position"]["y"] for e in ents if e["name"] in STRAIGHTS]
+    part_rail_y = [e["position"]["y"] for e in part["entities"] if e["name"] in STRAIGHTS]
+    dx = st["position"]["x"] + gap - first_wagon(part["entities"], None)
+    dy = rail_y[0] - part_rail_y[0]
+    taken = {(e["name"], e["position"]["x"], e["position"]["y"]) for e in ents}
+    top = max(e["entity_number"] for e in ents)
+    remap = {}
+    for e in part["entities"]:
+        q = dict(e, position={"x": e["position"]["x"] + dx, "y": e["position"]["y"] + dy})
+        if (q["name"], q["position"]["x"], q["position"]["y"]) in taken:
+            continue
+        top += 1
+        remap[e["entity_number"]] = top
+        q["entity_number"] = top
+        ents.append(q)
+    base["wires"] = (base.get("wires") or []) + [
+        [remap[w[0]], w[1], remap[w[2]], w[3]] for w in part.get("wires") or [] if w[0] in remap and w[2] in remap
+    ]
 
 
 def info(bp):
@@ -182,8 +242,12 @@ def main():
         obj = find(page["_book"], m["book"], m["label"], m.get("nth"))
         if m["kind"] != "train":
             strip_trains(obj["blueprint"])
+        if "attach" in m:
+            obj = {"blueprint": json.loads(json.dumps(obj["blueprint"]))}
+            attach(page["_book"], obj["blueprint"], m["attach"])
         if "params" in m:
-            obj = {"blueprint": fill({k: v for k, v in obj["blueprint"].items() if k != "parameters"}, m["params"])}
+            obj = {"blueprint": fill({k: v for k, v in obj["blueprint"].items() if k != "parameters"}, m["params"],
+                                     m.get("types"))}
         for e in obj["blueprint"].get("entities", []) or []:
             e["name"] = m.get("downgrade", {}).get(e["name"], e["name"])
         entry = {
@@ -194,6 +258,9 @@ def main():
         }
         if "rate" in m:
             entry["rate"] = m["rate"]
+        if m["kind"] in ("plate_unload", "plate_load"):
+            ents = obj["blueprint"]["entities"]
+            entry["info"]["wagon"] = first_wagon(ents, stop_of(ents)) - stop_of(ents)["position"]["x"]
         with open(os.path.join(OUT, m["key"] + ".lua"), "w", encoding="utf-8", newline="\n") as f:
             f.write("return " + lua(entry) + "\n")
         keys.append(m["key"])
