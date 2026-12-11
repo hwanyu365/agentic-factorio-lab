@@ -87,9 +87,12 @@ end
 
 TestPlate["test TC#757 못 놓은 하역 건물 가운데 칸 전신주와 겹친 자리는 세지 않는다"] = function()
   local absent = { { x = 10.5, y = 5.5, h = 1.5 }, { x = 20.5, y = 5.5, h = 1.5 }, { x = 30.5, y = 5.5, h = 0.5 } }
+  local pole = function(x, y) return { x = x, y = y, h = 0.25 } end
   lu.assertEquals(plate.missing(absent, {}), 3)
-  lu.assertEquals(plate.missing(absent, { { x = 11.5, y = 4.5 } }), 2)
-  lu.assertEquals(plate.missing(absent, { { x = 12.5, y = 5.5 } }), 3)
-  lu.assertEquals(plate.missing(absent, { { x = 11.5, y = 4.5 }, { x = 20.5, y = 6.5 }, { x = 30.5, y = 5.5 } }), 0)
-  lu.assertEquals(plate.missing({}, { { x = 0, y = 0 } }), 0)
+  lu.assertEquals(plate.missing(absent, { pole(11.5, 4.5) }), 2)
+  lu.assertEquals(plate.missing(absent, { pole(12.25, 5.5) }), 3)
+  lu.assertEquals(plate.missing(absent, { pole(12.5, 5.5) }), 3)
+  lu.assertEquals(plate.missing(absent, { pole(10.5, 7.2) }), 2)
+  lu.assertEquals(plate.missing(absent, { pole(11.5, 4.5), pole(20.5, 6.5), pole(30.5, 5.5) }), 0)
+  lu.assertEquals(plate.missing({}, { pole(0, 0) }), 0)
 end

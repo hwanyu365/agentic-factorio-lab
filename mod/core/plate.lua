@@ -10,7 +10,7 @@ function M.missing(absent, poles)
   for _, a in ipairs(absent) do
     local kept = false
     for _, p in ipairs(poles) do
-      if math.abs(p.x - a.x) < a.h + 0.5 and math.abs(p.y - a.y) < a.h + 0.5 then kept = true break end
+      if math.abs(p.x - a.x) < a.h + p.h and math.abs(p.y - a.y) < a.h + p.h then kept = true break end
     end
     if not kept then n = n + 1 end
   end

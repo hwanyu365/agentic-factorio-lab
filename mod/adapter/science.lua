@@ -107,16 +107,14 @@ local function recipes()
 end
 
 local function intermediates(spm)
-  local packs, mods, given = {}, {}, {}
+  local packs, mods = {}, {}
   for _, e in ipairs(catalog.list("science")) do
     packs[#packs + 1] = { item = e.variant, rate = spm / 60, inside = set(e.info.recipes) }
   end
   for _, e in ipairs(catalog.list("intermediate")) do
     mods[#mods + 1] = { key = e.key, item = e.variant, rate = e.rate, inside = set(e.info.recipes) }
   end
-  for _, kind in ipairs({ "plate_unload", "unload" }) do
-    for _, e in ipairs(catalog.list(kind)) do given[e.variant] = true end
-  end
+  local given = science.given({ catalog.list("plate_unload"), catalog.list("unload") })
   return science.demand(recipes(), packs, mods, given)
 end
 
