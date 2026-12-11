@@ -1,0 +1,108 @@
+local lu = require("luaunit")
+local plateload = require("core.plateload")
+
+TestPlateload = {}
+
+local PROV = {
+  inputs = { { x = 4.5, y = 42.5 }, { x = 5.5, y = 42.5 }, { x = 6.5, y = 42.5 }, { x = 7.5, y = 42.5 } },
+  track = 0, rail = 7, box = { l = -1.5, t = -1.5, r = 10.5, b = 42 },
+}
+local LINE = { lane = 6, rail = 1, top = 0, bottom = 100 }
+local EX = -3.5
+
+local function exits(n)
+  local out = {}
+  for i = 1, n do out[i] = { x = EX, y = 44.5 + i } end
+  return out
+end
+
+local function odd(v) return v % 2 == 1 end
+
+local function inside(p, b, x, y)
+  return x > p.x + b.l and x < p.x + b.r and y > p.y + b.t and y < p.y + b.b
+end
+
+TestPlateload["test TC#710 뒤집기는 축 아래·경계 뒤 건물만 위치와 남북 방향을 바꾼다"] = function()
+  local ents = {
+    { entity_number = 1, name = "train-stop", position = { x = 0, y = 19 }, direction = 12 },
+    { entity_number = 2, name = "stack-inserter", position = { x = 1.5, y = 22.5 }, direction = 0,
+      wires = { { 1, 2, 3, 2 } } },
+    { entity_number = 3, name = "turbo-splitter", position = { x = 4, y = 26.5 }, direction = 12,
+      input_priority = "left", output_priority = "right" },
+    { entity_number = 4, name = "steel-chest", position = { x = 2.5, y = 23.5 } },
+    { entity_number = 5, name = "arithmetic-combinator", position = { x = 5.5, y = 24 }, direction = 2 },
+    { entity_number = 6, name = "turbo-transport-belt", position = { x = 6.5, y = 25.5 } },
+    { entity_number = 7, name = "decider-combinator", position = { x = -0.5, y = 23 }, direction = 0 },
+  }
+  local m = plateload.mirror(ents, 21, 0)
+  lu.assertEquals(m[1].position, { x = 0, y = 19 })
+  lu.assertEquals(m[1].direction, 12)
+  lu.assertEquals(m[2].position, { x = 1.5, y = 19.5 })
+  lu.assertEquals(m[2].direction, 8)
+  lu.assertEquals(m[2].wires, { { 1, 2, 3, 2 } })
+  lu.assertEquals(m[3].position, { x = 4, y = 15.5 })
+  lu.assertEquals(m[3].direction, 12)
+  lu.assertEquals(m[3].input_priority, "right")
+  lu.assertEquals(m[3].output_priority, "left")
+  lu.assertEquals(m[4].position, { x = 2.5, y = 18.5 })
+  lu.assertNil(m[4].direction)
+  lu.assertEquals(m[5].direction, 6)
+  lu.assertEquals(m[6].direction, 8)
+  lu.assertEquals(m[7].position, { x = -0.5, y = 23 })
+  lu.assertEquals(m[7].direction, 0)
+  lu.assertEquals(ents[2].position, { x = 1.5, y = 22.5 })
+end
+
+TestPlateload["test TC#711 공급 조각 둘이 출구 줄 앞뒤로 같은 차선에 놓이고 직선 조각이 덮는다"] = function()
+  local r = plateload.layout(exits(10), PROV, LINE)
+  lu.assertEquals(#r.provs, 2)
+  local a, b = r.provs[1], r.provs[2]
+  local lane = r.line.x + LINE.lane
+  lu.assertEquals(a.x + PROV.track, lane)
+  lu.assertEquals(b.x + PROV.track, lane)
+  lu.assertTrue(odd(lane))
+  lu.assertTrue(odd(a.y + PROV.rail) and odd(b.y + PROV.rail))
+  lu.assertTrue(odd(r.line.y + LINE.rail))
+  lu.assertEquals(r.line.y % 1, 0)
+  lu.assertTrue(a.y + PROV.inputs[1].y < 45.5)
+  lu.assertTrue(b.y + PROV.box.t > 48.5)
+  lu.assertTrue(a.y + PROV.box.t >= r.line.y + LINE.top and b.y + PROV.box.b <= r.line.y + LINE.bottom)
+end
+
+TestPlateload["test TC#712 연결 벨트는 출구 서쪽에서 시작해 뒤쪽 입구에서 북쪽으로 끝나고 끊기거나 겹치지 않는다"] = function()
+  local r = plateload.layout(exits(10), PROV, LINE)
+  local at, ends = {}, {}
+  local lane = r.line.x + LINE.lane
+  for _, e in ipairs(r.belts) do
+    local k = e.x .. "," .. e.y
+    lu.assertNil(at[k], k)
+    at[k] = e
+    for _, p in ipairs(r.provs) do lu.assertFalse(inside(p, PROV.box, e.x, e.y), k) end
+    lu.assertTrue(math.abs(e.x - lane) > 1 and math.abs(e.x - (lane - 6)) > 1, k)
+    if e.dir == 8 then lu.assertTrue(e.x <= EX - 4, k) end
+  end
+  for i, ex in ipairs(exits(8)) do lu.assertNotNil(at[(ex.x - 1) .. "," .. ex.y], i) end
+  lu.assertNil(at[(EX - 1) .. "," .. 53.5])
+  lu.assertNil(at[(EX - 1) .. "," .. 54.5])
+  for _, p in ipairs(r.provs) do
+    for _, inp in ipairs(PROV.inputs) do
+      local k = (p.x + inp.x) .. "," .. (p.y + inp.y)
+      lu.assertEquals(at[k].dir, 0, k)
+      ends[k] = true
+    end
+  end
+  local step = { [0] = { 0, -1 }, [4] = { 1, 0 }, [8] = { 0, 1 }, [12] = { -1, 0 } }
+  for k, e in pairs(at) do
+    if not ends[k] then
+      local d = step[e.dir]
+      local nxt = at[(e.x + d[1]) .. "," .. (e.y + d[2])]
+      lu.assertNotNil(nxt, k)
+      lu.assertNotEquals((nxt.dir + 8) % 16, e.dir, k)
+    end
+  end
+end
+
+TestPlateload["test TC#713 출구가 8줄 미만이면 자리를 내지 않는다"] = function()
+  lu.assertNil(plateload.layout(exits(7), PROV, LINE))
+  lu.assertNil(plateload.layout({}, PROV, LINE))
+end

@@ -237,7 +237,7 @@ function M.trunk(player, surface, area)
           if l.port and l.port.x == r.port.x and l.port.y == r.port.y then again, old = l.goal, i end
         end
         -- 이을 하역 칸 출입구를 먼저 정해, 못 이으면 성벽·조각을 건드리지 않고 알린다.
-        local plan, perr = trunks.plan_port(surface, r.port, again)
+        local plan, perr = trunks.plan_port(surface, r.port, again, true)
         if not plan then return nil, perr end
         if old then table.remove(grid.lines, old) end
         local own = {}

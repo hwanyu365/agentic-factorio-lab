@@ -42,3 +42,16 @@ TestPlate["test TC#708 판 하역 기록은 6량 정거장 칸의 것만 센다"
   lu.assertEquals(plate.taken(cells, "st6"), { ["iron-plate"] = true, ["stone-brick"] = true })
   lu.assertEquals(plate.taken({}, "st6"), {})
 end
+
+TestPlate["test TC#715 제련 칸 키마다 판이 하나이고 제련 칸 목록의 키를 모두 덮는다"] = function()
+  local catalog = require("core.bp_catalog")
+  local seen = {}
+  for _, e in ipairs(catalog.list("smelt")) do
+    local p = plate.product(e.key)
+    lu.assertNotNil(p, e.key)
+    seen[p] = true
+  end
+  local want = { ["iron-plate"] = true, ["copper-plate"] = true, ["steel-plate"] = true, ["stone-brick"] = true }
+  lu.assertEquals(seen, want)
+  lu.assertNil(plate.product("unload_iron_cbb"))
+end

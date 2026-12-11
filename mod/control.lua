@@ -1139,6 +1139,7 @@ local CLICKS = {
   ["afl-pick-city-line"] = function(player) give_tool(player, "rail_msg", "city_line") end,
   ["afl-pick-city-trunk"] = function(player) give_tool(player, "rail_msg", "city_trunk") end,
   ["afl-pick-plate-unload"] = function(player) give_tool(player, "rail_msg", "plate_unload") end,
+  ["afl-pick-plate-load"] = function(player) give_tool(player, "rail_msg", "plate_load") end,
   ["afl-pick-smelt"] = function(player) give_tool(player, "rail_msg", "smelt") end,
   ["afl-pick-solar-cbb"] = function(player) give_tool(player, "rail_msg", "solar_cbb") end,
   ["afl-pick-solar-city"] = function(player) give_tool(player, "rail_msg", "solar_city") end,
@@ -1457,6 +1458,14 @@ end
 function RUN.plate_unload(player, surface, area)
   local r, err = plates.unload(player, surface, area)
   notify(player, "rail_msg", r and { code = "plate_unload_placed", item = r.item, missing = r.missing } or err)
+  return r ~= nil
+end
+
+function RUN.plate_load(player, surface, area)
+  local r, err = plates.load(player, surface, area)
+  notify(player, "rail_msg", r and {
+    code = "plate_load_placed", item = r.item, failed = r.failed, length = r.length,
+  } or err)
   return r ~= nil
 end
 

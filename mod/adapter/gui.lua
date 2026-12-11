@@ -218,6 +218,10 @@ local function progress_tab(pane, r)
     caption = { "afl-gui.pick-city-trunk" }, tooltip = { "afl-gui.pick-city-trunk-tip" },
   })
   wallrow.add({
+    type = "button", name = "afl-pick-plate-load",
+    caption = { "afl-gui.pick-plate-load" }, tooltip = { "afl-gui.pick-plate-load-tip" },
+  })
+  wallrow.add({
     type = "button", name = "afl-pick-solar-cbb",
     caption = { "afl-gui.pick-solar-cbb" }, tooltip = { "afl-gui.pick-solar-cbb-tip" },
   })
