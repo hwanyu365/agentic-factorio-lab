@@ -106,3 +106,27 @@ TestPlateload["test TC#713 출구가 8줄 미만이면 자리를 내지 않는�
   lu.assertNil(plateload.layout(exits(7), PROV, LINE))
   lu.assertNil(plateload.layout({}, PROV, LINE))
 end
+
+TestPlateload["test TC#748 뒤 조각이 맨 뒤 출구 하나만 아래에서 받는다"] = function()
+  local ex = {}
+  for i = 1, 7 do ex[i] = { x = EX, y = 44.5 + i } end
+  ex[8] = { x = EX, y = 120.5 }
+  local r = plateload.layout(ex, PROV, LINE, true)
+  lu.assertNotNil(r)
+  lu.assertEquals(r.used, { 1, 2, 3, 4, 8 })
+  local a, b = r.provs[1], r.provs[2]
+  local seen, at = {}, {}
+  for _, bl in ipairs(r.belts) do
+    local key = bl.x .. "," .. bl.y
+    lu.assertNil(seen[key], key)
+    seen[key] = true
+    at[key] = bl.dir
+    lu.assertFalse(inside(a, PROV.box, bl.x, bl.y), key)
+    lu.assertFalse(inside(b, PROV.box, bl.x, bl.y), key)
+  end
+  lu.assertEquals(at[(EX - 1) .. ",120.5"], 12)
+  lu.assertEquals(at[(b.x + 7.5) .. "," .. (b.y + 42.5)], 0)
+  for i = 5, 7 do lu.assertNil(at[(EX - 1) .. "," .. ex[i].y], i) end
+  for k = 1, 4 do lu.assertEquals(at[(a.x + PROV.inputs[5 - k].x) .. "," .. (a.y + 42.5)], 0, k) end
+end
+

@@ -1,6 +1,6 @@
 local M = {}
 
-M.ORDER = { "iron-plate", "copper-plate", "steel-plate", "stone-brick" }
+M.ORDER = { "iron-plate", "copper-plate", "steel-plate", "stone-brick", "plastic-bar", "sulfur" }
 
 M.SMELTED = {
   smelt_iron_cbb = "iron-plate", smelt_copper_cbb = "copper-plate",
@@ -9,6 +9,22 @@ M.SMELTED = {
 
 function M.product(smelt_key)
   return M.SMELTED[smelt_key]
+end
+
+function M.placed(items, failed, length)
+  if items[1] == items[2] then
+    return { code = "plate_load_placed", item = items[1], failed = failed, length = length }
+  end
+  return { code = "plate_load_placed2", item = items[1], item2 = items[2], failed = failed, length = length }
+end
+
+local REFINED = { refine_oil_cbb = { "plastic-bar", "sulfur" } }
+
+function M.products(key)
+  local p = M.SMELTED[key]
+  if p then return { p, p } end
+  local r = REFINED[key]
+  return r and { r[1], r[2] }
 end
 
 function M.taken(cells, key)

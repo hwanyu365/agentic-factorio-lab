@@ -196,9 +196,9 @@ function M.load(player, surface, area)
   local jobs = smelts.jobs(surface, area)
   if not jobs or #jobs == 0 then return nil, { code = "plate_load_no_smelt" } end
   local j = jobs[1]
-  local item = plate.product(j.smelt.key)
-  local entry = item and provider_of(item)
-  if not entry then return nil, { code = "plate_load_no_smelt" } end
+  local items = plate.products(j.smelt.key)
+  local entries = items and { provider_of(items[1]), provider_of(items[2]) }
+  if not entries or not entries[1] or not entries[2] then return nil, { code = "plate_load_no_smelt" } end
   local center = bp.shape(j.smelt).center
   local world = {}
   for i, e in ipairs(exits_of(j.smelt)) do
@@ -208,9 +208,14 @@ function M.load(player, surface, area)
   if #world == 0 then return nil, { code = "plate_load_no_smelt" } end
   local q = (12 - world[1].dir) % 16
   local back = (16 - q) % 16
-  local prov = mirrored(entry)
-  local plan = plateload.layout(rotated(world, q), provider_frame(prov), line_frame(catalog.get("trunk_straight")))
+  local provs = { mirrored(entries[1]), mirrored(entries[2]) }
+  local canon = rotated(world, q)
+  local plan = plateload.layout(canon, provider_frame(provs[1]), line_frame(catalog.get("trunk_straight")),
+    items[1] ~= items[2])
   if not plan then return nil, { code = "plate_load_no_smelt" } end
+  local order = {}
+  for i in ipairs(canon) do order[i] = i end
+  table.sort(order, function(a, b) return canon[a].y < canon[b].y end)
   local line = catalog.get("trunk_straight")
   local line_sh = bp.shape(line)
   local at_line = pose(line_sh, plan.line, back, SOUTH)
@@ -225,11 +230,12 @@ function M.load(player, surface, area)
   end
   if not best then return nil, { code = "plate_load_no_route" } end
   local failed = put_piece(player, surface, line_sh, at_line, line.string)
-  for _, origin in ipairs(plan.provs) do
-    failed = failed + put_piece(player, surface, prov, pose(prov, origin, back, NORTH))
+  for i, origin in ipairs(plan.provs) do
+    failed = failed + put_piece(player, surface, provs[i], pose(provs[i], origin, back, NORTH))
   end
   local ents = {}
-  for _, w in ipairs(world) do
+  for _, u in ipairs(plan.used) do
+    local w = world[order[u]]
     ents[#ents + 1] = {
       entity_number = #ents + 1, name = "express-underground-belt", position = { x = w.x, y = w.y },
       direction = w.dir, type = "output",
@@ -248,7 +254,7 @@ function M.load(player, surface, area)
   registered[surface.index] = {}
   for _, c in pairs(list) do table.insert(registered[surface.index], c.port) end
   if not t then return nil, { code = terr.code, parts = terr.parts } end
-  return { item = item, failed = failed, length = t.length }
+  return plate.placed(items, failed, t.length)
 end
 
 return M

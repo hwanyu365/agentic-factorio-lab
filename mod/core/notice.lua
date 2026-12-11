@@ -99,6 +99,7 @@ local PARAMS = {
   plate_unload_short = {},
   plate_unload_no_station = {},
   plate_load_placed = { "item", "failed", "length" },
+  plate_load_placed2 = { "item", "item2", "failed", "length" },
   plate_load_no_smelt = {},
   plate_load_no_route = {},
   smelt_no_unload = {},
