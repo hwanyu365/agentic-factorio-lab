@@ -64,3 +64,15 @@ TestCityblock["test TC#655 바깥 칸 끝과 빈 칸에 닿는 끝만 잇는 자
   lu.assertEquals(cityblock.cell_at(g, 182, q, { x = g.cells[1].x + q.x + 5, y = g.cells[1].y + q.y + 5 }), g.cells[1])
   lu.assertNil(cityblock.cell_at(g, 182, q, { x = g.cells[4].x + q.x + 5, y = g.cells[4].y + q.y + 5 }))
 end
+
+TestCityblock["test TC#657 짝수 자리가 영역 안에 없으면 한 칸 넘겨 짝을 맞춘다"] = function()
+  local sh = shape()
+  local q = cityblock.square(sh)
+  for _, a in ipairs({ { x1 = 1, y1 = 0 }, { x1 = 0, y1 = 1 }, { x1 = 1, y1 = 1 }, { x1 = -7, y1 = 3 } }) do
+    local g = cityblock.layout({ x1 = a.x1, y1 = a.y1, x2 = a.x1 + 182, y2 = a.y1 + 182 }, sh, {})
+    lu.assertNotNil(g, a.x1 .. "," .. a.y1)
+    local c = g.cells[1]
+    lu.assertEquals({ c.x % 2, c.y % 2 }, { 0, 0 })
+    lu.assertTrue(math.abs(c.x + q.x - a.x1) <= 1 and math.abs(c.y + q.y - a.y1) <= 1)
+  end
+end

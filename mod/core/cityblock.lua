@@ -27,12 +27,15 @@ function M.layout(area, shape, field)
   if nx < 1 or ny < 1 then return nil, { code = "city_too_small" } end
   local water, ore = counter(field.water), counter(field.ore)
   local best
-  for sy = 0, h - ny * size do
+  local slack_x, slack_y = w - nx * size, h - ny * size
+  -- 선로 짝을 지키려면 칸 자리가 짝수여야 하므로, 남는 폭이 없으면 영역 밖으로 한 칸 넘긴 자리도 본다.
+  for sy = 0, slack_y + 1 do
     local ty = area.y1 + sy - q.y
     if even(ty) then
-      for sx = 0, w - nx * size do
+      for sx = 0, slack_x + 1 do
         local tx = area.x1 + sx - q.x
         if even(tx) then
+          local inside = (sx <= slack_x and sy <= slack_y) and 1 or 0
           local ok, under, cells = 0, 0, {}
           for j = 0, ny - 1 do
             for i = 0, nx - 1 do
@@ -44,8 +47,11 @@ function M.layout(area, shape, field)
               cells[#cells + 1] = { i = i, j = j, x = x, y = y, skip = wet }
             end
           end
-          if not best or ok > best.ok or (ok == best.ok and under < best.under) then
-            best = { ok = ok, under = under, cells = cells, nx = nx, ny = ny, origin = { x = tx, y = ty } }
+          if not best or inside > best.inside or (inside == best.inside and (ok > best.ok
+            or (ok == best.ok and under < best.under))) then
+            best = {
+              inside = inside, ok = ok, under = under, cells = cells, nx = nx, ny = ny, origin = { x = tx, y = ty },
+            }
           end
         end
       end
