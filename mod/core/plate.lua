@@ -11,6 +11,13 @@ function M.product(smelt_key)
   return M.SMELTED[smelt_key]
 end
 
+function M.placed(items, failed, length)
+  if items[1] == items[2] then
+    return { code = "plate_load_placed", item = items[1], failed = failed, length = length }
+  end
+  return { code = "plate_load_placed2", item = items[1], item2 = items[2], failed = failed, length = length }
+end
+
 local REFINED = { refine_oil_cbb = { "plastic-bar", "sulfur" } }
 
 function M.products(key)

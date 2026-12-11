@@ -66,3 +66,13 @@ TestPlate["test TC#747 적재 칸 품목은 제련 칸이 판 둘이고 정유 �
   lu.assertNil(plate.products("unload_oil_cbb"))
 end
 
+TestPlate["test TC#750 적재 칸 알림은 품목이 다르면 두 품목을 함께 말한다"] = function()
+  lu.assertEquals(plate.placed({ "iron-plate", "iron-plate" }, 2, 300),
+    { code = "plate_load_placed", item = "iron-plate", failed = 2, length = 300 })
+  lu.assertEquals(plate.placed({ "plastic-bar", "sulfur" }, 0, 120),
+    { code = "plate_load_placed2", item = "plastic-bar", item2 = "sulfur", failed = 0, length = 120 })
+  local notice = require("core.notice")
+  lu.assertEquals(notice.localise(plate.placed({ "plastic-bar", "sulfur" }, 1, 2)),
+    { "afl-notice.plate_load_placed2", "plastic-bar", "sulfur", 1, 2 })
+end
+

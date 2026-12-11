@@ -1474,9 +1474,7 @@ end
 
 function RUN.plate_load(player, surface, area)
   local r, err = plates.load(player, surface, area)
-  notify(player, "rail_msg", r and {
-    code = "plate_load_placed", item = r.item, failed = r.failed, length = r.length,
-  } or err)
+  notify(player, "rail_msg", r or err)
   return r ~= nil
 end
 

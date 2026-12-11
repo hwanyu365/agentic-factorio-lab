@@ -254,7 +254,7 @@ function M.load(player, surface, area)
   registered[surface.index] = {}
   for _, c in pairs(list) do table.insert(registered[surface.index], c.port) end
   if not t then return nil, { code = terr.code, parts = terr.parts } end
-  return { item = items[1], failed = failed, length = t.length }
+  return plate.placed(items, failed, t.length)
 end
 
 return M
