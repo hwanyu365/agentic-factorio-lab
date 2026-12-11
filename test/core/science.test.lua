@@ -166,10 +166,10 @@ TestScience["test TC#721 팩 모듈 중간재 수요를 레시피로 펼치고 �
   lu.assertEquals(none.lacking, {})
 end
 
-TestScience["test TC#722 중간재 모듈은 전자 회로 6/s·고급 회로 1.25/s 이고 정보에 레시피가 있다"] = function()
-  local want = { ["electronic-circuit"] = 6, ["advanced-circuit"] = 1.25 }
+TestScience["test TC#722 중간재 모듈은 전자 회로 6/s·고급 회로 1.25/s·처리 장치 1.35/s·배터리 0.5/s 이고 정보에 레시피가 있다"] = function()
+  local want = { ["electronic-circuit"] = 6, ["advanced-circuit"] = 1.25, ["processing-unit"] = 1.35, battery = 0.5 }
   local list = catalog.list("intermediate")
-  lu.assertEquals(#list, 2)
+  lu.assertEquals(#list, 4)
   for _, e in ipairs(list) do
     lu.assertEquals(e.rate, want[e.variant], e.key)
     lu.assertTrue(e.info.recipes[e.variant] > 0, e.key)

@@ -46,6 +46,8 @@
   {"key": "labs_tile_end", "kind": "labs", "variant": "end", "page": "-N3-piim7SncGF3GuRbo", "book": "Tileable Science Labs", "label": "Tileable Science Labs end"},
   {"key": "int_green_tile", "kind": "intermediate", "variant": "electronic-circuit", "rate": 6, "page": "-Kl-NTpuTXPVfk0N0EMo", "book": "", "label": "Circuit Green (Yellow Belt)"},
   {"key": "int_red_tile", "kind": "intermediate", "variant": "advanced-circuit", "rate": 1.25, "page": "-KjmZa8RznafImLVCmO1", "book": "", "label": "Circuit Red (Simplified Red Belt)"},
+  {"key": "int_blue_tile", "kind": "intermediate", "variant": "processing-unit", "rate": 1.35, "page": "-LWY-DinCSVmp1fy3OVa", "book": "Circuits V3.1", "label": "[item=processing-unit] 01 (3x tileable = 4,05i/s) V2.1"},
+  {"key": "int_battery_tile", "kind": "intermediate", "variant": "battery", "rate": 0.5, "page": "-KjEMCewunRtmK5dCvyT", "book": "", "label": "Battery Assembly"},
   {"key": "rails_converter", "kind": "city_trunk", "variant": "converter", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Stackers 2-Headed", "label": "Converter (Single)"},
   {"key": "rails_hyper_straight", "kind": "city_trunk", "variant": "straight", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "]Hyper- modular", "label": "[virtual-signal=shape-cross] Straight"},
   {"key": "rails_hyper_uturn", "kind": "city_trunk", "variant": "uturn", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "]Hyper- modular", "label": "[virtual-signal=shape-cross] U-Turn"},
