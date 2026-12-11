@@ -19,3 +19,8 @@ files["mod/"] = {
 files["test/"] = {
   allow_defined_top = true,
 }
+
+-- tools/bp/bundle.py 가 만드는 공개 청사진 데이터다 → 청사진 문자열이 한 줄이다.
+files["mod/blueprints/"] = {
+  max_line_length = false,
+}
