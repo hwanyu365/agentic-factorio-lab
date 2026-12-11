@@ -45,6 +45,7 @@ return {
         y = 103,
       },
     },
+    tanks_wired = true,
     wagon = 10.0,
   },
   key = "fluid_unload_acid",

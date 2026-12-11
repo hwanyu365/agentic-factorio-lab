@@ -44,6 +44,7 @@ return {
         y = -127,
       },
     },
+    tanks_wired = true,
     wagon = 10.0,
   },
   key = "fluid_load_acid",

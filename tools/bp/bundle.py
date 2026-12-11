@@ -205,6 +205,26 @@ def stop_side(bp):
     bp["wires"] = [[remap[w[0]], w[1], remap[w[2]], w[3]] for w in bp.get("wires") or [] if w[0] in remap and w[2] in remap]
 
 
+COPPER = (5, 6)
+
+
+def tanks_wired(bp):
+    """회로 건물은 입력·출력을 거쳐 신호를 넘기므로 건물 단위로 잇고, 전선은 신호를 나르지 않아 뺀다."""
+    ents = bp["entities"]
+    root = {e["entity_number"]: e["entity_number"] for e in ents}
+
+    def find(n):
+        while root[n] != n:
+            n = root[n]
+        return n
+    for w in bp.get("wires") or []:
+        if w[1] not in COPPER and w[3] not in COPPER:
+            root[find(w[0])] = find(w[2])
+    stop = find(stop_of(ents)["entity_number"])
+    tanks = [e for e in ents if e["name"] == "storage-tank"]
+    return bool(tanks) and all(find(e["entity_number"]) == stop for e in tanks)
+
+
 def info(bp):
     ents = bp.get("entities", []) or []
     xs = [e["position"]["x"] for e in ents]
@@ -303,6 +323,8 @@ def main():
             entry["rate"] = m["rate"]
         if wagon is not None:
             entry["info"]["wagon"] = wagon
+        if "attach" in m:
+            entry["info"]["tanks_wired"] = tanks_wired(obj["blueprint"])
         with open(os.path.join(OUT, m["key"] + ".lua"), "w", encoding="utf-8", newline="\n") as f:
             f.write("return " + lua(entry) + "\n")
         keys.append(m["key"])
