@@ -21,6 +21,12 @@ return {
       y = -10,
     },
     params = {},
+    recipes = {
+      inserter = 1,
+      ["iron-gear-wheel"] = 2,
+      ["logistic-science-pack"] = 12,
+      ["transport-belt"] = 1,
+    },
     schedule = {},
     stops = {},
   },

@@ -20,6 +20,27 @@ function M.center(boxes)
   return { x = floor((l + r) / 2), y = floor((t + b) / 2) }
 end
 
+function M.shift(want, got)
+  local by = {}
+  for _, w in ipairs(want) do
+    by[w.name] = by[w.name] or {}
+    by[w.name][#by[w.name] + 1] = w
+  end
+  local votes, best, top = {}, { x = 0, y = 0 }, 0
+  for _, g in ipairs(got) do
+    for _, w in ipairs(by[g.name] or {}) do
+      local dx, dy = g.x - w.x, g.y - w.y
+      local k = dx .. "," .. dy
+      votes[k] = (votes[k] or 0) + 1
+      local v = votes[k]
+      if v > top or (v == top and math.abs(dx) + math.abs(dy) < math.abs(best.x) + math.abs(best.y)) then
+        best, top = { x = dx, y = dy }, v
+      end
+    end
+  end
+  return best
+end
+
 function M.place(r, center, p)
   local x, y = M.rotate(p.x - center.x, p.y - center.y, r.dir)
   return { x = r.x + x, y = r.y + y }

@@ -65,3 +65,9 @@ TestNotice["test TC#696 과학 구역 알림은 놓은 건물 수와 못 놓은 
     end
   end
 end
+
+TestNotice["test TC#723 중간재 부족 알림은 품목 아이콘 문자열 하나를 넘기고 문구가 그 자리를 쓴다"] = function()
+  local n = { code = "science_lacking", items = "[item=sulfur]" }
+  lu.assertEquals(notice.localise(n), { "afl-notice.science_lacking", "[item=sulfur]" })
+  for _, lang in ipairs({ "ko", "en" }) do lu.assertStrContains(notice_text(lang, "science_lacking"), "__1__", lang) end
+end

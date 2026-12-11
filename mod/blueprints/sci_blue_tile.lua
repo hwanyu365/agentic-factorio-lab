@@ -21,6 +21,12 @@ return {
       y = -10,
     },
     params = {},
+    recipes = {
+      ["chemical-science-pack"] = 12,
+      ["engine-unit"] = 10,
+      ["iron-gear-wheel"] = 1,
+      pipe = 1,
+    },
     schedule = {},
     stops = {},
   },

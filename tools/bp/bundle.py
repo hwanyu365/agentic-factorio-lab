@@ -36,7 +36,7 @@ def walk(obj, path, out):
 def find(book, path_part, label, nth=None):
     found = []
     walk(book, [], found)
-    hits = [o for p, o in found if o["blueprint"].get("label") == label and any(path_part in x for x in p)]
+    hits = [o for p, o in found if o["blueprint"].get("label") == label and (path_part == "" or any(path_part in x for x in p))]
     if nth is not None:
         return hits[nth]
     if len(hits) != 1:
@@ -134,6 +134,12 @@ def info(bp):
             for s in bp.get("schedules", []) or [] for r in (s.get("schedule", {}).get("records", []) or [])
         ],
     }
+    recipes = {}
+    for e in ents:
+        if e.get("recipe"):
+            recipes[e["recipe"]] = recipes.get(e["recipe"], 0) + 1
+    if recipes:
+        r["recipes"] = recipes
     if bp.get("snap-to-grid"):
         r["snap"] = {
             "w": bp["snap-to-grid"]["x"], "h": bp["snap-to-grid"]["y"],

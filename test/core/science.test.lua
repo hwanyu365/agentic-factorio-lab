@@ -125,3 +125,56 @@ TestScience["test TC#695 칸 전신주에서 묶음까지 막힌 자리를 피�
   lu.assertEquals(science.feed({ start }, { { x = 5.5, y = 0.5, reach = 7.5 } }, 9, {}), {})
   lu.assertNil(science.feed({ start }, { target }, 9, { { -100, -100, 100, 100 } }))
 end
+
+local RECIPES = {
+  ["chemical-science-pack"] = { out = 2, ing = { { "engine-unit", 2 }, { "advanced-circuit", 3 }, { "sulfur", 1 } } },
+  ["engine-unit"] = { out = 1, ing = { { "steel-plate", 1 }, { "iron-gear-wheel", 1 }, { "pipe", 2 } } },
+  ["iron-gear-wheel"] = { out = 1, ing = { { "iron-plate", 2 } } },
+  ["pipe"] = { out = 1, ing = { { "iron-plate", 1 } } },
+  ["advanced-circuit"] = {
+    out = 1, ing = { { "electronic-circuit", 2 }, { "plastic-bar", 2 }, { "copper-cable", 4 } },
+  },
+  ["electronic-circuit"] = { out = 1, ing = { { "iron-plate", 1 }, { "copper-cable", 3 } } },
+  ["copper-cable"] = { out = 2, ing = { { "copper-plate", 1 } } },
+  ["plastic-bar"] = { out = 2, ing = { { "petroleum-gas", 20 }, { "coal", 1 } } },
+}
+local PLATES = { ["iron-plate"] = true, ["copper-plate"] = true, ["steel-plate"] = true, ["stone-brick"] = true }
+
+TestScience["test TC#721 팩 모듈 중간재 수요를 레시피로 펼치고 중간재 모듈 수와 만들 수 없는 품목을 낸다"] = function()
+  local inside = { ["engine-unit"] = true, pipe = true, ["iron-gear-wheel"] = true }
+  local blue = { item = "chemical-science-pack", rate = 1, inside = inside }
+  local only = science.demand(RECIPES, { blue }, {}, PLATES)
+  lu.assertAlmostEquals(only.need["advanced-circuit"], 1.5, 1e-9)
+  lu.assertAlmostEquals(only.need["sulfur"], 0.5, 1e-9)
+  lu.assertAlmostEquals(only.need["steel-plate"], 1, 1e-9)
+  lu.assertAlmostEquals(only.need["iron-plate"], 4, 1e-9)
+  lu.assertEquals(only.lacking, { "advanced-circuit", "sulfur" })
+  local mods = {
+    { key = "green", item = "electronic-circuit", rate = 6, inside = { ["copper-cable"] = true } },
+    { key = "red", item = "advanced-circuit", rate = 1.25, inside = { ["copper-cable"] = true } },
+  }
+  local r = science.demand(RECIPES, { blue }, mods, PLATES)
+  lu.assertEquals(r.counts, { green = 1, red = 2 })
+  lu.assertNil(r.need["advanced-circuit"])
+  lu.assertNil(r.need["electronic-circuit"])
+  lu.assertAlmostEquals(r.need["iron-plate"], 7, 1e-9)
+  lu.assertAlmostEquals(r.need["copper-plate"], 7.5, 1e-9)
+  lu.assertAlmostEquals(r.need["plastic-bar"], 3, 1e-9)
+  lu.assertEquals(r.lacking, { "plastic-bar", "sulfur" })
+  local none = science.demand(RECIPES, {}, mods, PLATES)
+  lu.assertEquals(none.counts, { green = 0, red = 0 })
+  lu.assertEquals(none.lacking, {})
+end
+
+TestScience["test TC#722 중간재 모듈은 전자 회로 6/s·고급 회로 1.25/s 이고 정보에 레시피가 있다"] = function()
+  local want = { ["electronic-circuit"] = 6, ["advanced-circuit"] = 1.25 }
+  local list = catalog.list("intermediate")
+  lu.assertEquals(#list, 2)
+  for _, e in ipairs(list) do
+    lu.assertEquals(e.rate, want[e.variant], e.key)
+    lu.assertTrue(e.info.recipes[e.variant] > 0, e.key)
+    want[e.variant] = nil
+  end
+  lu.assertEquals(want, {})
+  for _, e in ipairs(catalog.list("science")) do lu.assertTrue(e.info.recipes[e.variant] > 0, e.key) end
+end
