@@ -39,6 +39,11 @@ return {
     sci_yellow_tile = require("blueprints.sci_yellow_tile"),
     labs_tile = require("blueprints.labs_tile"),
     labs_tile_end = require("blueprints.labs_tile_end"),
+    rails_converter = require("blueprints.rails_converter"),
+    rails_hyper_straight = require("blueprints.rails_hyper_straight"),
+    rails_hyper_uturn = require("blueprints.rails_hyper_uturn"),
+    rails_exit_mr = require("blueprints.rails_exit_mr"),
+    rails_entry_lm = require("blueprints.rails_entry_lm"),
   },
   order = {
     "mine_iron_cbb",
@@ -80,5 +85,10 @@ return {
     "sci_yellow_tile",
     "labs_tile",
     "labs_tile_end",
+    "rails_converter",
+    "rails_hyper_straight",
+    "rails_hyper_uturn",
+    "rails_exit_mr",
+    "rails_entry_lm",
   },
 }

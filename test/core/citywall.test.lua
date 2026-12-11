@@ -200,3 +200,112 @@ TestCitywall["test TC#673 격자를 다시 깔면 걷어 낼 성벽 쪽 자리�
   lu.assertEquals(citywall.teardown({ cells = {} }), {})
   lu.assertEquals(citywall.teardown({ wall = ring, gates = {} }), {})
 end
+
+local TRUNK_ENDS = {
+  exit = require("blueprints.rails_exit_mr").info.ends, entry = require("blueprints.rails_entry_lm").info.ends,
+}
+
+local function south_frame(p, r)
+  local out = {}
+  for _, pc in ipairs(r.pieces) do
+    local dx, dy = pc.x - p.x, pc.y - p.y
+    if p.dir == 12 then dx, dy = dy, -dx end
+    out[#out + 1] = { key = pc.key, x = dx, y = dy, dir = (pc.dir - (p.dir == 12 and 4 or 0)) % 16 }
+  end
+  return out
+end
+
+TestCitywall["test TC#697 성 밖 간선은 남·서 끝에서 성벽 너머 직선 뒤 변환·복선·곁가지·U턴 조각을 잇는다"] = function()
+  local _, ports, ring = setup(2, 2)
+  local seen, done = { [8] = 0, [12] = 0 }, {}
+  for _, p in ipairs(ports) do
+    local id = p.x .. "," .. p.y .. "," .. p.dir
+    if (p.dir == 8 or p.dir == 12) and citywall.beyond(p, ring) and not done[id] then
+      done[id] = true
+      local r = assert(citywall.trunk_line(p, ring, TRUNK_ENDS, 2))
+      seen[p.dir] = seen[p.dir] + 1
+      local reach = p.dir == 8 and (ring.S + 5 - p.y) or (p.x - (ring.W - 5))
+      local n = math.ceil(reach / 14) + 2
+      local f = south_frame(p, r)
+      lu.assertEquals(#f, n + 1 + 7 + 2 + 1)
+      for k = 1, n do lu.assertEquals(f[k], { key = "mixed_straight", x = -11, y = 14 * (k - 1) - 4, dir = 0 }) end
+      local S = 14 * n
+      lu.assertEquals(f[n + 1], { key = "rails_converter", x = -11, y = S + 26, dir = 12 })
+      lu.assertEquals(f[n + 2], { key = "rails_exit_mr", x = -11, y = S + 68, dir = 12 })
+      lu.assertEquals(f[n + 3], { key = "rails_entry_lm", x = -11, y = S + 74, dir = 12 })
+      for k = 1, 7 do
+        lu.assertEquals(f[n + 3 + k], { key = "rails_hyper_straight", x = -11, y = S + 26 + 14 * k, dir = 12 })
+      end
+      lu.assertEquals(f[n + 11], { key = "rails_hyper_uturn", x = 3, y = S + 138, dir = 8 })
+      local gate = ring.tiles[r.gate]
+      lu.assertEquals({ gate.kind, gate.dir }, { "wall", p.dir })
+      if p.dir == 8 then lu.assertEquals(gate.x, p.x + 3) else lu.assertEquals(gate.y, p.y + 3) end
+      for _, m in ipairs(ring.maint) do
+        if m.dir == p.dir then lu.assertNotEquals(p.dir == 8 and m.x or m.y, p.dir == 8 and gate.x or gate.y) end
+      end
+    end
+  end
+  lu.assertEquals(seen, { [8] = 3, [12] = 3 })
+end
+
+TestCitywall["test TC#698 성 밖 간선 출입구는 두 곁가지 끝 가운데이고 남쪽 끝에서 서쪽, 서쪽 끝에서 북쪽으로 나간다"] = function()
+  local _, ports, ring = setup(2, 2)
+  local n, done = 0, {}
+  for _, p in ipairs(ports) do
+    local id = p.x .. "," .. p.y .. "," .. p.dir
+    if (p.dir == 8 or p.dir == 12) and citywall.beyond(p, ring) and not done[id] then
+      done[id] = true
+      local r = citywall.trunk_line(p, ring, TRUNK_ENDS, 2)
+      local S = 14 * r.length
+      if p.dir == 8 then
+        lu.assertEquals(r.port, { x = p.x - 21, y = p.y + S + 70, dir = 12 })
+      else
+        lu.assertEquals(r.port, { x = p.x - S - 70, y = p.y - 21, dir = 0 })
+      end
+      n = n + 1
+    end
+  end
+  lu.assertEquals(n, 6)
+end
+
+TestCitywall["test TC#699 북·동 끝과 안쪽 끝은 성 밖 간선을 알리고 beyond 는 네 방향 바깥 끝이다"] = function()
+  local _, ports, ring = setup(3, 1, { ["1,0"] = true })
+  local codes, dirs = {}, {}
+  for _, p in ipairs(ports) do
+    local r, err = citywall.trunk_line(p, ring, TRUNK_ENDS)
+    if not r then codes[err.code] = true end
+    if p.dir == 0 or p.dir == 4 then lu.assertEquals(err.code, "trunk_line_side") end
+    if citywall.beyond(p, ring) then dirs[p.dir] = true end
+  end
+  lu.assertEquals(codes, { trunk_line_side = true, wall_line_inner = true })
+  lu.assertEquals(dirs, { [0] = true, [4] = true, [8] = true, [12] = true })
+end
+
+local function own(t) return { type = t, own = true } end
+
+TestCitywall["test TC#702 지상 선로는 나무·광맥과 같은 선의 조각이 놓은 지상 선로·신호만 겹치면 유령을 놓고, 다른 것은 여전히 막는다"] = function()
+  local cross = {
+    "tree", "resource", own("curved-rail-a"), own("straight-rail"), own("curved-rail-b"), own("half-diagonal-rail"),
+  }
+  lu.assertTrue(citywall.placeable("curved-rail-b", cross, false))
+  lu.assertTrue(citywall.placeable("straight-rail", { "tree", own("curved-rail-a") }, false))
+  lu.assertTrue(citywall.placeable("curved-rail-b", { "tree", own("rail-chain-signal"), own("rail-signal") }, false))
+  lu.assertFalse(citywall.placeable("curved-rail-b", { "tree", "curved-rail-a" }, false))
+  lu.assertFalse(citywall.placeable("curved-rail-b", { "tree", own("curved-rail-a"), "wall" }, false))
+  lu.assertFalse(citywall.placeable("curved-rail-b", { own("elevated-straight-rail") }, false))
+  lu.assertFalse(citywall.placeable("stone-wall", { "tree", own("straight-rail") }, false))
+  lu.assertFalse(citywall.placeable("curved-rail-b", { own("straight-rail") }, true))
+  lu.assertTrue(citywall.placeable("stone-wall", { "tree", own("tree") }, false))
+end
+
+TestCitywall["test TC#703 같은 선의 조각이 놓은 선로·신호·전신주에 막힌 것은 겹침이고, 다른 데서 온 것·다른 건물·물이 막으면 겹침이 아니다"] = function()
+  lu.assertTrue(citywall.overlapped({ own("curved-rail-b"), "resource" }, false))
+  local pieces = { own("rail-chain-signal"), own("curved-rail-a"), own("electric-pole"), "tree" }
+  lu.assertTrue(citywall.overlapped(pieces, false))
+  lu.assertFalse(citywall.overlapped({ "curved-rail-b", "resource" }, false))
+  lu.assertFalse(citywall.overlapped({ own("curved-rail-b"), "electric-pole" }, false))
+  lu.assertFalse(citywall.overlapped({ "tree", "resource" }, false))
+  lu.assertFalse(citywall.overlapped({}, false))
+  lu.assertFalse(citywall.overlapped({ own("curved-rail-b"), "assembling-machine" }, false))
+  lu.assertFalse(citywall.overlapped({ own("curved-rail-b") }, true))
+end

@@ -112,6 +112,50 @@ function M.connect(player, surface, mine_stop)
     end
   end
   if not best then return nil, { code = "trunk_no_route" } end
+  return M.lay(player, surface, best)
+end
+
+-- 하역 칸 출입구 앞 두 선로 자리에 선로가 있으면 다른 간선이 쓰는 출입구다.
+local RAILS = { "straight-rail", "curved-rail-a", "curved-rail-b", "half-diagonal-rail" }
+
+local function taken(surface, port)
+  local f = trunk.front(port)
+  local across = (port.dir == 0 or port.dir == 8) and { 3.5, 0.5 } or { 0.5, 3.5 }
+  local area = { { f.x - across[1], f.y - across[2] }, { f.x + across[1], f.y + across[2] } }
+  return surface.count_entities_filtered({ area = area, type = RAILS, limit = 1 }) > 0
+    or surface.count_entities_filtered({ area = area, ghost_type = RAILS, limit = 1 }) > 0
+end
+
+-- 같은 끝을 다시 끌면 지난번 출입구로 잇는다 → 자기 간선이 그 출입구를 쓰고 있어 건너뛰면 간선이 둘이 된다.
+function M.plan_port(surface, start, again)
+  if again then
+    local r = trunk.route(start, again, pieces(), blocked(surface, start, again))
+    if not r then return nil, { code = "trunk_no_route" } end
+    return { route = r, goal = again }
+  end
+  local goals, used = {}, {}
+  for _, entry in ipairs(catalog.list("unload")) do
+    local s = shape(entry)
+    for _, stop_bp in ipairs(entry.info.stops) do
+      for _, stop in ipairs(find_stops(surface, nil, stop_bp.name)) do
+        for _, g in ipairs(world_ports(s, stop_bp, stop)) do
+          goals[#goals + 1] = g
+          if taken(surface, g) then
+            local f = trunk.front(g)
+            used[f.x .. "," .. f.y] = true
+          end
+        end
+      end
+    end
+  end
+  if #goals == 0 then return nil, { code = "trunk_no_unload" } end
+  if #trunk.free(goals, used) == 0 then return nil, { code = "trunk_unload_full" } end
+  local r, goal = trunk.pick(start, goals, used, pieces(), function(g) return blocked(surface, start, g) end)
+  if not r then return nil, { code = "trunk_no_route" } end
+  return { route = r, goal = goal }
+end
+
+function M.lay(player, surface, best)
   local inv = game.create_inventory(1)
   local blocked_parts = 0
   for _, pc in ipairs(best.pieces) do
