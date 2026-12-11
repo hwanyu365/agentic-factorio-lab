@@ -69,6 +69,7 @@ local PARAMS = {
   blocks_cleared = { "count" },
   outpost_placed = { "covered", "total", "lowered" },
   outpost_no_ore = {},
+  oilfield_placed = { "covered", "total", "pipes", "subs", "lowered" },
   outpost_no_room = {},
   trunk_placed = { "length" },
   trunk_no_unload = {},

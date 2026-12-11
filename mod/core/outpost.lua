@@ -41,6 +41,14 @@ function M.shift(want, got)
   return best
 end
 
+function M.bases(list)
+  local out = {}
+  for _, kind in ipairs({ "mining", "oilfield" }) do
+    for _, e in ipairs(list(kind)) do out[#out + 1] = e end
+  end
+  return out
+end
+
 function M.place(r, center, p)
   local x, y = M.rotate(p.x - center.x, p.y - center.y, r.dir)
   return { x = r.x + x, y = r.y + y }
