@@ -12,6 +12,46 @@ function M.labs(spm, unit, speed)
   return ceil(spm * unit / 60 / speed)
 end
 
+local function expand(recipes, item, rate, inside, acc, top)
+  local r = recipes[item]
+  if not r or not (top or inside[item]) then
+    acc[item] = (acc[item] or 0) + rate
+    return
+  end
+  for _, i in ipairs(r.ing) do expand(recipes, i[1], rate * i[2] / r.out, inside, acc) end
+end
+
+function M.demand(recipes, packs, modules, given)
+  local need, total, by = {}, {}, {}
+  for _, p in ipairs(packs) do expand(recipes, p.item, p.rate, p.inside, need, true) end
+  for _, m in ipairs(modules) do
+    by[m.item] = m
+    total[m.key] = 0
+  end
+  local moved = true
+  while moved do
+    moved = false
+    for item, rate in pairs(need) do
+      local m = by[item]
+      if m and rate > 0 then
+        need[item] = nil
+        total[m.key] = total[m.key] + rate
+        expand(recipes, item, rate, m.inside, need, true)
+        moved = true
+        break
+      end
+    end
+  end
+  local counts = {}
+  for _, m in ipairs(modules) do counts[m.key] = math.max(ceil(total[m.key] / m.rate - 1e-9), 0) end
+  local lacking = {}
+  for item in pairs(need) do
+    if not given[item] then lacking[#lacking + 1] = item end
+  end
+  table.sort(lacking)
+  return { counts = counts, need = need, lacking = lacking }
+end
+
 function M.stack(square, w, h, n)
   local cols, rows = floor(square.size / w), floor(square.size / h)
   local out = {}

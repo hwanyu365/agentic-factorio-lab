@@ -77,3 +77,18 @@ TestOutpost["test TC#641 후보 중 광맥 위 채굴기가 많은 것을 고른
   lu.assertEquals(r.covered, 6)
   lu.assertNil(outpost.choose({ a }, { ore = {}, blocked = {} }))
 end
+
+TestOutpost["test TC#725 놓인 유령과 기대 자리를 가장 많이 맞추는 어긋남을 고른다"] = function()
+  local want = {
+    { name = "a", x = 0.5, y = 0.5 }, { name = "b", x = 1.5, y = 0.5 },
+    { name = "b", x = 2.5, y = 0.5 }, { name = "c", x = 4, y = 4 },
+  }
+  local got = {
+    { name = "b", x = 2.5, y = -1.5 }, { name = "a", x = 1.5, y = -1.5 }, { name = "c", x = 5, y = 2 },
+  }
+  lu.assertEquals(outpost.shift(want, got), { x = 1, y = -2 })
+  lu.assertEquals(outpost.shift(want, {}), { x = 0, y = 0 })
+  lu.assertEquals(outpost.shift(want, { { name = "z", x = 9, y = 9 } }), { x = 0, y = 0 })
+  local tie = { { name = "a", x = 0.5, y = 0.5 }, { name = "b", x = 2.5, y = 0.5 } }
+  lu.assertEquals(outpost.shift(want, tie), { x = 0, y = 0 })
+end

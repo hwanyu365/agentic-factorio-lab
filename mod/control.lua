@@ -1502,6 +1502,13 @@ function RUN.science(player, surface, area)
     cells = r.cells, modules = r.modules, labs = r.labs, short = r.short, placed = r.placed, failed = r.failed,
     unpowered = r.unpowered,
   } or err)
+  if r and r.lacking[1] then
+    local icons = {}
+    for _, item in ipairs(r.lacking) do
+      icons[#icons + 1] = (prototypes.item[item] and "[item=" or "[fluid=") .. item .. "]"
+    end
+    notify(player, nil, { code = "science_lacking", items = table.concat(icons, " ") })
+  end
   return r ~= nil
 end
 

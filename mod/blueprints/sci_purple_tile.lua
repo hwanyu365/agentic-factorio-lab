@@ -21,6 +21,13 @@ return {
       y = -9,
     },
     params = {},
+    recipes = {
+      ["electric-furnace"] = 2,
+      ["iron-stick"] = 2,
+      ["production-science-pack"] = 7,
+      ["productivity-module"] = 5,
+      rail = 3,
+    },
     schedule = {},
     stops = {},
   },

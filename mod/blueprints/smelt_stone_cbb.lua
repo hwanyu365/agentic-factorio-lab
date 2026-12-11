@@ -28,6 +28,10 @@ return {
       y = -6.5,
     },
     params = {},
+    recipes = {
+      landfill = 6,
+      ["low-density-structure"] = 80,
+    },
     schedule = {},
     snap = {
       absolute = true,

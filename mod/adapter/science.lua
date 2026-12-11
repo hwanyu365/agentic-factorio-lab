@@ -80,6 +80,46 @@ local function cells_in(grid, q, size, area)
   return out
 end
 
+local function set(t)
+  local out = {}
+  for k in pairs(t or {}) do out[k] = true end
+  return out
+end
+
+-- 레시피는 필요한 품목만 원형에서 읽는다.
+local function recipes()
+  return setmetatable({}, { __index = function(t, item)
+    local r, v = prototypes.recipe[item], false
+    if r then
+      local out = 0
+      for _, p in ipairs(r.products) do
+        if p.name == item then out = out + (p.amount or (p.amount_min + p.amount_max) / 2) * (p.probability or 1) end
+      end
+      if out > 0 then
+        local ing = {}
+        for _, i in ipairs(r.ingredients) do ing[#ing + 1] = { i.name, i.amount } end
+        v = { out = out, ing = ing }
+      end
+    end
+    t[item] = v
+    return v
+  end })
+end
+
+local function intermediates(spm)
+  local packs, mods, given = {}, {}, {}
+  for _, e in ipairs(catalog.list("science")) do
+    packs[#packs + 1] = { item = e.variant, rate = spm / 60, inside = set(e.info.recipes) }
+  end
+  for _, e in ipairs(catalog.list("intermediate")) do
+    mods[#mods + 1] = { key = e.key, item = e.variant, rate = e.rate, inside = set(e.info.recipes) }
+  end
+  for _, kind in ipairs({ "plate_unload", "unload" }) do
+    for _, e in ipairs(catalog.list(kind)) do given[e.variant] = true end
+  end
+  return science.demand(recipes(), packs, mods, given)
+end
+
 local function research(force)
   local r = force.current_research
   local unit = r and r.research_unit_energy / 60 or 60
@@ -112,6 +152,13 @@ function M.district(player, surface, area, spm)
   local unit, speed = research(player.force)
   local pieces = math.ceil(science.labs(spm, unit, speed) / M.LAB_PIECE)
   wants[#wants + 1] = { key = "labs", n = pieces, cap = #science.rows(square, lb.w, lb.h, math.huge) }
+  local inter = intermediates(spm)
+  for _, e in ipairs(catalog.list("intermediate")) do
+    local bd = bounds(e)
+    local _, cap = science.stack(square, bd.w, bd.h, 0)
+    wants[#wants + 1] = { key = e.key, n = inter.counts[e.key], cap = cap }
+    sizes[e.key] = bd
+  end
   local jobs, short = science.assign(free, wants)
   local placed, failed, modules, labs, bridges, unpowered = 0, 0, 0, 0, 0, 0
   for _, j in ipairs(jobs) do
@@ -140,7 +187,7 @@ function M.district(player, surface, area, spm)
   end
   return {
     cells = #jobs, modules = modules, labs = labs * M.LAB_PIECE, short = short, placed = placed, failed = failed,
-    bridges = bridges, unpowered = unpowered,
+    bridges = bridges, unpowered = unpowered, lacking = inter.lacking,
   }
 end
 

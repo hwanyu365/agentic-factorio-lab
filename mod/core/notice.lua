@@ -107,6 +107,7 @@ local PARAMS = {
   solar_no_space = {},
   science_placed = { "cells", "modules", "labs", "short", "placed", "failed" },
   science_unpowered = { "cells", "modules", "labs", "short", "placed", "failed", "unpowered" },
+  science_lacking = { "items" },
   science_no_cell = {},
   science_no_target = {},
   city_no_cell = {},

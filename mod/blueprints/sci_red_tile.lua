@@ -22,6 +22,10 @@ return {
       y = -6,
     },
     params = {},
+    recipes = {
+      ["automation-science-pack"] = 10,
+      ["iron-gear-wheel"] = 1,
+    },
     schedule = {},
     stops = {},
   },

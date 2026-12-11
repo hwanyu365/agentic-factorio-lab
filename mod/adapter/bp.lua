@@ -115,12 +115,24 @@ function M.place_counted(string, surface, player, at, center)
   inv[1].import_stack(string)
   inv[1].blueprint_snap_to_grid = nil
   local ents = inv[1].get_blueprint_entities()
-  inv[1].build_blueprint({
+  local ghosts = inv[1].build_blueprint({
     surface = surface, force = player.force, position = { at.x, at.y }, direction = at.dir or 0,
     build_mode = defines.build_mode.forced, by_player = player,
   })
   inv.destroy()
-  return M.count(surface, ents, at, center), #ents
+  local want, got = {}, {}
+  for i, e in ipairs(ents) do
+    local w = outpost.place({ x = at.x, y = at.y, dir = at.dir or 0 }, center, e.position)
+    want[i] = { name = e.name, x = w.x, y = w.y }
+  end
+  for _, g in ipairs(ghosts) do
+    if g.valid and g.name == "entity-ghost" then
+      got[#got + 1] = { name = g.ghost_name, x = g.position.x, y = g.position.y }
+    end
+  end
+  -- 격자 맞춤이 없는 청사진은 게임이 건물을 칸에 맞추느라 자리를 조금 옮길 수 있다.
+  local d = outpost.shift(want, got)
+  return M.count(surface, ents, { x = at.x + d.x, y = at.y + d.y, dir = at.dir }, center), #ents
 end
 
 function M.count(surface, ents, at, center)
