@@ -247,3 +247,21 @@ TestStation["test TC#720 새 열차 목록은 처음 나온 차례대로 중복 
   lu.assertEquals(station.take_new_trains(q), {})
   lu.assertEquals(station.take_new_trains(nil), {})
 end
+
+TestStation["test TC#726 기관차 연료 요청을 설정 연료 한 묶음으로 바꾼다"] = function()
+  local function req(item, inventory)
+    return { { id = { name = item }, items = { in_inventory = { { inventory = inventory, stack = 0 } } } } }
+  end
+  local ents = {
+    { name = "locomotive", items = req("nuclear-fuel", 1) },
+    { name = "cargo-wagon", items = req("nuclear-fuel", 1) },
+    { name = "locomotive", items = req("iron-plate", 2) },
+    { name = "locomotive" },
+  }
+  lu.assertEquals(station.refuel(ents, "coal", 50), 1)
+  lu.assertEquals(ents[1].items[1].id.name, "coal")
+  lu.assertEquals(ents[1].items[1].items.in_inventory[1].count, 50)
+  lu.assertEquals(ents[2].items[1].id.name, "nuclear-fuel")
+  lu.assertEquals(ents[3].items[1].id.name, "iron-plate")
+  lu.assertNil(ents[4].items)
+end

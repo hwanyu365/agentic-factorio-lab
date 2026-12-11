@@ -1,6 +1,7 @@
 local catalog = require("core.bp_catalog")
 local outpost = require("core.outpost")
 local outposts = require("adapter.outpost")
+local station = require("core.station")
 
 local M = {}
 
@@ -10,7 +11,7 @@ function M.import(stack, key)
   return stack.import_stack(e.string) == 0
 end
 
-function M.give_book(stack, keys, label)
+function M.give_book(stack, keys, label, fuel)
   stack.set_stack({ name = "blueprint-book" })
   stack.label = label
   local inv = stack.get_inventory(defines.inventory.item_main)
@@ -21,6 +22,10 @@ function M.give_book(stack, keys, label)
       n = n + 1
       inv.insert({ name = "blueprint" })
       inv[n].import_stack(e.string)
+      if fuel and e.kind == "train" then
+        local ents = inv[n].get_blueprint_entities()
+        if station.refuel(ents, fuel, prototypes.item[fuel].stack_size) > 0 then inv[n].set_blueprint_entities(ents) end
+      end
     end
   end
   return n
