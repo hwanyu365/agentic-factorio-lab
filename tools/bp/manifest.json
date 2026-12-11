@@ -1,0 +1,11 @@
+[
+  {"key": "mine_iron_cbb", "kind": "mining", "variant": "iron-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Mining", "label": "Iron Ore Mining Base"},
+  {"key": "mine_copper_cbb", "kind": "mining", "variant": "copper-ore", "page": "-NnwKfmYBonMAPum74-h", "book": "Mining", "label": "Copper Ore Mining Base"},
+  {"key": "mine_coal_cbb", "kind": "mining", "variant": "coal", "page": "-NnwKfmYBonMAPum74-h", "book": "Mining", "label": "Coal Mining Base"},
+  {"key": "mine_stone_cbb", "kind": "mining", "variant": "stone", "page": "-NnwKfmYBonMAPum74-h", "book": "Mining", "label": "Stone Mining Base"},
+  {"key": "mixed_empty", "kind": "city_cell", "variant": "empty", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "Empty Block"},
+  {"key": "mixed_6car_1st", "kind": "city_cell", "variant": "station", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "6 Car 1 Station"},
+  {"key": "mixed_3car_3st", "kind": "city_cell", "variant": "station", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "3 Car 3 Stations"},
+  {"key": "mixed_straight", "kind": "city_line", "variant": "straight", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "Straight"},
+  {"key": "mixed_uturn", "kind": "city_line", "variant": "uturn", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Mixed Elev. Cityblock", "label": "U-Turn"}
+]
