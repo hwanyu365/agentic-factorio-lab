@@ -59,6 +59,13 @@ function M.clearable(type, cliffs)
   return CLEARABLE[type] == true
 end
 
+local REMOVABLE = { tree = true, ["simple-entity"] = true }
+
+function M.removable(type, cliffs)
+  if type == "cliff" then return cliffs == true end
+  return REMOVABLE[type] == true
+end
+
 function M.unload_for(name, unloads)
   local want = "Main Base " .. name
   for _, e in ipairs(unloads) do

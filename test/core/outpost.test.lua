@@ -108,3 +108,15 @@ TestOutpost["test TC#743 치울 수 있는 건물과 막는 건물을 가르고 
   lu.assertTrue(outpost.clearable("cliff", true))
 end
 
+TestOutpost["test TC#751 유령과 겹치면 나무·바위에 철거를 지시하고 절벽은 폭약 연구 뒤에만이다"] = function()
+  for _, cliffs in ipairs({ false, true }) do
+    lu.assertTrue(outpost.removable("tree", cliffs))
+    lu.assertTrue(outpost.removable("simple-entity", cliffs))
+    for _, t in ipairs({ "resource", "character", "entity-ghost", "container", "corpse", "item-entity" }) do
+      lu.assertFalse(outpost.removable(t, cliffs), t)
+    end
+  end
+  lu.assertFalse(outpost.removable("cliff", false))
+  lu.assertTrue(outpost.removable("cliff", true))
+end
+
