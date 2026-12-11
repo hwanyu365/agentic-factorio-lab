@@ -66,7 +66,16 @@ local function blocked(surface, a, b)
   for _, t in ipairs(surface.find_tiles_filtered({ area = box, collision_mask = "water_tile" })) do
     out[t.position.x .. "," .. t.position.y] = true
   end
-  return out
+  -- 건물은 경로가 지나는 칸만 처음 물을 때 찾는다 → 넓은 상자의 건물을 모두 읽으면 성 하나가 통째로 들어온다.
+  return setmetatable(out, { __index = function(t, k)
+    local x, y = k:match("^(-?%d+),(-?%d+)$")
+    local hit = false
+    for _, e in ipairs(surface.find_entities_filtered({ area = { { x + 0.1, y + 0.1 }, { x + 0.9, y + 0.9 } } })) do
+      if trunk.solid(e.type, e.type == "entity-ghost" and e.ghost_type or nil) then hit = true break end
+    end
+    t[k] = hit
+    return hit
+  end })
 end
 
 local SUPPLY = "Mining Base Supply"
@@ -129,28 +138,24 @@ function M.plan_port(surface, start, again, plates)
     if not r then return nil, { code = "trunk_no_route" } end
     return { route = r, goal = again }
   end
-  local goals, used = {}, {}
-  for _, entry in ipairs(catalog.list("unload")) do
-    local s = shape(entry)
-    for _, stop_bp in ipairs(entry.info.stops) do
-      for _, stop in ipairs(find_stops(surface, nil, stop_bp.name)) do
-        for _, g in ipairs(world_ports(s, stop_bp, stop)) do
-          goals[#goals + 1] = g
-          if taken(surface, g) then
-            local f = trunk.front(g)
-            used[f.x .. "," .. f.y] = true
-          end
-        end
-      end
-    end
-  end
-  for _, g in ipairs(plates and storage.plate_ports and storage.plate_ports[surface.index] or {}) do
-    goals[#goals + 1] = g
+  local unload, loads, used = {}, {}, {}
+  local function add(list, g)
+    list[#list + 1] = g
     if taken(surface, g) then
       local f = trunk.front(g)
       used[f.x .. "," .. f.y] = true
     end
   end
+  for _, entry in ipairs(catalog.list("unload")) do
+    local s = shape(entry)
+    for _, stop_bp in ipairs(entry.info.stops) do
+      for _, stop in ipairs(find_stops(surface, nil, stop_bp.name)) do
+        for _, g in ipairs(world_ports(s, stop_bp, stop)) do add(unload, g) end
+      end
+    end
+  end
+  for _, g in ipairs(plates and storage.plate_ports and storage.plate_ports[surface.index] or {}) do add(loads, g) end
+  local goals = trunk.goals(unload, loads, used)
   if #goals == 0 then return nil, { code = "trunk_no_unload" } end
   if #trunk.free(goals, used) == 0 then return nil, { code = "trunk_unload_full" } end
   local r, goal = trunk.pick(start, goals, used, pieces(), function(g) return blocked(surface, start, g) end)

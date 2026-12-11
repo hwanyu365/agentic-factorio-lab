@@ -85,9 +85,13 @@ end
 TestTrunk["test TC#650 맞지 않는 배치와 모두 막힌 배치는 nil, 일부 막히면 다른 모양"] = function()
   local P = pieces()
   local s = { x = 0, y = 0, dir = 8 }
-  lu.assertNil(trunk.route(s, { x = 2, y = 500, dir = 0 }, P, {}))
   lu.assertNil(trunk.route(s, { x = 0, y = 501, dir = 0 }, P, {}))
-  lu.assertNil(trunk.route(s, { x = 0, y = -500, dir = 8 }, P, {}))
+  lu.assertNil(trunk.route(s, { x = 1, y = 500, dir = 0 }, P, {}))
+  for _, g in ipairs({ { x = 2, y = 500, dir = 0 }, { x = 0, y = -500, dir = 8 } }) do
+    local r = trunk.route(s, g, P, {})
+    lu.assertNotNil(r, g.x .. "," .. g.y)
+    lu.assertEquals(open_ends(r, P), expect(s, g), g.x .. "," .. g.y)
+  end
   local all = {}
   for x = -400, 400 do for y = 50, 60 do all[x .. "," .. y] = true end end
   lu.assertNil(trunk.route(s, { x = 0, y = 500, dir = 0 }, P, all))
@@ -98,6 +102,74 @@ TestTrunk["test TC#650 맞지 않는 배치와 모두 막힌 배치는 nil, 일�
   lu.assertNotNil(r)
   lu.assertEquals(open_ends(r, P), expect(s, g))
   for _, rl in ipairs(r.rails) do lu.assertNil(water[math.floor(rl.x) .. "," .. math.floor(rl.y)]) end
+end
+
+local function corners(r)
+  local n = 0
+  for _, pc in ipairs(r.pieces) do if pc.key == "trunk_corner" then n = n + 1 end end
+  return n
+end
+
+TestTrunk["test TC#767 출발 뒤쪽 출입구는 회전 3·4번으로 잇고, 회전 2번 이하 경로가 있으면 그것을 고른다"] = function()
+  local P = pieces()
+  local s = { x = 0, y = 0, dir = 12 }
+  for _, g in ipairs({ { x = -800, y = 300, dir = 8 }, { x = -400, y = 600, dir = 8 } }) do
+    local r = trunk.route(s, g, P, {})
+    lu.assertNotNil(r, g.x .. "," .. g.y)
+    lu.assertEquals(corners(r), 3)
+    lu.assertEquals(open_ends(r, P), expect(s, g), g.x .. "," .. g.y)
+  end
+  local up = { x = 0, y = 0, dir = 0 }
+  local g4 = { x = -400, y = 600, dir = 8 }
+  local r4 = trunk.route(up, g4, P, {})
+  lu.assertNotNil(r4)
+  lu.assertEquals(corners(r4), 4)
+  lu.assertEquals(open_ends(r4, P), expect(up, g4))
+  local down = { x = 0, y = 0, dir = 8 }
+  lu.assertEquals(corners(trunk.route(down, { x = 0, y = 500, dir = 0 }, P, {})), 0)
+  lu.assertEquals(corners(trunk.route(down, { x = 300, y = 400, dir = 12 }, P, {})), 1)
+  lu.assertEquals(corners(trunk.route(down, { x = 300, y = -100, dir = 8 }, P, {})), 2)
+end
+
+TestTrunk["test TC#769 U자 구간이 막히면 더 넓게 돌아가는 경로를 고른다"] = function()
+  local P = pieces()
+  local up = { x = 0, y = 0, dir = 0 }
+  local g = { x = -400, y = 600, dir = 8 }
+  local base = trunk.route(up, g, P, {})
+  local wall = {}
+  for x = g.x + 92, up.x - 92 do
+    for y = 100, 500 do wall[x .. "," .. y] = true end
+  end
+  local r = trunk.route(up, g, P, wall)
+  lu.assertNotNil(r)
+  lu.assertTrue(r.length > base.length)
+  lu.assertEquals(open_ends(r, P), expect(up, g))
+  for _, rl in ipairs(r.rails) do lu.assertNil(wall[math.floor(rl.x) .. "," .. math.floor(rl.y)]) end
+end
+
+TestTrunk["test TC#770 간선 경로를 막는 것은 지나갈 수 있는 종류 밖의 건물과 그 유령이다"] = function()
+  local pass = {
+    "tree", "simple-entity", "resource", "cliff", "fish", "character",
+    "straight-rail", "curved-rail-a", "rail-signal", "rail-chain-signal", "item-entity",
+  }
+  for _, t in ipairs(pass) do
+    lu.assertFalse(trunk.solid(t), t)
+    lu.assertFalse(trunk.solid("entity-ghost", t), "ghost " .. t)
+  end
+  local solid = { "assembling-machine", "storage-tank", "pipe", "electric-pole", "wall", "train-stop", "container" }
+  for _, t in ipairs(solid) do
+    lu.assertTrue(trunk.solid(t), t)
+    lu.assertTrue(trunk.solid("entity-ghost", t), "ghost " .. t)
+  end
+end
+
+TestTrunk["test TC#766 빈 판 적재 칸 출입구가 있으면 그 출입구만 고를 대상이다"] = function()
+  local u1, u2 = { x = 0, y = 500, dir = 0 }, { x = 0, y = 900, dir = 8 }
+  local p1 = { x = -300, y = 400, dir = 8 }
+  lu.assertEquals(trunk.goals({ u1, u2 }, { p1 }, {}), { p1 })
+  local f = trunk.front(p1)
+  lu.assertEquals(trunk.goals({ u1, u2 }, { p1 }, { [f.x .. "," .. f.y] = true }), { u1, u2, p1 })
+  lu.assertEquals(trunk.goals({ u1, u2 }, {}, {}), { u1, u2 })
 end
 
 TestTrunk["test TC#700 앞자리가 막힌 출입구는 건너뛰고 남은 출입구 가운데 가장 짧은 경로를 고른다"] = function()
@@ -116,7 +188,7 @@ TestTrunk["test TC#700 앞자리가 막힌 출입구는 건너뛰고 남은 출�
   lu.assertEquals(trunk.free({ far, near }, { [front.x .. "," .. front.y] = true }), { far })
   lu.assertEquals(trunk.free({ near }, { [front.x .. "," .. front.y] = true }), {})
   local water = {}
-  for y = 200, 300 do for x = -10, 10 do water[x .. "," .. y] = true end end
+  for y = 200, 300 do for x = -500, 500 do water[x .. "," .. y] = true end end
   local seen = {}
   local function per_goal(g)
     seen[#seen + 1] = g
