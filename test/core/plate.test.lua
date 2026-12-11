@@ -1,0 +1,31 @@
+local lu = require("luaunit")
+local plate = require("core.plate")
+local outpost = require("core.outpost")
+
+TestPlate = {}
+
+TestPlate["test TC#705 판 차례는 철판 구리판 강철판 돌 벽돌이고 하역이 있는 판을 건너뛰며 모두 있으면 철판이다"] = function()
+  lu.assertEquals(plate.ORDER, { "iron-plate", "copper-plate", "steel-plate", "stone-brick" })
+  lu.assertEquals(plate.next({}), "iron-plate")
+  lu.assertEquals(plate.next({ ["iron-plate"] = true }), "copper-plate")
+  lu.assertEquals(plate.next({ ["iron-plate"] = true, ["copper-plate"] = true }), "steel-plate")
+  lu.assertEquals(plate.next({ ["iron-plate"] = true, ["steel-plate"] = true }), "copper-plate")
+  local all = {}
+  for _, p in ipairs(plate.ORDER) do all[p] = true end
+  lu.assertEquals(plate.next(all), "iron-plate")
+end
+
+
+TestPlate["test TC#706 조각 정거장을 칸 정거장에 맞추면 돌린 조각 정거장이 칸 정거장 자리에 온다"] = function()
+  local piece = { x = -759, y = 3, dir = 12 }
+  for _, case in ipairs({
+    { stop = { x = 89, y = 171, dir = 4 }, dir = 8 },
+    { stop = { x = 10, y = -20, dir = 12 }, dir = 0 },
+    { stop = { x = 5, y = 7, dir = 0 }, dir = 4 },
+  }) do
+    local at = plate.align(piece, case.stop)
+    lu.assertEquals(at.dir, case.dir)
+    local x, y = outpost.rotate(piece.x, piece.y, at.dir)
+    lu.assertEquals({ at.x + x, at.y + y }, { case.stop.x, case.stop.y })
+  end
+end

@@ -22,6 +22,7 @@ return {
       x = 141.5,
       y = -8.5,
     },
+    params = {},
     schedule = {},
     stops = {},
   },

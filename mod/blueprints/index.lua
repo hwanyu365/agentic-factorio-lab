@@ -44,6 +44,10 @@ return {
     rails_hyper_uturn = require("blueprints.rails_hyper_uturn"),
     rails_exit_mr = require("blueprints.rails_exit_mr"),
     rails_entry_lm = require("blueprints.rails_entry_lm"),
+    plate_unload_iron = require("blueprints.plate_unload_iron"),
+    plate_unload_copper = require("blueprints.plate_unload_copper"),
+    plate_unload_steel = require("blueprints.plate_unload_steel"),
+    plate_unload_stone = require("blueprints.plate_unload_stone"),
   },
   order = {
     "mine_iron_cbb",
@@ -90,5 +94,9 @@ return {
     "rails_hyper_uturn",
     "rails_exit_mr",
     "rails_entry_lm",
+    "plate_unload_iron",
+    "plate_unload_copper",
+    "plate_unload_steel",
+    "plate_unload_stone",
   },
 }

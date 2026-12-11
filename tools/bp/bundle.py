@@ -5,6 +5,7 @@
 """
 import base64
 import json
+import re
 import os
 import sys
 import zlib
@@ -94,6 +95,19 @@ def strip_trains(bp):
         bp["wires"] = [[remap[w[0]], w[1], remap[w[2]], w[3]] for w in bp["wires"] if w[0] in remap and w[2] in remap]
 
 
+PARAM = re.compile(r"parameter-[0-9]+")
+
+
+def fill(v, params):
+    if isinstance(v, str):
+        return PARAM.sub(lambda m: params.get(m.group(0), m.group(0)), v)
+    if isinstance(v, list):
+        return [fill(x, params) for x in v]
+    if isinstance(v, dict):
+        return {k: fill(x, params) for k, x in v.items()}
+    return v
+
+
 def info(bp):
     ents = bp.get("entities", []) or []
     xs = [e["position"]["x"] for e in ents]
@@ -114,6 +128,7 @@ def info(bp):
             for e in ents if e["name"] in ("electric-mining-drill", "big-mining-drill", "burner-mining-drill")
         ],
         "ends": rail_ends(ents),
+        "params": sorted(set(PARAM.findall(json.dumps(ents)))),
         "schedule": [
             r.get("station", "")
             for s in bp.get("schedules", []) or [] for r in (s.get("schedule", {}).get("records", []) or [])
@@ -161,6 +176,8 @@ def main():
         obj = find(page["_book"], m["book"], m["label"], m.get("nth"))
         if m["kind"] != "train":
             strip_trains(obj["blueprint"])
+        if "params" in m:
+            obj = {"blueprint": fill({k: v for k, v in obj["blueprint"].items() if k != "parameters"}, m["params"])}
         entry = {
             "key": m["key"], "kind": m["kind"], "label": m["label"], "variant": m.get("variant", ""),
             "source": {"title": page["title"], "url": "https://factorioprints.com/view/" + m["page"]},

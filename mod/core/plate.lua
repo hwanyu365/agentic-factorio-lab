@@ -1,0 +1,25 @@
+local M = {}
+
+M.ORDER = { "iron-plate", "copper-plate", "steel-plate", "stone-brick" }
+
+function M.next(taken)
+  for _, p in ipairs(M.ORDER) do
+    if not taken[p] then return p end
+  end
+  return M.ORDER[1]
+end
+
+local function rotate(x, y, dir)
+  if dir == 4 then return -y, x end
+  if dir == 8 then return -x, -y end
+  if dir == 12 then return y, -x end
+  return x, y
+end
+
+function M.align(piece_stop, stop)
+  local dir = (stop.dir - piece_stop.dir) % 16
+  local x, y = rotate(piece_stop.x, piece_stop.y, dir)
+  return { x = stop.x - x, y = stop.y - y, dir = dir }
+end
+
+return M

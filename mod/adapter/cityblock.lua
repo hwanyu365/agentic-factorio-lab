@@ -116,7 +116,7 @@ local function world_set(key, cell)
   return out
 end
 
-function M.station(player, surface, area, purpose)
+function M.cell(surface, area)
   local grid = grids()[surface.index]
   if not grid then return nil, { code = "city_no_grid" } end
   local sh = shape(M.EMPTY)
@@ -124,6 +124,12 @@ function M.station(player, surface, area, purpose)
   local mid = { x = (area.left_top.x + area.right_bottom.x) / 2, y = (area.left_top.y + area.right_bottom.y) / 2 }
   local cell = cityblock.cell_at(grid, sh.size, q, mid)
   if not cell then return nil, { code = "city_no_cell" } end
+  return cell, grid
+end
+
+function M.station(player, surface, area, purpose)
+  local cell, err = M.cell(surface, area)
+  if not cell then return nil, err end
   local key = M.STATIONS[purpose]
   local new = world_set(key, cell)
   for k, e in pairs(world_set(cell.key or M.EMPTY, cell)) do

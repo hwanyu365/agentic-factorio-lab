@@ -14,6 +14,7 @@ return {
       x = -353,
       y = 238.21875,
     },
+    params = {},
     schedule = {
       "Copper Ore",
       "Main Base Copper Ore",

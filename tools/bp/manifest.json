@@ -42,5 +42,9 @@
   {"key": "rails_hyper_straight", "kind": "city_trunk", "variant": "straight", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "]Hyper- modular", "label": "[virtual-signal=shape-cross] Straight"},
   {"key": "rails_hyper_uturn", "kind": "city_trunk", "variant": "uturn", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "]Hyper- modular", "label": "[virtual-signal=shape-cross] U-Turn"},
   {"key": "rails_exit_mr", "kind": "city_trunk", "variant": "exit", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Ground Entry/Exit", "label": "[virtual-signal=shape-cross]Exit MR"},
-  {"key": "rails_entry_lm", "kind": "city_trunk", "variant": "entry", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Ground Entry/Exit", "label": "[virtual-signal=shape-cross]Entry LM"}
+  {"key": "rails_entry_lm", "kind": "city_trunk", "variant": "entry", "page": "-MFIYLSH60wmZ-pNvcL_", "book": "Ground Entry/Exit", "label": "[virtual-signal=shape-cross]Entry LM"},
+  {"key": "plate_unload_iron", "kind": "plate_unload", "variant": "iron-plate", "page": "-OBMVXEGc7VfjNXQtso4", "book": "Stations", "label": "Item requester 4", "params": {"parameter-0": "iron-plate"}},
+  {"key": "plate_unload_copper", "kind": "plate_unload", "variant": "copper-plate", "page": "-OBMVXEGc7VfjNXQtso4", "book": "Stations", "label": "Item requester 4", "params": {"parameter-0": "copper-plate"}},
+  {"key": "plate_unload_steel", "kind": "plate_unload", "variant": "steel-plate", "page": "-OBMVXEGc7VfjNXQtso4", "book": "Stations", "label": "Item requester 4", "params": {"parameter-0": "steel-plate"}},
+  {"key": "plate_unload_stone", "kind": "plate_unload", "variant": "stone-brick", "page": "-OBMVXEGc7VfjNXQtso4", "book": "Stations", "label": "Item requester 4", "params": {"parameter-0": "stone-brick"}}
 ]

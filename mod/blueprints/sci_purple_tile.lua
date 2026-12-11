@@ -20,6 +20,7 @@ return {
       x = -16,
       y = -9,
     },
+    params = {},
     schedule = {},
     stops = {},
   },

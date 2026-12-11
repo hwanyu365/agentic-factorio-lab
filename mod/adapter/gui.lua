@@ -201,6 +201,10 @@ local function progress_tab(pane, r)
     type = "button", name = "afl-pick-city-st3",
     caption = { "afl-gui.pick-city-st3" }, tooltip = { "afl-gui.pick-city-st3-tip" },
   })
+  cityrow.add({
+    type = "button", name = "afl-pick-plate-unload",
+    caption = { "afl-gui.pick-plate-unload" }, tooltip = { "afl-gui.pick-plate-unload-tip" },
+  })
   local wallrow = line_row(flow)
   wallrow.add({
     type = "button", name = "afl-city-wall", caption = { "afl-gui.city-wall" }, tooltip = { "afl-gui.city-wall-tip" },
