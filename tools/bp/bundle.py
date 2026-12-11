@@ -76,7 +76,7 @@ def lua(v, ind=""):
     if isinstance(v, (int, float)):
         return repr(v)
     if isinstance(v, str):
-        return json.dumps(v, ensure_ascii=False)
+        return '"' + "".join(c if c.isprintable() and c not in '"\\' else "".join("\\%03d" % b for b in c.encode("utf-8")) for c in v) + '"'
     if isinstance(v, list):
         if not v:
             return "{}"
@@ -108,8 +108,8 @@ def main():
             f.write("return " + lua(entry) + "\n")
         keys.append(m["key"])
     with open(os.path.join(OUT, "index.lua"), "w", encoding="utf-8", newline="\n") as f:
-        f.write("return {\n" + "".join('  %s = require("blueprints.%s"),\n' % (k, k) for k in keys)
-                + "  order = " + lua(keys, "  ") + ",\n}\n")
+        f.write("return {\n  entries = {\n" + "".join('    %s = require("blueprints.%s"),\n' % (k, k) for k in keys)
+                + "  },\n  order = " + lua(keys, "  ") + ",\n}\n")
     print("bundled", len(keys))
 
 

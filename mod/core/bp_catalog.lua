@@ -3,14 +3,13 @@ local index = require("blueprints.index")
 local M = {}
 
 function M.get(key)
-  if key == "order" then return nil end
-  return index[key]
+  return index.entries[key]
 end
 
 function M.list(kind)
   local out = {}
   for _, key in ipairs(index.order) do
-    if index[key].kind == kind then out[#out + 1] = index[key] end
+    if index.entries[key].kind == kind then out[#out + 1] = index.entries[key] end
   end
   return out
 end
