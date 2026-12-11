@@ -1,0 +1,82 @@
+local lu = require("luaunit")
+local smelt = require("core.smelt")
+local catalog = require("core.bp_catalog")
+local outpost = require("core.outpost")
+
+TestSmelt = {}
+
+local function pairs_of(name)
+  return smelt.pair(name, catalog.list("smelt"), catalog.list("unload"))
+end
+
+TestSmelt["test TC#674 책 칸 좌표로 하역 칸과 제련 칸의 짝을 찾는다"] = function()
+  lu.assertEquals(smelt.cell("(x-2,y5) Steel Plate"), { x = -2, y = 5 })
+  lu.assertEquals(smelt.cell("(x3,y-4) Iron Ore Unload Station"), { x = 3, y = -4 })
+  lu.assertNil(smelt.cell("Iron Ore Mining Base"))
+  lu.assertNil(smelt.cell("Straight (x1,y2)"))
+
+  local want = {
+    ["Main Base Iron Ore"] = { "smelt_iron_cbb", "unload_iron_east_cbb" },
+    ["Main Base Copper Ore"] = { "smelt_copper_cbb", "unload_copper_cbb" },
+    ["Main Base Stone"] = { "smelt_stone_cbb", "unload_stone_cbb" },
+  }
+  for name, keys in pairs(want) do
+    local p = pairs_of(name)
+    lu.assertNotNil(p, name)
+    lu.assertEquals({ p.smelt.key, p.unload.key }, keys, name)
+    local a, b = smelt.cell(p.smelt.label), smelt.cell(p.unload.label)
+    lu.assertEquals(a.y, b.y, name)
+    lu.assertEquals(math.abs(a.x - b.x), 1, name)
+  end
+  lu.assertNil(pairs_of("Main Base Coal"))
+  lu.assertNil(pairs_of("Iron Ore"))
+end
+
+TestSmelt["test TC#674 같은 줄 바로 옆 칸이 아니면 짝이 아니다"] = function()
+  local s = { key = "s", label = "(x-2,y5) S", info = { stops = {} } }
+  local far = { key = "u1", label = "(x-4,y5) U", info = { stops = { { name = "N", x = 1, y = 1, dir = 0 } } } }
+  local row = { key = "u2", label = "(x-1,y4) U", info = { stops = { { name = "N", x = 1, y = 1, dir = 0 } } } }
+  local other = { key = "u3", label = "(x-1,y5) U", info = { stops = { { name = "M", x = 1, y = 1, dir = 0 } } } }
+  lu.assertNil(smelt.pair("N", { s }, { far, row, other }))
+  local ok = { key = "u4", label = "(x-3,y5) U", info = { stops = { { name = "N", x = 1, y = 1, dir = 0 } } } }
+  lu.assertEquals(smelt.pair("N", { s }, { far, row, ok }).unload.key, "u4")
+end
+
+TestSmelt["test TC#675 짝 정거장을 돌린 만큼 제련 칸도 돈다"] = function()
+  local center, scell = { x = 50, y = 50 }, { x = -2, y = 5 }
+  local stop, ucell = { x = 19, y = 71, dir = 8 }, { x = -3, y = 5 }
+  local book = { x = -300 + 19, y = 500 + 71, dir = 8 }
+  lu.assertEquals(smelt.plan(center, scell, stop, ucell, book), { x = -150, y = 550, dir = 0 })
+  for _, rot in ipairs({ 4, 8, 12 }) do
+    local w = { x = 7, y = -3, dir = (8 + rot) % 16 }
+    local got = smelt.plan(center, scell, stop, ucell, w)
+    local dx, dy = outpost.rotate(-150 - book.x, 550 - book.y, rot)
+    lu.assertEquals(got, { x = w.x + dx, y = w.y + dy, dir = rot }, rot)
+  end
+end
+
+TestSmelt["test TC#676 서쪽형 철광석 하역 칸 옆 철판 칸은 동쪽 옆 칸에 180° 돌아 놓인다"] = function()
+  local p = pairs_of("Main Base Iron Ore")
+  local west = catalog.get("unload_iron_cbb").info.stops[1]
+  local stop = p.unload.info.stops[1]
+  local got = smelt.plan({ x = 50, y = 50 }, smelt.cell(p.smelt.label), stop, smelt.cell(p.unload.label),
+    { x = west.x, y = west.y, dir = west.dir })
+  lu.assertEquals(got, { x = 150, y = 50, dir = 8 })
+end
+
+TestSmelt["test TC#678 제련 칸은 100칸 절대 맞춤 전기로 칸이고 하역 칸·열차 책에 든다"] = function()
+  local list = catalog.list("smelt")
+  local keys = {}
+  for _, e in ipairs(list) do
+    keys[#keys + 1] = e.key
+    lu.assertEquals({ e.info.snap.w, e.info.snap.h, e.info.snap.absolute }, { 100, 100, true }, e.key)
+    lu.assertEquals(#e.info.stops, 0, e.key)
+    lu.assertTrue((e.info.counts["electric-furnace"] or 0) > 0, e.key)
+  end
+  lu.assertEquals(keys, { "smelt_iron_cbb", "smelt_steel_cbb", "smelt_copper_cbb", "smelt_stone_cbb" })
+  local book = {}
+  for _, k in ipairs(smelt.BOOK) do book[k] = true end
+  for _, k in ipairs(keys) do lu.assertTrue(book[k], k) end
+  for _, e in ipairs(catalog.list("unload")) do lu.assertTrue(book[e.key], e.key) end
+  for _, e in ipairs(catalog.list("train")) do lu.assertTrue(book[e.key], e.key) end
+end

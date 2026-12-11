@@ -183,6 +183,10 @@ local function progress_tab(pane, r)
     type = "button", name = "afl-pick-trunk",
     caption = { "afl-gui.pick-trunk" }, tooltip = { "afl-gui.pick-trunk-tip" },
   })
+  mine.add({
+    type = "button", name = "afl-pick-smelt",
+    caption = { "afl-gui.pick-smelt" }, tooltip = { "afl-gui.pick-smelt-tip" },
+  })
   local cityrow = line_row(flow)
   primary(cityrow, "afl-pick-city", { "afl-gui.pick-city" }, { "afl-gui.pick-city-tip" })
   cityrow.add({

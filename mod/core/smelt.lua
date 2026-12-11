@@ -1,0 +1,47 @@
+local trunk = require("core.trunk")
+
+local M = {}
+
+local CELL = 100
+
+M.BOOK = {
+  "unload_iron_cbb", "unload_iron_east_cbb", "unload_copper_cbb", "unload_coal_cbb", "unload_stone_cbb",
+  "smelt_iron_cbb", "smelt_steel_cbb", "smelt_copper_cbb", "smelt_stone_cbb",
+  "train_iron_cbb", "train_copper_cbb", "train_coal_cbb", "train_stone_cbb",
+}
+
+function M.cell(label)
+  local x, y = (label or ""):match("^%((x%-?%d+),(y%-?%d+)%)")
+  if not x then return nil end
+  return { x = tonumber(x:sub(2)), y = tonumber(y:sub(2)) }
+end
+
+local function stop_named(entry, name)
+  for _, s in ipairs(entry.info.stops) do
+    if s.name == name then return s end
+  end
+  return nil
+end
+
+function M.pair(stop_name, smelts, unloads)
+  for _, s in ipairs(smelts) do
+    local a = M.cell(s.label)
+    for _, u in ipairs(unloads) do
+      local b = M.cell(u.label)
+      if a and b and a.y == b.y and math.abs(a.x - b.x) == 1 and stop_named(u, stop_name) then
+        return { smelt = s, unload = u, stop = stop_named(u, stop_name) }
+      end
+    end
+  end
+  return nil
+end
+
+function M.plan(smelt_center, smelt_cell, unload_stop, unload_cell, stop_world)
+  local center = { x = smelt_cell.x * CELL + smelt_center.x, y = smelt_cell.y * CELL + smelt_center.y }
+  local stop = {
+    x = unload_cell.x * CELL + unload_stop.x, y = unload_cell.y * CELL + unload_stop.y, dir = unload_stop.dir,
+  }
+  return trunk.locate(center, stop, stop_world)
+end
+
+return M
