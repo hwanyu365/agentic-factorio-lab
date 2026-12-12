@@ -23,6 +23,7 @@ local smelts = require("adapter.smelt")
 local plates = require("adapter.plate")
 local solars = require("adapter.solar")
 local sciences = require("adapter.science")
+local sciencebelts = require("adapter.sciencebelt")
 local smelt_core = require("core.smelt")
 local cities = require("adapter.cityblock")
 local bp = require("adapter.bp")
@@ -1473,10 +1474,25 @@ local function science_fluids(player, surface)
   }) end
 end
 
+local function science_belts(player, surface)
+  local f = sciencebelts.feed(player, surface)
+  local seen, icons = {}, {}
+  for _, item in ipairs(f.missing) do
+    if not seen[item] then
+      seen[item] = true
+      icons[#icons + 1] = "[item=" .. item .. "]"
+    end
+  end
+  if f.fed + f.lost + #icons > 0 then
+    notify(player, nil, { code = "science_belt", fed = f.fed, lost = f.lost, items = table.concat(icons, " ") })
+  end
+end
+
 function RUN.plate_unload(player, surface, area)
   local r, err = plates.unload(player, surface, area)
   notify(player, "rail_msg", r and { code = "plate_unload_placed", item = r.icon, missing = r.missing } or err)
   if r and r.icon:find("^%[fluid=") then science_fluids(player, surface) end
+  if r and r.icon:find("^%[item=") then science_belts(player, surface) end
   return r ~= nil
 end
 
@@ -1526,7 +1542,10 @@ function RUN.science(player, surface, area)
     end
     notify(player, nil, { code = "science_lacking", items = table.concat(icons, " ") })
   end
-  if r then science_fluids(player, surface) end
+  if r then
+    science_fluids(player, surface)
+    science_belts(player, surface)
+  end
   return r ~= nil
 end
 

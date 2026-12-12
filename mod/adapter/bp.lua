@@ -137,7 +137,7 @@ function M.place_counted(string, surface, player, at, center)
   end
   -- 격자 맞춤이 없는 청사진은 게임이 건물을 칸에 맞추느라 자리를 조금 옮길 수 있다.
   local d = outpost.shift(want, got)
-  return M.count(surface, ents, { x = at.x + d.x, y = at.y + d.y, dir = at.dir }, center), #ents
+  return M.count(surface, ents, { x = at.x + d.x, y = at.y + d.y, dir = at.dir }, center), #ents, d
 end
 
 function M.absent(surface, ents, at, center)

@@ -6,6 +6,7 @@ return {
         items = {
           "logistic-science-pack",
         },
+        n = 1,
         name = "underground-belt",
         out = true,
         x = -4,
@@ -16,6 +17,7 @@ return {
         items = {
           "electronic-circuit",
         },
+        n = 3,
         name = "underground-belt",
         out = false,
         x = 2,
@@ -26,6 +28,7 @@ return {
         items = {
           "iron-plate",
         },
+        n = 5,
         name = "underground-belt",
         out = false,
         x = 7,

@@ -113,6 +113,7 @@ local PARAMS = {
   science_unpowered = { "cells", "modules", "labs", "short", "placed", "failed", "unpowered" },
   science_lacking = { "items" },
   science_fluid = { "fed", "lost", "pumps", "unpowered" },
+  science_belt = { "fed", "lost", "items" },
   science_no_cell = {},
   science_no_target = {},
   city_no_cell = {},

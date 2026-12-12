@@ -98,3 +98,94 @@ TestBeltroute["test TC#778 두 품목 입력은 합류 칸에 양옆에서 들�
   lu.assertTrue(follows(rb, { x = 2, y = -10, dir = 8 }, m.b, free, 8))
   lu.assertNil(beltroute.merge(goal, area(0, -12, 20, -3)))
 end
+
+TestBeltroute["test TC#779 벨트 끝은 다음 칸에 벨트가 없는 벨트·분배기 칸·지하 출구이고 지하 입구는 끝이 아니다"] = function()
+  local belts = {
+    { kind = "belt", x = 0.5, y = 0.5, dir = 4 }, { kind = "belt", x = 1.5, y = 0.5, dir = 4 },
+    { kind = "splitter", x = 10, y = 5.5, dir = 8 },
+    { kind = "underground", x = 20.5, y = 0.5, dir = 0, type = "input" },
+    { kind = "underground", x = 20.5, y = -4.5, dir = 0, type = "output" },
+    { kind = "belt", x = 30.5, y = 0.5, dir = 8 }, { kind = "belt", x = 30.5, y = 1.5, dir = 4 },
+  }
+  local got = beltroute.ends(belts)
+  table.sort(got, function(a, b) return a.x == b.x and a.y < b.y or a.x < b.x end)
+  lu.assertEquals(got, {
+    { x = 1, y = 0, dir = 4 }, { x = 9, y = 5, dir = 8 }, { x = 10, y = 5, dir = 8 },
+    { x = 20, y = -5, dir = 0 }, { x = 30, y = 1, dir = 4 },
+  })
+  local tiles = beltroute.tiles(belts)
+  lu.assertTrue(tiles["9,5"] and tiles["10,5"] and tiles["20,0"] and true)
+  lu.assertNil(tiles["20,-1"])
+end
+
+TestBeltroute["test TC#780 모듈 입력은 뒤 칸에 벨트가 없는 줄 맨 위만 고르고, 두 품목 입력부터 품목마다 가장 가까운 남은 출구를 배정한다"] = function()
+  local inputs = {
+    { x = 5.5, y = 0.5, dir = 8, items = { "iron-plate" } },
+    { x = 5.5, y = 20.5, dir = 8, items = { "iron-plate" } },
+    { x = 9.5, y = 0.5, dir = 8, items = { "copper-plate", "steel-plate" } },
+  }
+  local occupied = { ["5,19"] = true }
+  local tops = beltroute.tops(inputs, occupied)
+  lu.assertEquals(#tops, 2)
+  lu.assertEquals({ tops[1].x, tops[2].x }, { 5, 9 })
+  lu.assertEquals({ tops[1].y, tops[1].dir }, { 0, 8 })
+  local sources = {
+    { x = 100, y = 0, dir = 8, item = "iron-plate" }, { x = 6, y = -30, dir = 8, item = "iron-plate" },
+    { x = 9, y = -40, dir = 8, item = "copper-plate" },
+  }
+  local r = beltroute.assign(tops, sources)
+  lu.assertEquals(#r.jobs, 2)
+  lu.assertIs(r.jobs[1].source, sources[3])
+  lu.assertEquals(r.jobs[1].item, "copper-plate")
+  lu.assertIs(r.jobs[2].source, sources[2])
+  lu.assertEquals(r.jobs[2].item, "iron-plate")
+  lu.assertEquals(r.missing, { "steel-plate" })
+  local again = beltroute.assign({ tops[1], tops[1] }, { sources[2] })
+  lu.assertEquals(#again.jobs, 1)
+  lu.assertEquals(again.missing, { "iron-plate" })
+end
+
+TestBeltroute["test TC#782 칸 사이 수백 칸 경로는 목표 쪽으로 기운 탐색이라 작은 상한 안에서 찾는다"] = function()
+  local free = {}
+  for x = -5, 405 do
+    for y = -5, 405 do
+      local wall = y % 50 == 25 and (x + y) % 97 > 3
+      if not wall then free[x .. "," .. y] = true end
+    end
+  end
+  local limit = beltroute.LIMIT
+  beltroute.LIMIT = 20000
+  local ents = beltroute.route({ x = 0, y = 0, dir = 8 }, { x = 400, y = 400, dir = 8 }, free, 4, {})
+  beltroute.LIMIT = limit
+  lu.assertNotNil(ents)
+  local last = ents[#ents]
+  lu.assertEquals({ last.x, last.y, last.dir }, { 400, 399, 8 })
+end
+
+TestBeltroute["test TC#783 모듈 입력 자리는 표 행의 엔티티 번호로 찾은 게임 청사진 건물 자리·방향이고 출력 행은 뺀다"] = function()
+  local rows = {
+    { n = 7, x = 0.5, y = 14.5, dir = 0, items = { "copper-plate" }, out = false },
+    { n = 9, x = 3.5, y = 0.5, dir = 0, items = { "automation-science-pack" }, out = true },
+    { n = 99, x = 1.5, y = 1.5, dir = 0, items = { "iron-plate" }, out = false },
+  }
+  local ents = {
+    { entity_number = 9, name = "fast-transport-belt", position = { x = 3.5, y = -7.5 }, direction = 0 },
+    { entity_number = 7, name = "fast-transport-belt", position = { x = -8, y = 7 }, direction = 8 },
+  }
+  local got = beltroute.inputs(rows, ents, { x = 100, y = 200 }, { x = 1, y = 2 })
+  lu.assertEquals(got, { { x = 91, y = 205, dir = 8, items = { "copper-plate" } } })
+end
+
+TestBeltroute["test TC#784 입력 뒤 표시 칸 너머에 같은 방향 벨트가 있으면 이음 칸이고, 아니면 이음 칸이 아니다"] = function()
+  local inputs = {
+    { x = 5, y = 10, dir = 0, items = { "copper-plate" } },
+    { x = 5, y = 26, dir = 0, items = { "copper-plate" } },
+    { x = 9, y = 10, dir = 0, items = { "iron-plate" } },
+  }
+  local markers = { ["5,11"] = true, ["5,27"] = true, ["9,11"] = true }
+  local belts = {
+    { kind = "belt", x = 5.5, y = 12.5, dir = 0 },
+    { kind = "belt", x = 9.5, y = 12.5, dir = 4 },
+  }
+  lu.assertEquals(beltroute.joints(inputs, markers, belts), { { x = 5, y = 11, dir = 0 } })
+end

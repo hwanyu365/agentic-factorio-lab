@@ -186,5 +186,7 @@ TestBpCatalog["test TC#776 과학 모듈 벨트 표는 정수 조합기 표시�
   for _, b in ipairs(catalog.get("sci_red_tile").info.belts) do
     lu.assertEquals(b.dir % 4, 0)
     lu.assertNotNil(b.name:find("belt"))
+    lu.assertEquals(type(b.n), "number")
+    lu.assertEquals(b.n % 1, 0)
   end
 end

@@ -259,7 +259,7 @@ def belts(bp):
         d = (b.get("direction", 0) * scale) % 16
         sx, sy = step[d]
         out.append({
-            "name": b["name"], "x": b["position"]["x"], "y": b["position"]["y"], "dir": d, "items": items,
+            "name": b["name"], "n": b["entity_number"], "x": b["position"]["x"], "y": b["position"]["y"], "dir": d, "items": items,
             "out": sx * (b["position"]["x"] - cx) + sy * (b["position"]["y"] - cy) > 0,
         })
     return out
