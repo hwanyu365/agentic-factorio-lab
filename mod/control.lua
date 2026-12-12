@@ -1466,9 +1466,17 @@ function RUN.city_trunk(player, surface, area)
   return r ~= nil
 end
 
+local function science_fluids(player, surface)
+  local f = sciences.fluids(player, surface)
+  if f.fed + f.lost > 0 then notify(player, nil, {
+    code = "science_fluid", fed = f.fed, lost = f.lost, pumps = f.pumps, unpowered = f.unpowered,
+  }) end
+end
+
 function RUN.plate_unload(player, surface, area)
   local r, err = plates.unload(player, surface, area)
   notify(player, "rail_msg", r and { code = "plate_unload_placed", item = r.icon, missing = r.missing } or err)
+  if r and r.icon:find("^%[fluid=") then science_fluids(player, surface) end
   return r ~= nil
 end
 
@@ -1518,6 +1526,7 @@ function RUN.science(player, surface, area)
     end
     notify(player, nil, { code = "science_lacking", items = table.concat(icons, " ") })
   end
+  if r then science_fluids(player, surface) end
   return r ~= nil
 end
 

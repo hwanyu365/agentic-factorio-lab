@@ -237,6 +237,130 @@ local function route(outs, free, ring, net, ptgs, span)
   return best.state.start, ents
 end
 
+local function unit(a, b)
+  local dx, dy = b.x - a.x, b.y - a.y
+  local n = math.abs(dx) + math.abs(dy)
+  if n == 0 or (dx ~= 0 and dy ~= 0) then return nil end
+  local u = { dx / n, dy / n }
+  for d, st in pairs(STEP) do
+    if st[1] == u[1] and st[2] == u[2] then return d, n end
+  end
+end
+
+local function widen(b, x, y)
+  return { math.min(b[1], x), math.min(b[2], y), math.max(b[3], x), math.max(b[4], y) }
+end
+
+local function union(a, b) return widen(widen(a, b[1], b[2]), b[3], b[4]) end
+
+local function extent(b) return math.max(b[3] - b[1], b[4] - b[2]) + 1 end
+
+-- 2.x 의 관 구간은 가로·세로 크기 한계를 넘으면 유체가 흐르지 않는다 → 펌프로 구간을 나눈다.
+function M.cut(ents, start_dir, head, tail, free, limit, prefer)
+  local nodes, under = {}, false
+  for i, e in ipairs(ents) do
+    local kind = "pipe"
+    if e.name == "pipe-to-ground" then
+      kind = under and "exit" or "entry"
+      under = not under
+    end
+    nodes[i] = { x = e.x, y = e.y, kind = kind, dir = e.dir }
+  end
+  local n = #nodes
+  local path = {}
+  for _, nd in ipairs(nodes) do path[key(nd.x, nd.y)] = true end
+  local function open(x, y) return free[key(x, y)] and not path[key(x, y)] end
+  local function plan(j)
+    local a, b = nodes[j], nodes[j + 1]
+    if not b or a.kind == "entry" then return nil end
+    local d, len = unit(a, b)
+    if not d or len ~= 1 then return nil end
+    local s = STEP[d]
+    local p = { j = j, d = d }
+    if a.kind == "exit" then
+      local e_in = nodes[j - 1]
+      local ud = unit(e_in, a)
+      local nx, ny = a.x - s[1], a.y - s[2]
+      if ud ~= d or (nx == e_in.x and ny == e_in.y) or not open(nx, ny) then return nil end
+      p.back = { x = nx, y = ny }
+    else
+      local pred = nodes[j - 1] or { x = a.x - STEP[start_dir][1], y = a.y - STEP[start_dir][2], kind = "pipe" }
+      if pred.x ~= a.x - s[1] or pred.y ~= a.y - s[2] then return nil end
+      if pred.kind == "exit" and pred.dir ~= d then return nil end
+    end
+    if b.kind == "entry" then
+      local e_out = nodes[j + 2]
+      local ud = unit(b, e_out)
+      local nx, ny = b.x + s[1], b.y + s[2]
+      if ud ~= d or (nx == e_out.x and ny == e_out.y) or not open(nx, ny) then return nil end
+      p.front = { x = nx, y = ny }
+    elseif b.kind == "pipe" then
+      local succ = nodes[j + 2]
+      if not succ or succ.x ~= b.x + s[1] or succ.y ~= b.y + s[2] then return nil end
+      if succ.kind == "entry" and succ.dir ~= (d + 8) % 16 then return nil end
+    else
+      return nil
+    end
+    return p
+  end
+  local function span(j, k, extra)
+    local b = extra or { nodes[j].x, nodes[j].y, nodes[j].x, nodes[j].y }
+    for i = j, k do b = widen(b, nodes[i].x, nodes[i].y) end
+    return b
+  end
+  local cuts, last = {}, -2
+  local function find(k, extra)
+    for pass = prefer and 1 or 2, 2 do
+      for j = k - 2, math.max(last + 3, 1), -1 do
+        local p = plan(j)
+        local b = p and span(j, k, extra)
+        if b and extent(b) <= limit and (pass == 2 or prefer(nodes[j].x, nodes[j].y)) then
+          cuts[#cuts + 1] = p
+          last = j
+          return b
+        end
+      end
+    end
+  end
+  local cur = { head[1], head[2], head[3], head[4] }
+  for k = 1, n do
+    local nb = widen(cur, nodes[k].x, nodes[k].y)
+    if extent(nb) <= limit then
+      cur = nb
+    else
+      cur = find(k)
+      if not cur then return nil end
+    end
+  end
+  local whole = union(cur, tail)
+  if extent(whole) > limit then
+    whole = find(n, { tail[1], tail[2], tail[3], tail[4] })
+    if not whole then return nil end
+  end
+  local skip, out, pumps = {}, {}, {}
+  local at = {}
+  for _, p in ipairs(cuts) do
+    skip[p.j], skip[p.j + 1] = true, true
+    at[p.j] = p
+  end
+  for i, nd in ipairs(nodes) do
+    local p = at[i]
+    if p then
+      local a, b = nodes[p.j], nodes[p.j + 1]
+      if p.back then out[#out + 1] = { name = "pipe-to-ground", x = p.back.x, y = p.back.y, dir = p.d } end
+      local pump = { name = "pump", x = a.x, y = a.y, x2 = b.x, y2 = b.y, dir = (p.d + 8) % 16 }
+      out[#out + 1] = pump
+      pumps[#pumps + 1] = pump
+      if p.front then
+        out[#out + 1] = { name = "pipe-to-ground", x = p.front.x, y = p.front.y, dir = (p.d + 8) % 16 }
+      end
+    elseif not skip[i] then
+      out[#out + 1] = { name = ents[i].name, x = nd.x, y = nd.y, dir = ents[i].dir }
+    end
+  end
+  return { ents = out, pumps = pumps, tail = whole }
+end
+
 function M.feed(sources, free, ring, ptg, limit)
   local open = {}
   for k in pairs(free) do open[k] = true end

@@ -312,26 +312,9 @@ local function busy_cells(surface, lane, back, q)
   return busy
 end
 
-local function route_fluid(player, surface, cliffs, srcs, piece, corridor)
-  local goals, own, bounds = {}, {}, { math.huge, math.huge, -math.huge, -math.huge }
-  local function grow(x, y)
-    bounds = { math.min(bounds[1], x), math.min(bounds[2], y), math.max(bounds[3], x), math.max(bounds[4], y) }
-  end
-  for _, e in ipairs(piece.sh.ents) do
-    local w = outpost.place(piece.at, piece.sh.center, e.position)
-    local b = outposts.box({ name = e.name, position = w, direction = ((e.direction or 0) + piece.at.dir) % 16 })
-    box_cells({ left_top = { x = b[1], y = b[2] }, right_bottom = { x = b[3], y = b[4] } }, own)
-    if e.name == "pipe" then
-      goals[cell(w.x, w.y)] = true
-      grow(w.x, w.y)
-    end
-  end
-  for _, s in ipairs(srcs) do
-    own[cell(s.x, s.y)] = true
-    grow(s.x, s.y)
-  end
-  local x1, y1 = math.floor(bounds[1]) - REACH, math.floor(bounds[2]) - REACH
-  local x2, y2 = math.floor(bounds[3]) + REACH, math.floor(bounds[4]) + REACH
+-- 관이 지날 수 있는 칸: 빈 칸 가운데 `own` 밖 유체 건물(유령 포함)과 맞닿지 않는 칸 → 유체가 섞이지 않는다.
+function M.space(surface, rect, cliffs, own, corridor)
+  local x1, y1, x2, y2 = rect[1], rect[2], rect[3], rect[4]
   local range = { { x1, y1 }, { x2 + 1, y2 + 1 } }
   local taken = outposts.taken_cells(surface, range, cliffs, true)
   local water = outposts.water_of(surface, range)
@@ -354,10 +337,36 @@ local function route_fluid(player, surface, cliffs, srcs, piece, corridor)
   for x = x1, x2 do
     for y = y1, y2 do
       local k = x .. "," .. y
-      if not taken[k] and not water[k] and not corridor[k] then free[k] = true end
+      if not taken[k] and not water[k] and not (corridor and corridor[k]) then free[k] = true end
     end
   end
-  free = plateload.fluid_free(free, others)
+  return plateload.fluid_free(free, others), ptg, ptgs
+end
+
+M.boxes = boxes
+M.box_cells = box_cells
+
+local function route_fluid(player, surface, cliffs, srcs, piece, corridor)
+  local goals, own, bounds = {}, {}, { math.huge, math.huge, -math.huge, -math.huge }
+  local function grow(x, y)
+    bounds = { math.min(bounds[1], x), math.min(bounds[2], y), math.max(bounds[3], x), math.max(bounds[4], y) }
+  end
+  for _, e in ipairs(piece.sh.ents) do
+    local w = outpost.place(piece.at, piece.sh.center, e.position)
+    local b = outposts.box({ name = e.name, position = w, direction = ((e.direction or 0) + piece.at.dir) % 16 })
+    box_cells({ left_top = { x = b[1], y = b[2] }, right_bottom = { x = b[3], y = b[4] } }, own)
+    if e.name == "pipe" then
+      goals[cell(w.x, w.y)] = true
+      grow(w.x, w.y)
+    end
+  end
+  for _, s in ipairs(srcs) do
+    own[cell(s.x, s.y)] = true
+    grow(s.x, s.y)
+  end
+  local x1, y1 = math.floor(bounds[1]) - REACH, math.floor(bounds[2]) - REACH
+  local x2, y2 = math.floor(bounds[3]) + REACH, math.floor(bounds[4]) + REACH
+  local free, ptg, ptgs = M.space(surface, { x1, y1, x2, y2 }, cliffs, own, corridor)
   for k in pairs(goals) do free[k] = nil end
   local sources = {}
   for _, s in ipairs(srcs) do
