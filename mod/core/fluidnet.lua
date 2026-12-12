@@ -123,6 +123,35 @@ function M.takes(nets, ents, inputs, fluid)
   return out
 end
 
+local function spot(e) return e.position.x .. "," .. e.position.y end
+
+-- 이은 관망은 놓은 관이 붙어도 원래 건물 자리가 남는다 → 그 자리로 다시 고르지 않는다.
+function M.fresh(nets, ents, done)
+  local out = {}
+  for _, n in ipairs(nets) do
+    local old = false
+    for _, m in ipairs(n.members) do
+      if done[spot(ents[m])] then old = true end
+    end
+    if not old then out[#out + 1] = n end
+  end
+  return out
+end
+
+function M.mark(net, ents, done)
+  for _, m in ipairs(net.members) do done[spot(ents[m])] = true end
+end
+
+-- 경로 끝 건물이 잇는 쪽 칸에 있는 값. 관은 네 방향, 지하 관은 일반 연결 쪽만 잇는다.
+function M.touch(last, at)
+  for d, st in pairs(STEP) do
+    if last.name == "pipe" or last.dir == d then
+      local v = at[(last.x + st[1]) .. "," .. (last.y + st[2])]
+      if v then return v end
+    end
+  end
+end
+
 function M.tank_cells(nets, ents)
   local out = {}
   for _, n in ipairs(nets) do

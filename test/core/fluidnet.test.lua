@@ -137,3 +137,25 @@ TestFluidnet["test TC#772 재료로 그 유체를 받는 기계의 관망과 저
   lu.assertEquals(cells, { { x = 52.5, y = 0.5 }, { x = 53.5, y = 0.5 } })
   BOXES["storage-tank"] = nil
 end
+
+TestFluidnet["test TC#775 이은 관망은 다시 고르지 않고, 경로 끝은 잇는 방향의 탱크 관 칸에만 닿는다"] = function()
+  local ents = {
+    e("pipe", 0.5, 0.5, 0), e("pipe", 1.5, 0.5, 0),
+    e("pipe", 10.5, 0.5, 0),
+  }
+  local nets = fluidnet.nets(ents, boxes)
+  local done = {}
+  lu.assertEquals(#fluidnet.fresh(nets, ents, done), 2)
+  fluidnet.mark(net_of(nets, 1), ents, done)
+  local left = fluidnet.fresh(nets, ents, done)
+  lu.assertEquals(#left, 1)
+  lu.assertIs(left[1], net_of(nets, 3))
+  local grown = { e("pipe", 0.5, 0.5, 0), e("pipe", 1.5, 0.5, 0), e("pipe", 2.5, 0.5, 0), e("pipe", 10.5, 0.5, 0) }
+  lu.assertEquals(#fluidnet.fresh(fluidnet.nets(grown, boxes), grown, done), 1)
+  local at = { ["5,3"] = "tank" }
+  lu.assertEquals(fluidnet.touch({ name = "pipe", x = 5, y = 4 }, at), "tank")
+  lu.assertEquals(fluidnet.touch({ name = "pipe", x = 4, y = 3 }, at), "tank")
+  lu.assertEquals(fluidnet.touch({ name = "pipe-to-ground", x = 5, y = 4, dir = 0 }, at), "tank")
+  lu.assertNil(fluidnet.touch({ name = "pipe-to-ground", x = 5, y = 4, dir = 8 }, at))
+  lu.assertNil(fluidnet.touch({ name = "pipe", x = 6, y = 4 }, at))
+end

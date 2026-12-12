@@ -229,7 +229,6 @@ end
 
 M.PIPE_EXTENT = 300
 M.POLE_REACH = 24
-local STEP4 = { [0] = { 0, -1 }, [4] = { 1, 0 }, [8] = { 0, 1 }, [12] = { -1, 0 } }
 
 local function tiles_box(list, ents, b)
   for _, m in ipairs(list) do
@@ -331,10 +330,7 @@ local function feed_net(player, surface, cliffs, net, ents, tanks, own_base)
   local free, ptg = plates.space(surface, rect, cliffs, own)
   local laid = oilfield.feed({ { cells = {}, outs = outs } }, free, goal, ptg)
   if #laid.used == 0 then return nil end
-  local last, hit = laid.ents[#laid.ents], nil
-  for d, st in pairs(STEP4) do
-    if last.name == "pipe" or last.dir == d then hit = hit or at[(last.x + st[1]) .. "," .. (last.y + st[2])] end
-  end
+  local hit = fluidnet.touch(laid.ents[#laid.ents], at)
   if not hit then return nil end
   local head = tiles_box(net.members, ents)
   local prefer = near_pole(surface, rect)
@@ -377,22 +373,23 @@ function M.fluids(player, surface)
         end
       end
     end
+    grid.fluid_done = grid.fluid_done or {}
+    grid.fluid_done[fluid] = grid.fluid_done[fluid] or {}
+    local done = grid.fluid_done[fluid]
     if #tanks > 0 then
       for _, c in ipairs(grid.cells) do
-        c.fed = c.fed or {}
-        if c.science and not c.fed[fluid] then
+        if c.science then
           local ents = world_ents(surface, c, size)
-          local all = true
-          for _, n in ipairs(fluidnet.takes(fluidnet.nets(ents, plates.boxes), ents, inputs, fluid)) do
+          local nets = fluidnet.fresh(fluidnet.nets(ents, plates.boxes), ents, done)
+          for _, n in ipairs(fluidnet.takes(nets, ents, inputs, fluid)) do
             local pumps, unpowered = feed_net(player, surface, cliffs, n, ents, tanks, own)
             if pumps then
+              fluidnet.mark(n, ents, done)
               out.fed, out.pumps, out.unpowered = out.fed + 1, out.pumps + pumps, out.unpowered + unpowered
             else
               out.lost = out.lost + 1
-              all = false
             end
           end
-          if all then c.fed[fluid] = true end
         end
       end
     end
