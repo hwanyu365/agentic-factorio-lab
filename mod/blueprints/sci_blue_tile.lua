@@ -1,5 +1,48 @@
 return {
   info = {
+    belts = {
+      {
+        dir = 8,
+        items = {
+          "iron-plate",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -12,
+        y = -10,
+      },
+      {
+        dir = 8,
+        items = {
+          "steel-plate",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -4,
+        y = -10,
+      },
+      {
+        dir = 8,
+        items = {
+          "advanced-circuit",
+          "sulfur",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = 8,
+        y = -10,
+      },
+      {
+        dir = 0,
+        items = {
+          "chemical-science-pack",
+        },
+        name = "fast-underground-belt",
+        out = true,
+        x = 7,
+        y = -10,
+      },
+    },
     counts = {
       ["assembling-machine-2"] = 24,
       ["constant-combinator"] = 4,

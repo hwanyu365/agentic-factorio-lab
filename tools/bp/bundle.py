@@ -5,6 +5,7 @@
 """
 import base64
 import json
+import math
 import re
 import os
 import sys
@@ -225,6 +226,45 @@ def tanks_wired(bp):
     return bool(tanks) and all(find(e["entity_number"]) == stop for e in tanks)
 
 
+def belts(bp):
+    """작성자가 입력·출력 벨트 안쪽에 둔 정수 조합기 신호가 그 벨트의 품목이다."""
+    ents = bp.get("entities", []) or []
+    if not ents:
+        return []
+    scale = 2 if bp.get("version", 0) < (2 << 48) else 1
+    xs = [e["position"]["x"] for e in ents]
+    ys = [e["position"]["y"] for e in ents]
+    cx, cy = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2
+    step = {0: (0, -1), 4: (1, 0), 8: (0, 1), 12: (-1, 0)}
+    at = {}
+    for e in ents:
+        if e["name"].endswith("transport-belt") or e["name"].endswith("underground-belt"):
+            at[(math.floor(e["position"]["x"]), math.floor(e["position"]["y"]))] = e
+    out = []
+    for e in ents:
+        if e["name"] != "constant-combinator":
+            continue
+        cb = e.get("control_behavior") or {}
+        sig = [(f.get("index", 0), f["signal"]) for f in cb.get("filters") or []]
+        for sec in (cb.get("sections") or {}).get("sections") or []:
+            sig += [(f.get("index", 0), {"type": f.get("type", "item"), "name": f.get("name")}) for f in sec.get("filters") or []]
+        items = [g["name"] for _, g in sorted(sig, key=lambda t: t[0]) if g.get("type", "item") == "item"]
+        if not items:
+            continue
+        x, y = math.floor(e["position"]["x"]), math.floor(e["position"]["y"])
+        near = [at[q] for q in ((x, y - 1), (x + 1, y), (x, y + 1), (x - 1, y)) if q in at]
+        if not near:
+            continue
+        b = max(near, key=lambda n: (n["position"]["x"] - cx) ** 2 + (n["position"]["y"] - cy) ** 2)
+        d = (b.get("direction", 0) * scale) % 16
+        sx, sy = step[d]
+        out.append({
+            "name": b["name"], "x": b["position"]["x"], "y": b["position"]["y"], "dir": d, "items": items,
+            "out": sx * (b["position"]["x"] - cx) + sy * (b["position"]["y"] - cy) > 0,
+        })
+    return out
+
+
 def info(bp):
     ents = bp.get("entities", []) or []
     xs = [e["position"]["x"] for e in ents]
@@ -257,6 +297,9 @@ def info(bp):
             recipes[e["recipe"]] = recipes.get(e["recipe"], 0) + 1
     if recipes:
         r["recipes"] = recipes
+    marks = belts(bp)
+    if marks:
+        r["belts"] = marks
     if bp.get("snap-to-grid"):
         r["snap"] = {
             "w": bp["snap-to-grid"]["x"], "h": bp["snap-to-grid"]["y"],

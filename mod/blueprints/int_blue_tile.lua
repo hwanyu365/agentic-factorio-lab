@@ -1,5 +1,57 @@
 return {
   info = {
+    belts = {
+      {
+        dir = 4,
+        items = {
+          "advanced-circuit",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -16.5,
+        y = -5.5,
+      },
+      {
+        dir = 4,
+        items = {
+          "electronic-circuit",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -16.5,
+        y = -2.5,
+      },
+      {
+        dir = 4,
+        items = {
+          "electronic-circuit",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -16.5,
+        y = -0.5,
+      },
+      {
+        dir = 4,
+        items = {
+          "electronic-circuit",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -16.5,
+        y = 1.5,
+      },
+      {
+        dir = 12,
+        items = {
+          "processing-unit",
+        },
+        name = "fast-underground-belt",
+        out = true,
+        x = -16.5,
+        y = 4.5,
+      },
+    },
     counts = {
       ["assembling-machine-2"] = 18,
       ["big-electric-pole"] = 1,
