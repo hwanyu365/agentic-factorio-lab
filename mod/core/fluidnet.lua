@@ -125,15 +125,15 @@ end
 
 local function spot(e) return e.position.x .. "," .. e.position.y end
 
--- 이은 관망은 놓은 관이 붙어도 원래 건물 자리가 남는다 → 그 자리로 다시 고르지 않는다.
+-- 이은 관망은 원래 건물 자리에 놓은 관이 붙어 있다 → 붙은 관이 지워졌으면 다시 고른다.
 function M.fresh(nets, ents, done)
   local out = {}
   for _, n in ipairs(nets) do
-    local old = false
+    local old, extra = false, false
     for _, m in ipairs(n.members) do
-      if done[spot(ents[m])] then old = true end
+      if done[spot(ents[m])] then old = true else extra = true end
     end
-    if not old then out[#out + 1] = n end
+    if not (old and extra) then out[#out + 1] = n end
   end
   return out
 end

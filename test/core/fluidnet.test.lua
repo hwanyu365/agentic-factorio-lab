@@ -147,11 +147,12 @@ TestFluidnet["test TC#775 이은 관망은 다시 고르지 않고, 경로 끝�
   local done = {}
   lu.assertEquals(#fluidnet.fresh(nets, ents, done), 2)
   fluidnet.mark(net_of(nets, 1), ents, done)
-  local left = fluidnet.fresh(nets, ents, done)
-  lu.assertEquals(#left, 1)
-  lu.assertIs(left[1], net_of(nets, 3))
   local grown = { e("pipe", 0.5, 0.5, 0), e("pipe", 1.5, 0.5, 0), e("pipe", 2.5, 0.5, 0), e("pipe", 10.5, 0.5, 0) }
-  lu.assertEquals(#fluidnet.fresh(fluidnet.nets(grown, boxes), grown, done), 1)
+  local gnets = fluidnet.nets(grown, boxes)
+  local left = fluidnet.fresh(gnets, grown, done)
+  lu.assertEquals(#left, 1)
+  lu.assertIs(left[1], net_of(gnets, 4))
+  lu.assertEquals(#fluidnet.fresh(nets, ents, done), 2)
   local at = { ["5,3"] = "tank" }
   lu.assertEquals(fluidnet.touch({ name = "pipe", x = 5, y = 4 }, at), "tank")
   lu.assertEquals(fluidnet.touch({ name = "pipe", x = 4, y = 3 }, at), "tank")
