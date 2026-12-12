@@ -6,6 +6,7 @@ return {
         items = {
           "automation-science-pack",
         },
+        n = 2,
         name = "underground-belt",
         out = true,
         x = -10,
@@ -16,6 +17,7 @@ return {
         items = {
           "copper-plate",
         },
+        n = 3,
         name = "underground-belt",
         out = false,
         x = 6,
@@ -26,6 +28,7 @@ return {
         items = {
           "iron-plate",
         },
+        n = 5,
         name = "underground-belt",
         out = false,
         x = 9,

@@ -151,7 +151,7 @@ local function taken_cells(surface, range, cliffs, ghosts)
   return out
 end
 
-local function ghost(player, surface, name, x, y, dir, cliffs)
+local function ghost(player, surface, name, x, y, dir, cliffs, kind)
   local proto = prototypes.entity[name]
   local cb = proto.collision_box
   local area = { { x + cb.left_top.x, y + cb.left_top.y }, { x + cb.right_bottom.x, y + cb.right_bottom.y } }
@@ -160,7 +160,7 @@ local function ghost(player, surface, name, x, y, dir, cliffs)
   end
   return surface.create_entity({
     name = "entity-ghost", inner_name = name, position = { x, y }, direction = dir,
-    force = player.force, player = player,
+    force = player.force, player = player, type = kind,
   })
 end
 

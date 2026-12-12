@@ -7,6 +7,7 @@ return {
           "plastic-bar",
           "electronic-circuit",
         },
+        n = 139,
         name = "fast-transport-belt",
         out = false,
         x = 0.5,
@@ -17,6 +18,7 @@ return {
         items = {
           "copper-plate",
         },
+        n = 147,
         name = "fast-transport-belt",
         out = false,
         x = 8.5,

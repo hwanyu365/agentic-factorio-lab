@@ -6,6 +6,7 @@ return {
         items = {
           "advanced-circuit",
         },
+        n = 32,
         name = "fast-underground-belt",
         out = false,
         x = -16.5,
@@ -16,6 +17,7 @@ return {
         items = {
           "electronic-circuit",
         },
+        n = 103,
         name = "fast-underground-belt",
         out = false,
         x = -16.5,
@@ -26,6 +28,7 @@ return {
         items = {
           "electronic-circuit",
         },
+        n = 133,
         name = "fast-underground-belt",
         out = false,
         x = -16.5,
@@ -36,6 +39,7 @@ return {
         items = {
           "electronic-circuit",
         },
+        n = 192,
         name = "fast-underground-belt",
         out = false,
         x = -16.5,
@@ -46,6 +50,7 @@ return {
         items = {
           "processing-unit",
         },
+        n = 247,
         name = "fast-underground-belt",
         out = true,
         x = -16.5,

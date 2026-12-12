@@ -6,6 +6,7 @@ return {
         items = {
           "battery",
         },
+        n = 1,
         name = "fast-underground-belt",
         out = false,
         x = -19,
@@ -16,6 +17,7 @@ return {
         items = {
           "iron-plate",
         },
+        n = 2,
         name = "fast-underground-belt",
         out = false,
         x = -20,
@@ -26,6 +28,7 @@ return {
         items = {
           "electronic-circuit",
         },
+        n = 4,
         name = "fast-underground-belt",
         out = false,
         x = -9,
@@ -36,6 +39,7 @@ return {
         items = {
           "steel-plate",
         },
+        n = 5,
         name = "fast-underground-belt",
         out = false,
         x = -8,
@@ -46,6 +50,7 @@ return {
         items = {
           "processing-unit",
         },
+        n = 6,
         name = "fast-underground-belt",
         out = false,
         x = 3,
@@ -56,6 +61,7 @@ return {
         items = {
           "utility-science-pack",
         },
+        n = 7,
         name = "fast-underground-belt",
         out = true,
         x = 4,
@@ -66,6 +72,7 @@ return {
         items = {
           "copper-plate",
         },
+        n = 8,
         name = "fast-underground-belt",
         out = false,
         x = 7,
@@ -76,6 +83,7 @@ return {
         items = {
           "copper-plate",
         },
+        n = 9,
         name = "fast-underground-belt",
         out = false,
         x = 6,
@@ -86,6 +94,7 @@ return {
         items = {
           "plastic-bar",
         },
+        n = 10,
         name = "fast-underground-belt",
         out = false,
         x = 13,
@@ -96,6 +105,7 @@ return {
         items = {
           "copper-plate",
         },
+        n = 11,
         name = "fast-underground-belt",
         out = false,
         x = 19,
@@ -106,6 +116,7 @@ return {
         items = {
           "copper-plate",
         },
+        n = 12,
         name = "fast-underground-belt",
         out = false,
         x = 20,

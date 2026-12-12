@@ -6,6 +6,7 @@ return {
         items = {
           "iron-plate",
         },
+        n = 1,
         name = "fast-underground-belt",
         out = false,
         x = -12,
@@ -16,6 +17,7 @@ return {
         items = {
           "steel-plate",
         },
+        n = 3,
         name = "fast-underground-belt",
         out = false,
         x = -4,
@@ -27,6 +29,7 @@ return {
           "advanced-circuit",
           "sulfur",
         },
+        n = 5,
         name = "fast-underground-belt",
         out = false,
         x = 8,
@@ -37,6 +40,7 @@ return {
         items = {
           "chemical-science-pack",
         },
+        n = 6,
         name = "fast-underground-belt",
         out = true,
         x = 7,

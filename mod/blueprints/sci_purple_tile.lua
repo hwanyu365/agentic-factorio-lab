@@ -6,6 +6,7 @@ return {
         items = {
           "steel-plate",
         },
+        n = 1,
         name = "fast-underground-belt",
         out = false,
         x = -16,
@@ -16,6 +17,7 @@ return {
         items = {
           "iron-plate",
         },
+        n = 3,
         name = "fast-underground-belt",
         out = false,
         x = -15,
@@ -26,6 +28,7 @@ return {
         items = {
           "stone",
         },
+        n = 5,
         name = "fast-underground-belt",
         out = false,
         x = -7,
@@ -36,6 +39,7 @@ return {
         items = {
           "stone-brick",
         },
+        n = 7,
         name = "fast-underground-belt",
         out = false,
         x = -3,
@@ -46,6 +50,7 @@ return {
         items = {
           "advanced-circuit",
         },
+        n = 9,
         name = "fast-underground-belt",
         out = false,
         x = -1,
@@ -56,6 +61,7 @@ return {
         items = {
           "electronic-circuit",
         },
+        n = 11,
         name = "fast-underground-belt",
         out = false,
         x = 1,
@@ -66,6 +72,7 @@ return {
         items = {
           "production-science-pack",
         },
+        n = 13,
         name = "fast-underground-belt",
         out = true,
         x = 12,

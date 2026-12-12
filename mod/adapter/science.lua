@@ -2,6 +2,7 @@ local catalog = require("core.bp_catalog")
 local cityblock = require("core.cityblock")
 local science = require("core.science")
 local solar = require("core.solar")
+local beltroute = require("core.beltroute")
 local bp = require("adapter.bp")
 local fluidnet = require("core.fluidnet")
 local oilfield = require("core.oilfield")
@@ -45,7 +46,13 @@ local function place(player, surface, entry, cell, pos, poles, boxes)
   local sh, bd = bp.shape(entry), bounds(entry)
   local at = { x = cell.x + pos.x + sh.center.x - bd.l, y = cell.y + pos.y + sh.center.y - bd.t }
   collect(entry, at, sh.center, poles, boxes)
-  return bp.place_counted(entry.string, surface, player, at, sh.center)
+  local n, total, d = bp.place_counted(entry.string, surface, player, at, sh.center)
+  cell.inputs = cell.inputs or {}
+  local moved = { x = at.x + d.x, y = at.y + d.y }
+  for _, i in ipairs(beltroute.inputs(entry.info and entry.info.belts or {}, sh.ents, moved, sh.center)) do
+    cell.inputs[#cell.inputs + 1] = i
+  end
+  return n, total
 end
 
 -- 공개 모듈은 칸 둘레 전신주에 닿는 전신주가 없다 → 묶음마다 칸 전신주에서 중형 전신주를 잇는다.
