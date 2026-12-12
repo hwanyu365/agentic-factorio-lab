@@ -1,6 +1,5 @@
 local beltroute = require("core.beltroute")
 local catalog = require("core.bp_catalog")
-local outpost = require("core.outpost")
 local tiers = require("core.tiers")
 local outposts = require("adapter.outpost")
 
@@ -11,11 +10,6 @@ M.BELT = "express-transport-belt"
 M.UNDER = "express-underground-belt"
 
 local KIND = { ["transport-belt"] = "belt", ["underground-belt"] = "underground", splitter = "splitter" }
--- 땅 위 건물은 고가 선로 밑에 놓인다 → 고가 선로는 벨트를 막지 않는다. 기둥·경사로는 막는다.
-local ELEVATED = {
-  ["elevated-straight-rail"] = true, ["elevated-curved-rail-a"] = true, ["elevated-curved-rail-b"] = true,
-  ["elevated-half-diagonal-rail"] = true,
-}
 local STEP = { [0] = { 0, -1 }, [4] = { 1, 0 }, [8] = { 0, 1 }, [12] = { -1, 0 } }
 
 local function key(x, y) return x .. "," .. y end
@@ -35,36 +29,15 @@ local function belts_in(surface, area)
 end
 
 local function blocked(surface, area, cliffs)
-  local out = {}
-  for _, e in ipairs(surface.find_entities_filtered({ area = area })) do
-    local t = e.type == "entity-ghost" and e.ghost_type or e.type
-    if not ELEVATED[t] and (e.type == "entity-ghost" or not outpost.clearable(e.type, cliffs)) then
-      local b = e.bounding_box
-      for x = math.floor(b.left_top.x + 0.01), math.ceil(b.right_bottom.x - 0.01) - 1 do
-        for y = math.floor(b.left_top.y + 0.01), math.ceil(b.right_bottom.y - 0.01) - 1 do out[key(x, y)] = true end
-      end
-    end
-  end
-  return out
-end
-
--- 이미 있는 지하 벨트 짝 사이 칸은 같은 축으로 지하 벨트를 놓지 못한다.
-local function spans_of(belts)
   local list = {}
-  for _, b in ipairs(belts) do
-    if b.kind == "underground" then
-      list[#list + 1] = { name = "u", type = b.type, direction = b.dir, position = { x = b.x, y = b.y } }
-    end
+  for _, e in ipairs(surface.find_entities_filtered({ area = area })) do
+    local b = e.bounding_box
+    list[#list + 1] = {
+      type = e.type, ghost_type = e.type == "entity-ghost" and e.ghost_type or nil,
+      box = { b.left_top.x, b.left_top.y, b.right_bottom.x, b.right_bottom.y },
+    }
   end
-  local out = {}
-  for _, pair in ipairs(tiers.underground_pairs(list)) do
-    local a, o = list[pair.input].position, list[pair.output].position
-    local ax = (a.x ~= o.x) and "h" or "v"
-    for x = math.floor(math.min(a.x, o.x)), math.floor(math.max(a.x, o.x)) do
-      for y = math.floor(math.min(a.y, o.y)), math.floor(math.max(a.y, o.y)) do out[key(x, y) .. ax] = true end
-    end
-  end
-  return out
+  return beltroute.blocked(list, cliffs)
 end
 
 local function place(player, surface, cliffs, ents, names, spans)
@@ -153,21 +126,14 @@ function M.feed(player, surface)
   for k, m in pairs(markers) do
     if m.valid and not water[k] then free[k] = true end
   end
-  local spans = spans_of(belts)
+  local spans = beltroute.spans(belts)
   local under = prototypes.entity[names.under].max_underground_distance
   local merges = {}
   for _, j in ipairs(plan.jobs) do
     local t = j.target
     local goal = { x = t.x, y = t.y, dir = t.dir }
     if #t.items > 1 then
-      if merges[t] == nil then
-        merges[t] = beltroute.merge(goal, free) or false
-        if merges[t] then
-          local b = merges[t].belt
-          clear(b.x, b.y)
-          outposts.ghost(player, surface, names.belt, b.x + 0.5, b.y + 0.5, b.dir, cliffs)
-        end
-      end
+      if merges[t] == nil then merges[t] = beltroute.merge(goal, free) or false end
       goal = merges[t] and (j.slot == 1 and merges[t].a or merges[t].b)
     end
     local s = STEP[j.source.dir]
@@ -175,6 +141,17 @@ function M.feed(player, surface)
     local sk = key(start.x, start.y)
     if not taken[sk] and not water[sk] then free[sk] = true end
     local ents = goal and beltroute.route(start, goal, free, under, spans)
+    local m = merges[t]
+    if ents and m and not m.placed then
+      m.placed = true
+      clear(m.belt.x, m.belt.y)
+      outposts.ghost(player, surface, names.belt, m.belt.x + 0.5, m.belt.y + 0.5, m.belt.dir, cliffs)
+    end
+    -- 합류 칸으로 이은 경로가 하나도 없으면 비워 둔 합류 칸과 그 뒤 칸을 다른 경로에 돌려준다.
+    if m and not m.placed and j.slot == #t.items then
+      local d = STEP[t.dir]
+      free[key(m.belt.x, m.belt.y)], free[key(m.belt.x - d[1], m.belt.y - d[2])] = true, true
+    end
     if ents then
       for _, e in ipairs(ents) do clear(e.x, e.y) end
       place(player, surface, cliffs, ents, names, spans)

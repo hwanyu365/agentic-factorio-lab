@@ -1,4 +1,13 @@
+local outpost = require("core.outpost")
+local tiers = require("core.tiers")
+
 local M = {}
+
+-- 땅 위 건물은 고가 선로 밑에 놓인다 → 고가 선로는 벨트를 막지 않는다. 기둥·경사로는 막는다.
+local ELEVATED = {
+  ["elevated-straight-rail"] = true, ["elevated-curved-rail-a"] = true, ["elevated-curved-rail-b"] = true,
+  ["elevated-half-diagonal-rail"] = true,
+}
 
 local STEP = { [0] = { 0, -1 }, [4] = { 1, 0 }, [8] = { 0, 1 }, [12] = { -1, 0 } }
 
@@ -86,6 +95,39 @@ function M.route(start, goal, free, under, spans)
     local p = parent[id]
     for j = #p.ents, 1, -1 do table.insert(out, 1, p.ents[j]) end
     id = p.from
+  end
+  return out
+end
+
+function M.blocked(ents, cliffs)
+  local out = {}
+  for _, e in ipairs(ents) do
+    local t = e.ghost_type or e.type
+    if not ELEVATED[t] and (e.type == "entity-ghost" or not outpost.clearable(e.type, cliffs)) then
+      local b = e.box
+      for x = math.floor(b[1] + 0.01), math.ceil(b[3] - 0.01) - 1 do
+        for y = math.floor(b[2] + 0.01), math.ceil(b[4] - 0.01) - 1 do out[key(x, y)] = true end
+      end
+    end
+  end
+  return out
+end
+
+-- 이미 있는 지하 벨트 짝 사이 칸은 같은 축으로 지하 벨트를 놓지 못한다.
+function M.spans(belts)
+  local list = {}
+  for _, b in ipairs(belts) do
+    if b.kind == "underground" then
+      list[#list + 1] = { name = "u", type = b.type, direction = b.dir, position = { x = b.x, y = b.y } }
+    end
+  end
+  local out = {}
+  for _, pair in ipairs(tiers.underground_pairs(list)) do
+    local a, o = list[pair.input].position, list[pair.output].position
+    local ax = (a.x ~= o.x) and "h" or "v"
+    for x = math.floor(math.min(a.x, o.x)), math.floor(math.max(a.x, o.x)) do
+      for y = math.floor(math.min(a.y, o.y)), math.floor(math.max(a.y, o.y)) do out[key(x, y) .. ax] = true end
+    end
   end
   return out
 end

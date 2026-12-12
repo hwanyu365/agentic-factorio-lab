@@ -189,3 +189,26 @@ TestBeltroute["test TC#784 입력 뒤 표시 칸 너머에 같은 방향 벨트�
   }
   lu.assertEquals(beltroute.joints(inputs, markers, belts), { { x = 5, y = 11, dir = 0 } })
 end
+
+TestBeltroute["test TC#785 짝이 맞는 지하 벨트 사이 칸은 그 축으로 막히고 짝 없는 지하 벨트는 막지 않는다"] = function()
+  local got = beltroute.spans({
+    { kind = "underground", x = 0.5, y = 0.5, dir = 4, type = "input" },
+    { kind = "underground", x = 3.5, y = 0.5, dir = 4, type = "output" },
+    { kind = "underground", x = 10.5, y = 10.5, dir = 0, type = "input" },
+    { kind = "belt", x = 1.5, y = 5.5, dir = 0 },
+  })
+  lu.assertEquals(got, { ["0,0h"] = true, ["1,0h"] = true, ["2,0h"] = true, ["3,0h"] = true })
+end
+
+TestBeltroute["test TC#786 막힌 칸은 고가 선로·치울 수 있는 건물을 빼고 유령은 넣는다"] = function()
+  local got = beltroute.blocked({
+    { type = "assembling-machine", box = { 0, 0, 2, 1 } },
+    { type = "elevated-straight-rail", box = { 5, 5, 7, 7 } },
+    { type = "tree", box = { 10, 0, 11, 1 } },
+    { type = "entity-ghost", ghost_type = "transport-belt", box = { 20, 0, 21, 1 } },
+    { type = "entity-ghost", ghost_type = "elevated-straight-rail", box = { 30, 0, 31, 1 } },
+    { type = "cliff", box = { 40, 0, 41, 1 } },
+  }, false)
+  lu.assertEquals(got, { ["0,0"] = true, ["1,0"] = true, ["20,0"] = true, ["40,0"] = true })
+  lu.assertNil(beltroute.blocked({ { type = "cliff", box = { 40, 0, 41, 1 } } }, true)["40,0"])
+end
