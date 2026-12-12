@@ -1,5 +1,37 @@
 return {
   info = {
+    belts = {
+      {
+        dir = 0,
+        items = {
+          "logistic-science-pack",
+        },
+        name = "underground-belt",
+        out = true,
+        x = -4,
+        y = -10,
+      },
+      {
+        dir = 8,
+        items = {
+          "electronic-circuit",
+        },
+        name = "underground-belt",
+        out = false,
+        x = 2,
+        y = -10,
+      },
+      {
+        dir = 8,
+        items = {
+          "iron-plate",
+        },
+        name = "underground-belt",
+        out = false,
+        x = 7,
+        y = -10,
+      },
+    },
     counts = {
       ["assembling-machine-2"] = 16,
       ["constant-combinator"] = 3,

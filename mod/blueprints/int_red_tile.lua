@@ -1,5 +1,28 @@
 return {
   info = {
+    belts = {
+      {
+        dir = 0,
+        items = {
+          "plastic-bar",
+          "electronic-circuit",
+        },
+        name = "fast-transport-belt",
+        out = false,
+        x = 0.5,
+        y = 14.5,
+      },
+      {
+        dir = 0,
+        items = {
+          "copper-plate",
+        },
+        name = "fast-transport-belt",
+        out = false,
+        x = 8.5,
+        y = 14.5,
+      },
+    },
     counts = {
       ["assembling-machine-3"] = 9,
       ["bulk-inserter"] = 1,

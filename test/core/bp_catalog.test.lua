@@ -168,3 +168,23 @@ TestBpCatalog["test TC#716 판 하역·적재 조각에는 터보 벨트가 없�
   end
   lu.assertEquals(turbo, {})
 end
+
+TestBpCatalog["test TC#776 과학 모듈 벨트 표는 정수 조합기 표시의 입력·출력 벨트와 품목이다"] = function()
+  local function lines(key)
+    local out = {}
+    for _, b in ipairs(catalog.get(key).info.belts or {}) do
+      out[#out + 1] = table.concat(b.items, "+") .. (b.out and ">" or "<")
+    end
+    table.sort(out)
+    return out
+  end
+  lu.assertEquals(lines("sci_red_tile"), { "automation-science-pack>", "copper-plate<", "iron-plate<" })
+  lu.assertEquals(lines("sci_blue_tile"), {
+    "advanced-circuit+sulfur<", "chemical-science-pack>", "iron-plate<", "steel-plate<",
+  })
+  lu.assertEquals(lines("labs_tile"), {})
+  for _, b in ipairs(catalog.get("sci_red_tile").info.belts) do
+    lu.assertEquals(b.dir % 4, 0)
+    lu.assertNotNil(b.name:find("belt"))
+  end
+end

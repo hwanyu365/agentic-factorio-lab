@@ -1,5 +1,117 @@
 return {
   info = {
+    belts = {
+      {
+        dir = 8,
+        items = {
+          "battery",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -19,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "iron-plate",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -20,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "electronic-circuit",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -9,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "steel-plate",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = -8,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "processing-unit",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = 3,
+        y = -16,
+      },
+      {
+        dir = 0,
+        items = {
+          "utility-science-pack",
+        },
+        name = "fast-underground-belt",
+        out = true,
+        x = 4,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "copper-plate",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = 7,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "copper-plate",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = 6,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "plastic-bar",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = 13,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "copper-plate",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = 19,
+        y = -16,
+      },
+      {
+        dir = 8,
+        items = {
+          "copper-plate",
+        },
+        name = "fast-underground-belt",
+        out = false,
+        x = 20,
+        y = -16,
+      },
+    },
     counts = {
       ["assembling-machine-2"] = 44,
       ["constant-combinator"] = 12,
