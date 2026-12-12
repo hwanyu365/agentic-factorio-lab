@@ -148,7 +148,7 @@ function M.feed(player, surface)
       outposts.ghost(player, surface, names.belt, m.belt.x + 0.5, m.belt.y + 0.5, m.belt.dir, cliffs)
     end
     -- 합류 칸으로 이은 경로가 하나도 없으면 비워 둔 합류 칸과 그 뒤 칸을 다른 경로에 돌려준다.
-    if m and not m.placed and j.slot == #t.items then
+    if m and not m.placed and j.last then
       local d = STEP[t.dir]
       free[key(m.belt.x, m.belt.y)], free[key(m.belt.x - d[1], m.belt.y - d[2])] = true, true
     end

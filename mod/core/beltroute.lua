@@ -232,6 +232,7 @@ function M.assign(targets, sources)
   local used, jobs, missing = {}, {}, {}
   for _, o in ipairs(order) do
     local t = o.t
+    local first = #jobs + 1
     for slot, item in ipairs(t.items) do
       local best, bd
       for _, src in ipairs(sources) do
@@ -247,6 +248,7 @@ function M.assign(targets, sources)
         missing[#missing + 1] = item
       end
     end
+    if #jobs >= first then jobs[#jobs].last = true end
   end
   return { jobs = jobs, missing = missing }
 end

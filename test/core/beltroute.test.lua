@@ -140,6 +140,8 @@ TestBeltroute["test TC#780 모듈 입력은 뒤 칸에 벨트가 없는 줄 맨 
   lu.assertIs(r.jobs[2].source, sources[2])
   lu.assertEquals(r.jobs[2].item, "iron-plate")
   lu.assertEquals(r.missing, { "steel-plate" })
+  lu.assertTrue(r.jobs[1].last)
+  lu.assertTrue(r.jobs[2].last)
   local again = beltroute.assign({ tops[1], tops[1] }, { sources[2] })
   lu.assertEquals(#again.jobs, 1)
   lu.assertEquals(again.missing, { "iron-plate" })
