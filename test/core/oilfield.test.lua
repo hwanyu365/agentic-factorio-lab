@@ -308,3 +308,88 @@ TestOilfield["test TC#742 채굴 기지 정거장의 하역 칸은 Main Base {�
   for _, e in ipairs(outpost.bases(catalog.list)) do kinds[e.key] = e.kind end
   lu.assertEquals(kinds.mine_water_cbb, "waterfield")
 end
+
+local function line_free(x1, x2)
+  local f = {}
+  for x = x1, x2 do f[x .. ",0"] = true end
+  return f
+end
+
+local function pipes(x1, x2)
+  local out = {}
+  for x = x1, x2 do out[#out + 1] = { name = "pipe", x = x, y = 0 } end
+  return out
+end
+
+local function chain(pairs_, gap)
+  local out, x = {}, 0
+  for _ = 1, pairs_ do
+    out[#out + 1] = { name = "pipe-to-ground", x = x, y = 0, dir = 12 }
+    out[#out + 1] = { name = "pipe-to-ground", x = x + gap, y = 0, dir = 4 }
+    x = x + gap + 1
+  end
+  return out
+end
+
+-- 펌프로 나눈 구간마다 가로 칸 수를 잰다. 펌프 두 칸은 양쪽 구간에 모두 넣는다.
+local function widths(ents, head, tail)
+  local out, lo, hi = {}, head[1], head[3]
+  for _, e in ipairs(ents) do
+    if e.name == "pump" then
+      hi = math.max(hi, e.x, e.x2)
+      out[#out + 1] = hi - lo + 1
+      lo, hi = math.min(e.x, e.x2), math.max(e.x, e.x2)
+    else
+      lo, hi = math.min(lo, e.x), math.max(hi, e.x)
+    end
+  end
+  out[#out + 1] = math.max(hi, tail[3]) - math.min(lo, tail[1]) + 1
+  return out
+end
+
+local function at_most(list, n)
+  for _, w in ipairs(list) do
+    if w > n then return false end
+  end
+  return true
+end
+
+TestOilfield["test TC#774 관 구간이 한계를 넘기 전 곧은 두 칸에 펌프를 넣고 지하 관 끝을 당긴다"] = function()
+  local head, tail = { -3, -1, -1, 1 }, { 251, -1, 253, 1 }
+  local short = oilfield.cut(pipes(0, 40), 4, head, { 41, -1, 43, 1 }, line_free(-1, 50), 100)
+  lu.assertEquals(#short.pumps, 0)
+  lu.assertEquals(#short.ents, 41)
+  local r = oilfield.cut(pipes(0, 250), 4, head, tail, line_free(-1, 260), 100)
+  lu.assertTrue(#r.pumps >= 2)
+  lu.assertTrue(at_most(widths(r.ents, head, tail), 100))
+  for _, p in ipairs(r.pumps) do
+    lu.assertEquals(p.dir, 12)
+    lu.assertEquals(math.abs(p.x2 - p.x), 1)
+  end
+  lu.assertEquals(r.tail, { math.min(r.pumps[#r.pumps].x, r.pumps[#r.pumps].x2), -1, 253, 1 })
+  local u = oilfield.cut(chain(30, 10), 4, head, { 330, -1, 332, 1 }, line_free(-1, 340), 100)
+  lu.assertTrue(#u.pumps >= 3)
+  lu.assertTrue(at_most(widths(u.ents, head, { 330, -1, 332, 1 }), 100))
+  local seen, open = {}, nil
+  for _, e in ipairs(u.ents) do
+    lu.assertNil(seen[e.x])
+    seen[e.x] = true
+    if e.name == "pipe-to-ground" then
+      if open then
+        lu.assertEquals(e.dir, 4)
+        lu.assertTrue(e.x - open > 0 and e.x - open <= 10)
+        open = nil
+      else
+        lu.assertEquals(e.dir, 12)
+        open = e.x
+      end
+    else
+      lu.assertNil(open)
+    end
+  end
+  lu.assertNil(oilfield.cut(chain(30, 10), 4, head, { 330, -1, 332, 1 }, {}, 100))
+  local near = oilfield.cut(pipes(0, 250), 4, head, tail, line_free(-1, 260), 100, function(x) return x <= 60 end)
+  lu.assertTrue(math.min(near.pumps[1].x, near.pumps[1].x2) <= 60)
+  lu.assertTrue(math.max(r.pumps[1].x, r.pumps[1].x2) > 60)
+  lu.assertTrue(at_most(widths(near.ents, head, tail), 100))
+end
